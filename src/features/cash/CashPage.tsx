@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Calculator, Check, ChevronDown, LockKeyhole, WalletCards, RefreshCw, ReceiptText } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Ban, Calculator, Check, LockKeyhole, QrCode, WalletCards, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthSession } from '../../application/auth/AuthSessionProvider'
 import { hasPermission } from '../../application/auth/AuthSessionProvider'
@@ -16,7 +16,7 @@ import { DENOMINACIONES, DenominationCount, denominacionesLimpias, denominacione
 import { VentaTicket } from '../../components/VentaTicket'
 import { CajaComprobantes } from './CajaComprobantes'
 import { CajaAlmacenEnEspera } from '../../components/CajaAlmacenEnEspera'
-import { ArqueosDelTurno, ArqueosGerente, ArqueosMiTurno, DesgloseCierre } from './arqueos/ArqueosTurnoVistas'
+import { ArqueosGerente, ArqueosMiTurno, ArqueosDelTurno } from './arqueos/ArqueosTurnoVistas'
 import { CajonEnCeroCheck } from '../../components/CajonEnCeroCheck'
 import { InfoHint } from '../../components/InfoHint'
 import { useEsEncargado } from '../../components/useCobroDestino'
@@ -26,6 +26,11 @@ import { useCashRefresh } from './useCashRefresh'
 import { createUuid } from '../../application/shared/createUuid'
 import { VentaDetalleModal } from './VentaDetalleModal'
 import { ActividadTurno } from './ActividadTurno'
+import { TurnoBand, type AccionTurno } from './TurnoBand'
+import { ResumenTiles } from './ResumenTiles'
+import { BandaEnVivo, Bandeja, CierreAprobacionRow, FaltanteRow, GastoAprobacionRow, PagosPorVerificarPanel, RequiereTuAccion, type DetalleCierre, type FichaAccion } from './SupervisionVistas'
+import { usePendientesSupervision } from './usePendientesSupervision'
+import { PanelHeader } from './ui/PanelHeader'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const ENTREGA_CIERRE_PREFIJO = 'Entrega de cierre a '
@@ -46,8 +51,6 @@ const HINTS = {
 } as const
 const hintCajaFor = (tipo: 'GASTO' | 'REMESA' | 'INYECCION') => (tipo === 'GASTO' ? HINTS.gasto : tipo === 'REMESA' ? HINTS.remesa : HINTS.inyeccion).text
 
-const metodoLabel: Record<string, string> = { EFECTIVO: 'Efectivo', QR: 'QR', TRANSFERENCIA: 'Transferencia', SIGEP: 'SIGEP', CHEQUE: 'Cheque', DEPOSITO: 'Depósito' }
-
 /**
  * Brief Caja-1 B2 — reconstruido sobre las RPCs de turno (abrir_turno/cerrar_turno/
  * resumen_turno/…). El modo mock NO tiene esas RPCs (son Supabase-only, ver
@@ -55,17 +58,22 @@ const metodoLabel: Record<string, string> = { EFECTIVO: 'Efectivo', QR: 'QR', TR
  * siempre — MockCashPage de más abajo es exactamente el CashPage.tsx anterior a este
  * brief, sin tocar una línea.
  */
-export function CashPage({ notify, canCloseCash = true }: { notify: (message: string) => void; canCloseCash?: boolean }) {
+export function CashPage({ notify, canCloseCash = true, mostrarQrBanco = false }: { notify: (message: string) => void; canCloseCash?: boolean; mostrarQrBanco?: boolean }) {
   if (!featureFlags.supabase) return <MockCashPage notify={notify} canCloseCash={canCloseCash} />
-  return <TurnoCashPage notify={notify} />
+  return <TurnoCashPage notify={notify} mostrarQrBanco={mostrarQrBanco} />
 }
 
-function TurnoCashPage({ notify }: { notify: (message: string) => void }) {
+type VistaCaja = 'mi-turno' | 'supervision' | 'qr-banco'
+
+function TurnoCashPage({ notify, mostrarQrBanco }: { notify: (message: string) => void; mostrarQrBanco: boolean }) {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [sesion, setSesion] = useState<TurnoSesion | null | 'loading'>('loading')
-  const [tab, setTab] = useState<'mi-turno' | 'supervision'>('mi-turno')
+  const [tab, setTab] = useState<VistaCaja>('mi-turno')
+  const [pendientes, setPendientes] = useState(0)
   const { refresh: refreshCashSession } = useCashSession()
   const puedeSupervisar = hasPermission(session, 'cash_supervise')
+  // Con Supervisión abierta el propio panel informa el total; fuera de ella se cuenta aparte.
+  usePendientesSupervision(puedeSupervisar && tab !== 'supervision', setPendientes)
 
   const [loadError, setLoadError] = useState('')
   const load = useCallback(async () => {
@@ -78,16 +86,23 @@ function TurnoCashPage({ notify }: { notify: (message: string) => void }) {
   const onOpened = async () => { await load(); await refreshCashSession(); notify('Turno abierto') }
   const onClosed = async () => { await load(); await refreshCashSession() }
 
+  // La pestaña «QR del banco» la agrega su propio PR: queda lista detrás de `mostrarQrBanco`.
+  const pestanas: { id: VistaCaja; etiqueta: string; contador?: number }[] = [
+    { id: 'mi-turno', etiqueta: 'Mi turno' },
+    { id: 'supervision', etiqueta: 'Supervisión', contador: pendientes },
+    ...(mostrarQrBanco ? [{ id: 'qr-banco' as const, etiqueta: 'QR del banco' }] : []),
+  ]
+
   return <FeatureShell
     eyebrow="CONTROL DE CAJA"
     title="Caja"
     className="cash-workspace"
     subtitle="Apertura, movimientos y cierre de turno — Caja Tienda"
-    action={puedeSupervisar ? <div className="turno-tabs" role="group" aria-label="Vistas de caja"><button aria-pressed={tab === 'mi-turno'} className={tab === 'mi-turno' ? 'active' : ''} onClick={() => setTab('mi-turno')}>Mi turno</button><button aria-pressed={tab === 'supervision'} className={tab === 'supervision' ? 'active' : ''} onClick={() => setTab('supervision')}>Supervisión</button></div> : undefined}
+    action={puedeSupervisar ? <div className="turno-tabs" role="group" aria-label="Vistas de caja">{pestanas.map((p) => <button key={p.id} type="button" aria-pressed={tab === p.id} className={tab === p.id ? 'active' : ''} onClick={() => setTab(p.id)}>{p.etiqueta}{!!p.contador && <span className="turno-tab-contador">{p.contador}</span>}</button>)}</div> : undefined}
   >
     {loadError && <p role="alert" className="cash-error">{loadError} <button onClick={() => void load()}>Reintentar</button></p>}
     {tab === 'supervision' && puedeSupervisar
-      ? <SupervisionPanel notify={notify} />
+      ? <SupervisionPanel notify={notify} alContar={setPendientes} />
       : sesion === 'loading'
         ? <FeatureState type="loading" text="Cargando turno" />
         : sesion
@@ -132,23 +147,6 @@ function AbrirTurnoView({ notify, onOpened }: { notify: (message: string) => voi
       {totalContado === 0 && <CajonEnCeroCheck checked={cajonEnCero} onChange={setCajonEnCero} disabled={submitting} />}
       <footer><div aria-live="polite"><span>Fondo de apertura</span><strong>Bs {bs(totalContado)}</strong></div><button className="primary-button" disabled={submitting || (totalContado === 0 && !cajonEnCero)} onClick={() => void abrir()}>{submitting ? 'Abriendo…' : 'Abrir mi turno'}</button></footer>
     </section>
-  </div>
-}
-
-function TurnoHeaderChip({ sesion }: { sesion: TurnoSesion }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(id) }, [])
-  const openedAt = new Date(sesion.abiertaEn).getTime()
-  const endAt = sesion.cerradaEn ? new Date(sesion.cerradaEn).getTime() : now
-  const minutes = Math.max(0, Math.round((endAt - openedAt) / 60000))
-  const horas = Math.floor(minutes / 60)
-  const mins = minutes % 60
-  return <div>
-    <div className="cash-turno-meta"><span>Turno #{sesion.id}</span><strong className={`cash-status ${sesion.estado.toLowerCase()}`}>{sesion.estado === 'ABIERTA' ? 'Abierto' : sesion.estado === 'EN_REVISION' ? 'En revisión' : 'Cerrado'}</strong></div>
-    <h2>{sesion.cajaNombre}</h2>
-    <p className="cash-turno-owner">{sesion.abiertaPor ?? 'Cajero'}</p>
-    <p>Desde {new Date(sesion.abiertaEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })} · {horas > 0 ? `${horas} h ` : ''}{mins} min</p>
-    {sesion.cerradaEn && <p>Cerrado {new Date(sesion.cerradaEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</p>}
   </div>
 }
 
@@ -244,58 +242,43 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
     notify('Turno cerrado por gerente')
   }
 
-  return <div className="cash-layout turno-layout">
-    {/* Acciones del turno siempre a mano: barra fija arriba en vez del botón de cierre al
-        final de la página (el cajero tenía que bajar todo para cerrar). */}
-    {!readOnly && <div className="turno-actionbar" role="toolbar" aria-label="Acciones del turno">
-      <div className="turno-actionbar-status"><span className="turno-actionbar-dot" aria-hidden="true" /><strong>Turno #{sesion.id}</strong><span>{sesion.abiertaPor ?? 'Cajero'}</span></div>
-      <div className="turno-actionbar-actions">
-        <span className="cash-action-with-hint"><button type="button" className="turno-action-gasto" onClick={() => setMovimientoOpen('GASTO')}><ArrowUpRight /> Registrar gasto</button><InfoHint title={HINTS.gasto.title} text={HINTS.gasto.text} /></span>
-        <span className="cash-action-with-hint"><button type="button" onClick={() => setMovimientoOpen('REMESA')}><ArrowUpRight /> Remesa</button><InfoHint title={HINTS.remesa.title} text={HINTS.remesa.text} /></span>
-        <span className="cash-action-with-hint"><button type="button" onClick={() => setMovimientoOpen('INYECCION')}><ArrowDownLeft /> Inyección</button><InfoHint title={HINTS.inyeccion.title} text={HINTS.inyeccion.text} /></span>
-        <button type="button" className="turno-action-cerrar" onClick={() => void abrirCierre()}><LockKeyhole /> Cerrar turno</button>
-      </div>
-    </div>}
-    <div className="cash-refresh"><span>{updatedAt ? `Actualizado ${updatedAt.toLocaleTimeString('es-BO')} · cada 15 s` : 'Actualizando turno…'}</span><button onClick={() => void load()}><RefreshCw /> Actualizar</button></div>
+  const vtdPorCobrar = resumen?.vtdPorCobrar.cantidad ?? 0
+  const solicitudesPendientes = misSolicitudes.filter((s) => s.estado === 'SOLICITADA').length
+  const porResolver = vtdPorCobrar + solicitudesPendientes
+  const hayPorResolver = vtdPorCobrar > 0 || (!readOnly && misSolicitudes.length > 0)
+
+  return <div className="turno-pagina">
+    <TurnoBand sesion={sesion} isManager={isManager} resumen={resumen} updatedAt={updatedAt} readOnly={readOnly} hints={HINTS} onAccion={(accion: AccionTurno) => setMovimientoOpen(accion)} onCerrarTurno={() => void abrirCierre()} onActualizar={() => void load()} />
     {loadError && <p role="alert" className="cash-error">{loadError}. Los datos visibles pueden estar desactualizados.</p>}
-    <section className="cash-hero"><TurnoHeaderChip sesion={sesion} /><WalletCards />
-      {/* B3: esperado/diferencia NUNCA para un cajero — esta tarjeta solo aparece si
-          isManager, y aun así el dato viene de resumen_turno (ya redactado server-side
-          para cajero), nunca recalculado acá. */}
-      {isManager && <footer><span>Efectivo esperado</span><strong>{resumen?.esperadoEfectivoBs != null ? formatMoney(money(Math.round(resumen.esperadoEfectivoBs * 100))) : '—'}</strong>{resumen?.diferenciaRelevoBs ? <small>Relevo: {resumen.diferenciaRelevoBs >= 0 ? '+' : ''}{bs(resumen.diferenciaRelevoBs)}</small> : null}</footer>}
-    </section>
-    <ArqueosMiTurno sesionId={sesion.id} esGerente={isManager} />
-    {resumen && <section className="cash-breakdown" aria-label="Desglose del turno">
-      <header><h3>Desglose del turno</h3><span>Ver métodos</span></header>
-      <CashSummaryRow title="Mostrador (VTA)" methods={resumen.ventasRetailPorMetodo} note={resumen.ventasTotalBs != null ? `Total vendido: Bs ${bs(resumen.ventasTotalBs)}. Dinero nuevo por método.` : undefined} info={HINTS.vta} />
-      {(resumen.saldoFavorAplicadoBs ?? 0) > 0 && <div className="credit-turno-summary"><div><strong>Saldo de clientes utilizado</strong><small>Dinero recibido anteriormente; fuera del arqueo de este turno.</small></div><b>Bs {bs(resumen.saldoFavorAplicadoBs!)}</b></div>}
-      <CashSummaryRow title="Ventas directas (VTD)" methods={resumen.ventasVtdPorMetodo} note={`${resumen.cantidadVtdCobradas} VTD cobradas`} info={HINTS.vtd} />
-      <CashSummaryRow title="Pagos y anticipos de clientes" methods={resumen.anticiposPorMetodo} note="Incluidos en los ingresos de este turno; separados de las ventas." info={HINTS.anticipos} />
-      {resumen.cobrosFueraArqueoBs > 0 && <CashSummaryRow title="Cobros recibidos por gerencia" methods={{ EFECTIVO: resumen.cobrosFueraArqueoBs }} note="Fuera del arqueo: no entraron a este cajón." info={HINTS.fueraArqueo} />}
-      <details className="cash-summary-row cash-summary-expenses">
-        <summary><h3>Gastos<InfoHint title={HINTS.gasto.title} text={HINTS.gasto.text} /></h3><strong>Bs {bs((resumen.gastosPorEstado.aprobado ?? 0) + (resumen.gastosPorEstado.pendiente ?? 0))}</strong><ChevronDown aria-hidden="true" /></summary>
-        <div className="cash-summary-detail"><div><span>Aprobados</span><strong>Bs {bs(resumen.gastosPorEstado.aprobado ?? 0)}</strong></div><div><span>Pendientes de revisión</span><strong>Bs {bs(resumen.gastosPorEstado.pendiente ?? 0)}</strong></div><small>El detalle de cada gasto aparece en la actividad del turno.</small></div>
-      </details>
-      <div className="cash-summary-transfers"><div><span>Remesas<InfoHint title={HINTS.remesa.title} text={HINTS.remesa.text} /></span><strong>Bs {bs(resumen.remesasBs)}</strong></div><div><span>Inyecciones<InfoHint title={HINTS.inyeccion.title} text={HINTS.inyeccion.text} /></span><strong>Bs {bs(resumen.inyeccionesBs)}</strong></div></div>
-    </section>}
-    {resumen && resumen.vtdPorCobrar.cantidad > 0 && <section className="cash-methods vtd-por-cobrar-card">
-      <h3>VTD por cobrar<InfoHint title={HINTS.vtdPorCobrar.title} text={HINTS.vtdPorCobrar.text} /></h3>
-      <p className="vtd-por-cobrar-info">{resumen.vtdPorCobrar.cantidad} venta{resumen.vtdPorCobrar.cantidad > 1 ? 's' : ''} · Bs {bs(resumen.vtdPorCobrar.totalBs)}</p>
-      <small>Informativo — fuera del arqueo</small>
-    </section>}
-    <ActividadTurno
-      movimientos={movimientos}
-      tickets={tickets}
-      puedeMoverArqueo={esEncargado && sesion.estado === 'ABIERTA'}
-      hints={HINTS}
-      onVerProductos={setDetalleVentaId}
-      onReimprimir={setReprintId}
-      onVerComprobante={(path) => { void turnoService.comprobanteUrl(path).then((url) => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); else notify('No se pudo abrir el comprobante') }) }}
-      onAlternarArqueo={(m) => void alternarFueraDeArqueo(m)}
-    />
-    {!readOnly && <MisSolicitudesAnulacion solicitudes={misSolicitudes} notify={notify} onChanged={() => void load()} />}
-    {featureFlags.supabase && <CajaComprobantes sessionId={sesion.id} />}
-    {featureFlags.supabase && !readOnly && <CajaAlmacenEnEspera />}
+    {porResolver > 0 && <a className="por-resolver-banner" href="#por-resolver"><b>Por resolver</b><span>{porResolver} {porResolver === 1 ? 'cosa pendiente' : 'cosas pendientes'}</span></a>}
+    {resumen && <ResumenTiles resumen={resumen} pistas={HINTS} />}
+    <div className="turno-columnas">
+      <div className="turno-principal">
+        <ActividadTurno
+          movimientos={movimientos}
+          tickets={tickets}
+          puedeMoverArqueo={esEncargado && sesion.estado === 'ABIERTA'}
+          hints={HINTS}
+          onVerProductos={setDetalleVentaId}
+          onReimprimir={setReprintId}
+          onVerComprobante={(path) => { void turnoService.comprobanteUrl(path).then((url) => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); else notify('No se pudo abrir el comprobante') }) }}
+          onAlternarArqueo={(m) => void alternarFueraDeArqueo(m)}
+        />
+        {featureFlags.supabase && <CajaComprobantes sessionId={sesion.id} />}
+      </div>
+      <aside className="turno-lateral" aria-label="Arqueos y pendientes del turno">
+        <ArqueosMiTurno sesionId={sesion.id} esGerente={isManager} />
+        {hayPorResolver && <div id="por-resolver" className="por-resolver">
+          {vtdPorCobrar > 0 && resumen && <section className="cash-methods vtd-por-cobrar-card">
+            <PanelHeader titulo="VTD por cobrar"><InfoHint title={HINTS.vtdPorCobrar.title} text={HINTS.vtdPorCobrar.text} /></PanelHeader>
+            <p className="vtd-por-cobrar-info">{resumen.vtdPorCobrar.cantidad} venta{resumen.vtdPorCobrar.cantidad > 1 ? 's' : ''} · Bs {bs(resumen.vtdPorCobrar.totalBs)}</p>
+            <small>Informativo · fuera del arqueo</small>
+          </section>}
+          {!readOnly && <MisSolicitudesAnulacion solicitudes={misSolicitudes} notify={notify} onChanged={() => void load()} />}
+        </div>}
+        {featureFlags.supabase && !readOnly && <CajaAlmacenEnEspera compacto />}
+      </aside>
+    </div>
     {movimientoOpen && <MovimientoTurnoModal tipo={movimientoOpen} sesionId={sesion.id} onClose={() => setMovimientoOpen(null)} onConfirm={registrarMovimiento} />}
     {closing && <CerrarTurnoModal onClose={() => setClosing(false)} onConfirm={confirmarCierre} entrega={{ sesionId: sesion.id, registrar: registrarEntregaCierre }} />}
     {cierreGerente && <CierreGerenteModal mensaje={cierreGerente.mensaje} contadoBs={denominacionesTotal(cierreGerente.denominaciones)} onClose={() => setCierreGerente(null)} onConfirm={confirmarCierreGerente} />}
@@ -310,17 +293,6 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
     {reprintId && <VentaTicket id={reprintId} onClose={() => setReprintId(null)} />}
     {detalleVentaId && <VentaDetalleModal key={detalleVentaId} id={detalleVentaId} notify={notify} onChanged={() => void load()} onClose={() => setDetalleVentaId(null)} />}
   </div>
-}
-
-function CashSummaryRow({ title, methods, note, info }: { title: string; methods: Record<string, number>; note?: string; info?: { title: string; text: string } }) {
-  const total = Object.values(methods).reduce((sum, amount) => sum + amount, 0)
-  return <details className="cash-summary-row">
-    <summary><h3>{title}{info && <InfoHint title={info.title} text={info.text} />}</h3><strong>Bs {bs(total)}</strong><ChevronDown aria-hidden="true" /></summary>
-    <div className="cash-summary-detail">
-      {Object.entries(methods).length ? Object.entries(methods).map(([method, amount]) => <div key={method}><span>{metodoLabel[method] ?? method}</span><strong>Bs {bs(amount)}</strong></div>) : <p>Sin cobros registrados.</p>}
-      {note && <small>{note}</small>}
-    </div>
-  </details>
 }
 
 function MovimientoTurnoModal({ tipo, sesionId, onClose, onConfirm }: { tipo: 'GASTO' | 'REMESA' | 'INYECCION'; sesionId: string; onClose: () => void; onConfirm: (tipo: 'GASTO' | 'REMESA' | 'INYECCION', montoBs: number, motivo: string, comprobantePath?: string, idempotencyKey?: string) => Promise<void> }) {
@@ -522,7 +494,7 @@ function CerrarTurnoModal({ onClose, onConfirm, entrega }: {
 // Turnos en revisión, Faltantes.
 // ============================================================================
 
-export function SupervisionPanel({ notify }: { notify: (message: string) => void }) {
+export function SupervisionPanel({ notify, alContar }: { notify: (message: string) => void; alContar?: (total: number) => void }) {
   const [sesion, setSesion] = useState<TurnoSesion | null>(null)
   const [resumen, setResumen] = useState<TurnoResumen | null>(null)
   const [gastos, setGastos] = useState<CajaGastoRecord[]>([])
@@ -587,6 +559,8 @@ export function SupervisionPanel({ notify }: { notify: (message: string) => void
     } catch (error) { setLoadError(error instanceof Error ? error.message : 'No se pudo actualizar la supervisión') }
   }, [])
   useCashRefresh(load, 'supervision')
+  const totalPendientes = (puedeAnular ? anulacionesPendientes.length : 0) + gastos.length + enRevision.length + faltantes.length + pagosPorVerificar.length
+  useEffect(() => { alContar?.(totalPendientes) }, [alContar, totalPendientes])
 
   const resolverGasto = async (id: string, aprobar: boolean, nota?: string): Promise<boolean> => {
     try {
@@ -610,14 +584,15 @@ export function SupervisionPanel({ notify }: { notify: (message: string) => void
       return false
     }
   }
-  const resolverFaltante = async (id: string, estado: 'REPUESTO' | 'CONDONADO') => {
-    const nota = window.prompt(`Nota (${estado === 'REPUESTO' ? 'repuesto' : 'condonado'}):`) ?? ''
+  const resolverFaltante = async (id: string, estado: 'REPUESTO' | 'CONDONADO', nota: string): Promise<boolean> => {
     try {
       await turnoService.faltantesResolver(id, estado, nota)
       notify('Faltante resuelto')
       await load()
+      return true
     } catch (error) {
       notify(error instanceof Error ? error.message : 'No se pudo resolver el faltante')
+      return false
     }
   }
   const confirmarArqueo = async (denominaciones: Denominaciones) => {
@@ -648,160 +623,64 @@ export function SupervisionPanel({ notify }: { notify: (message: string) => void
       notify(error instanceof Error ? error.message : 'No se pudo vincular el pago')
     }
   }
-  const verificarManual = async (ventaPagoId: string, aprobar: boolean) => {
-    const referencia = aprobar ? (window.prompt('Referencia del pago:') ?? '') : null
-    if (aprobar && !referencia?.trim()) { notify('La referencia es obligatoria para verificar manualmente'); return }
+  const verificarManual = async (ventaPagoId: string, referencia: string): Promise<boolean> => {
     try {
-      await turnoService.verificarPagoManual(ventaPagoId, referencia, aprobar)
-      notify(aprobar ? 'Pago verificado' : 'Pago rechazado')
+      await turnoService.verificarPagoManual(ventaPagoId, referencia, true)
+      notify('Pago verificado')
+      await load()
+      return true
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'No se pudo resolver el pago')
+      return false
+    }
+  }
+  const rechazarPago = async (ventaPagoId: string) => {
+    try {
+      await turnoService.verificarPagoManual(ventaPagoId, null, false)
+      notify('Pago rechazado')
       await load()
     } catch (error) {
       notify(error instanceof Error ? error.message : 'No se pudo resolver el pago')
     }
   }
 
-  return <div className="cash-layout turno-layout supervision-panel">
+  const sumaBs = (valores: number[]) => valores.reduce((total, v) => total + v, 0)
+  // Una ficha por bandeja, en orden de prioridad. «Cambios de método» la suma su propio PR agregando un elemento.
+  const fichas: FichaAccion[] = [
+    ...(puedeAnular ? [{ id: 'anulaciones', href: '#bandeja-anulaciones', etiqueta: 'Anulaciones', linea: `Bs ${bs(sumaBs(anulacionesPendientes.map((s) => s.cobrado)))} a devolver`, cantidad: anulacionesPendientes.length, tono: 'danger' as const, icono: Ban }] : []),
+    { id: 'gastos', href: '#bandeja-gastos', etiqueta: 'Gastos', linea: `Bs ${bs(sumaBs(gastos.map((g) => g.montoBs)))}`, cantidad: gastos.length, tono: 'warn', icono: ArrowUpRight },
+    { id: 'cierres', href: '#bandeja-cierres', etiqueta: 'Cierres', linea: enRevision.length ? enRevision.map((s) => `Turno #${s.id}`).join(' · ') : 'Sin cierres', cantidad: enRevision.length, tono: 'violeta', icono: Check },
+    { id: 'pagos', href: '#bandeja-pagos', etiqueta: 'Pagos por verificar', linea: `Bs ${bs(sumaBs(pagosPorVerificar.filter((p) => p.metodo === 'QR').map((p) => p.montoBs)))} en QR`, cantidad: pagosPorVerificar.length, tono: 'info', icono: QrCode },
+    { id: 'faltantes', href: '#bandeja-faltantes', etiqueta: 'Faltantes', linea: `Bs ${bs(sumaBs(faltantes.map((f) => f.montoBs)))}`, cantidad: faltantes.length, tono: 'gris', icono: X },
+  ]
+  const abrirComprobante = (path: string) => { void turnoService.comprobanteUrl(path).then((url) => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); else notify('No se pudo abrir el comprobante') }) }
+
+  return <div className="turno-pagina supervision-panel">
     {loadError && <p role="alert" className="cash-error">{loadError}. No se pudo actualizar la supervisión.</p>}
-    <section className="cash-hero">
-      <div><span>TURNO EN VIVO</span><h2>{sesion ? sesion.cajaNombre : 'Caja Tienda'}</h2><p>{sesion ? `${sesion.abiertaPor ?? 'Cajero'} · desde ${new Date(sesion.abiertaEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}` : 'Sin turno abierto'}</p></div>
-      <WalletCards />
-      {sesion && <footer><span>Efectivo esperado</span><strong>{resumen?.esperadoEfectivoBs != null ? formatMoney(money(Math.round(resumen.esperadoEfectivoBs * 100))) : '—'}</strong>{resumen?.diferenciaRelevoBs ? <small>Relevo: {resumen.diferenciaRelevoBs >= 0 ? '+' : ''}{bs(resumen.diferenciaRelevoBs)}</small> : null}</footer>}
-    </section>
-    {sesion && arqueosVivo && <ArqueosGerente arqueos={arqueosVivo.arqueos} ahoraMs={arqueosVivo.ahoraMs} />}
-    {resumen && <section className="cash-methods"><h3>Ventas por método</h3>{Object.keys(resumen.ventasPorMetodo).length ? Object.entries(resumen.ventasPorMetodo).map(([m, v]) => <div key={m}><span>{metodoLabel[m] ?? m}</span><strong>Bs {bs(v)}</strong></div>) : <FeatureState type="empty" text="Sin ventas todavía" />}</section>}
-    {sesion && <button className="secondary-button" onClick={() => setArqueoOpen(true)}><Calculator /> Arqueo sorpresa</button>}
-
-    <div className="aprobaciones-resumen" aria-label="Pendientes de aprobación">
-      <a href="#bandeja-gastos" className="aprobacion-contador gasto"><span><ReceiptText aria-hidden="true" /> Gastos por aprobar</span><strong>{gastos.length}{gastos.length > 0 && <small> · Bs {bs(gastos.reduce((sum, g) => sum + g.montoBs, 0))}</small>}</strong></a>
-      <a href="#bandeja-cierres" className="aprobacion-contador cierre"><span><LockKeyhole aria-hidden="true" /> Cierres por aprobar</span><strong>{enRevision.length} {enRevision.length === 1 ? 'turno' : 'turnos'}</strong></a>
-      <a href="#bandeja-faltantes" className="aprobacion-contador faltante"><span><Calculator aria-hidden="true" /> Faltantes</span><strong>{faltantes.length}</strong></a>
-    </div>
-
-    <section id="bandeja-gastos" className="cash-movements bandeja-aprobacion bandeja-gastos" aria-labelledby="bandeja-gastos-titulo">
-      <header><h3 id="bandeja-gastos-titulo"><ReceiptText aria-hidden="true" /> Gastos por aprobar</h3><p>Plata que salió del cajón. Si lo rechazas, queda como faltante del cajero.</p></header>
-      {gastos.length ? gastos.map((g) => <GastoAprobacionRow key={g.id} gasto={g} onResolver={resolverGasto} onVerComprobante={(path) => { void turnoService.comprobanteUrl(path).then((url) => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); else notify('No se pudo abrir el comprobante') }) }} />) : <FeatureState type="empty" text="Sin gastos por aprobar" />}
-    </section>
-
-    <section id="bandeja-cierres" className="cash-movements bandeja-aprobacion bandeja-cierres" aria-labelledby="bandeja-cierres-titulo">
-      <header><h3 id="bandeja-cierres-titulo"><LockKeyhole aria-hidden="true" /> Cierres de turno por aprobar</h3><p>Turnos cuyo conteo no cuadró. Pasan a cerrados cuando los apruebas.</p></header>
-      {enRevision.length ? enRevision.map((s) => <CierreAprobacionRow key={s.id} sesion={s} detalle={detalleCierre[s.id]} onAprobar={aprobarCierre} />) : <FeatureState type="empty" text="Sin cierres por aprobar" />}
-    </section>
-
-    <section id="bandeja-faltantes" className="cash-movements bandeja-aprobacion bandeja-faltantes" aria-labelledby="bandeja-faltantes-titulo">
-      <header><h3 id="bandeja-faltantes-titulo"><Calculator aria-hidden="true" /> Faltantes</h3><p>Diferencias de arqueo y gastos rechazados que el cajero debe reponer.</p></header>
-      {faltantes.length ? faltantes.map((f) => <div key={f.id} className="turno-faltante-row">
-        <span>{f.origen === 'ARQUEO' ? 'Faltante de arqueo' : 'Gasto rechazado'}<small>{f.cajeroId ?? 'sin cajero'} · {new Date(f.creadoEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</small></span>
-        <b>Bs {bs(f.montoBs)}</b>
-        <div><button type="button" onClick={() => void resolverFaltante(f.id, 'REPUESTO')}>Repuesto</button><button type="button" onClick={() => void resolverFaltante(f.id, 'CONDONADO')}>Condonado</button></div>
-      </div>) : <FeatureState type="empty" text="Sin faltantes pendientes" />}
-    </section>
-    {puedeAnular && <SolicitudesAnulacionBandeja pendientes={anulacionesPendientes} resueltas={anulacionesResueltas} notify={notify} onResolved={() => void load()} />}
-    {featureFlags.supabase && <CajaAlmacenEnEspera />}
-    <section className="cash-movements pagos-verificar">
-      <header>
-        <h3>Pagos por verificar</h3>
-        {estadoBanco && (estadoBanco.enLinea
-          ? <span className="banco-estado banco-estado-online">Banco: en línea{estadoBanco.minutosDesde != null ? ` (hace ${Math.round(estadoBanco.minutosDesde * 60)} s)` : ''}</span>
-          : <span className="banco-estado banco-estado-offline">Banco: sin datos{estadoBanco.minutosDesde != null ? ` hace ${Math.round(estadoBanco.minutosDesde)} min` : ''}</span>)}
-      </header>
-      <div className="pagos-verificar-grid">
-        <div className="pagos-verificar-col">
-          <h4>Pagos pendientes</h4>
-          {pagosPorVerificar.length ? pagosPorVerificar.map((p) => {
-            const sugerencia = p.metodo === 'QR' ? sugerenciaPara(p.ventaPagoId) : undefined
-            return <div key={p.ventaPagoId} className="pago-verificar-row">
-              <span>{p.numero ?? `#${p.ventaId}`}<small>{metodoLabel[p.metodo] ?? p.metodo} · {new Date(p.creadoEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</small></span>
-              <b>Bs {bs(p.montoBs)}</b>
-              {sugerencia && sugerencia.candidatos.length > 0 && <div className="pago-sugerencia">
-                <span className={sugerencia.fuerza === 'fuerte' ? 'sugerencia-fuerte' : 'sugerencia-debil'}>{sugerencia.fuerza === 'fuerte' ? 'Coincidencia fuerte' : 'Coincidencia débil'}</span>
-                {sugerencia.candidatos.map((c) => <button key={c.movimiento.id} type="button" onClick={() => void vincular(p.ventaPagoId, c.movimiento.id)}>Vincular Bs {bs(c.movimiento.importeBs)} · {new Date(c.movimiento.fechaTransaccion).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</button>)}
-              </div>}
-              <div className="pago-verificar-acciones">
-                <button type="button" onClick={() => void verificarManual(p.ventaPagoId, true)}>Verificar manual</button>
-                <button type="button" onClick={() => void verificarManual(p.ventaPagoId, false)}>Rechazar</button>
-              </div>
-            </div>
-          }) : <FeatureState type="empty" text="Sin pagos pendientes de verificar" />}
-        </div>
-        <div className="pagos-verificar-col">
-          <h4>Movimientos bancarios sin vincular (48h)</h4>
-          {movimientosSinVincular.length ? movimientosSinVincular.map((m) => <div key={m.id} className="movimiento-banco-row">
-            <span>{m.bancoId}<small>{new Date(m.fechaTransaccion).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</small></span>
-            <b>Bs {bs(m.importeBs)}</b>
-          </div>) : <FeatureState type="empty" text="Sin movimientos sueltos" />}
-        </div>
+    <BandaEnVivo sesion={sesion} resumen={resumen} arqueos={arqueosVivo?.arqueos ?? null} onArqueoSorpresa={() => setArqueoOpen(true)} />
+    <RequiereTuAccion fichas={fichas} />
+    <div className="supervision-columnas">
+      <div className="supervision-principal">
+        {puedeAnular && <SolicitudesAnulacionBandeja pendientes={anulacionesPendientes} resueltas={anulacionesResueltas} notify={notify} onResolved={() => void load()} />}
+        <Bandeja id="bandeja-gastos" clase="bandeja-gastos" marca="#EF9F27" titulo="Gastos por aprobar" subtitulo="Plata que salió del cajón. Si lo rechazas, queda como faltante del cajero." cantidad={gastos.length} tonoChip="warn">
+          {gastos.length ? gastos.map((g) => <GastoAprobacionRow key={g.id} gasto={g} onResolver={resolverGasto} onVerComprobante={abrirComprobante} />) : <FeatureState type="empty" text="Sin gastos por aprobar" />}
+        </Bandeja>
+        <Bandeja id="bandeja-cierres" clase="bandeja-cierres" marca="#7F77DD" titulo="Cierres de turno por aprobar" subtitulo="Turnos cuyo conteo no cuadró. Pasan a cerrados cuando los apruebas." cantidad={enRevision.length} tonoChip="info">
+          {enRevision.length ? enRevision.map((s) => <CierreAprobacionRow key={s.id} sesion={s} detalle={detalleCierre[s.id]} onAprobar={aprobarCierre} />) : <FeatureState type="empty" text="Sin cierres por aprobar" />}
+        </Bandeja>
+        {featureFlags.supabase && <CajaAlmacenEnEspera />}
       </div>
-    </section>
+      <aside className="supervision-lateral">
+        {sesion && arqueosVivo && <ArqueosGerente arqueos={arqueosVivo.arqueos} ahoraMs={arqueosVivo.ahoraMs} />}
+        <PagosPorVerificarPanel pagos={pagosPorVerificar} sugerenciaPara={sugerenciaPara} estadoBanco={estadoBanco} movimientos={movimientosSinVincular} onVincular={(pagoId, movId) => void vincular(pagoId, movId)} onVerificar={verificarManual} onRechazar={(pagoId) => void rechazarPago(pagoId)} />
+        <Bandeja id="bandeja-faltantes" clase="bandeja-faltantes" marca="#94a3b8" titulo="Faltantes" subtitulo="Diferencias de arqueo y gastos rechazados que el cajero debe reponer." cantidad={faltantes.length}>
+          {faltantes.length ? faltantes.map((f) => <FaltanteRow key={f.id} faltante={f} onResolver={resolverFaltante} />) : <FeatureState type="empty" text="Sin faltantes pendientes" />}
+        </Bandeja>
+      </aside>
+    </div>
 
     {arqueoOpen && <CerrarTurnoModal onClose={() => setArqueoOpen(false)} onConfirm={(denominaciones) => confirmarArqueo(denominaciones)} />}
   </div>
-}
-
-interface DetalleCierre { esperadoBs: number | null; contadoBs: number | null; entregadoBs: number | null; arqueos?: ArqueoProgramado[] | null }
-
-const fechaCorta = (iso: string) => new Date(iso).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })
-const quienRegistro = (email?: string) => (email ? email.split('@')[0] : 'Cajero')
-
-/** Fila de la bandeja ámbar: el rechazo pide su motivo en línea, sin prompt del navegador. */
-function GastoAprobacionRow({ gasto, onResolver, onVerComprobante }: { gasto: CajaGastoRecord; onResolver: (id: string, aprobar: boolean, nota?: string) => Promise<boolean>; onVerComprobante: (path: string) => void }) {
-  const [rechazando, setRechazando] = useState(false)
-  const [nota, setNota] = useState('')
-  const [busy, setBusy] = useState(false)
-  const resolver = async (aprobar: boolean) => {
-    if (busy) return
-    setBusy(true)
-    const ok = await onResolver(gasto.id, aprobar, aprobar ? undefined : nota.trim() || undefined)
-    setBusy(false)
-    if (ok) { setRechazando(false); setNota('') }
-  }
-  return <article className="aprobacion-row gasto" aria-label={`Gasto: ${gasto.motivo}`}>
-    <div className="aprobacion-row-main">
-      <span className="aprobacion-row-icon" aria-hidden="true"><ReceiptText /></span>
-      <div className="aprobacion-row-text"><strong>{gasto.motivo}</strong><small>{quienRegistro(gasto.registradoPor)}{gasto.sesionCajaId ? ` · Turno #${gasto.sesionCajaId}` : ''} · {fechaCorta(gasto.registradoEn)}</small>
-        {gasto.comprobantePath ? <button type="button" className="aprobacion-link" onClick={() => onVerComprobante(gasto.comprobantePath!)}>Ver comprobante</button> : <small className="aprobacion-sin-comprobante">Sin comprobante</small>}
-      </div>
-      <b className="aprobacion-monto">− Bs {bs(gasto.montoBs)}</b>
-    </div>
-    {rechazando
-      ? <div className="aprobacion-row-form">
-        <label>Motivo del rechazo (opcional)<input type="text" maxLength={300} value={nota} disabled={busy} autoFocus onChange={(e) => setNota(e.target.value)} placeholder="Por qué no se aprueba" /></label>
-        <div className="aprobacion-row-actions"><button type="button" disabled={busy} onClick={() => { setRechazando(false); setNota('') }}>Cancelar</button><button type="button" className="aprobacion-rechazar" disabled={busy} onClick={() => void resolver(false)}>Confirmar rechazo</button></div>
-      </div>
-      : <div className="aprobacion-row-actions"><button type="button" disabled={busy} onClick={() => setRechazando(true)}>Rechazar</button><button type="button" className="aprobacion-aprobar" disabled={busy} onClick={() => void resolver(true)}><Check aria-hidden="true" /> Aprobar gasto</button></div>}
-  </article>
-}
-
-/** Fila de la bandeja violeta: cifras del cierre y nota de revisión obligatoria en línea. */
-function CierreAprobacionRow({ sesion, detalle, onAprobar }: { sesion: TurnoSesion; detalle?: DetalleCierre; onAprobar: (sesionId: string, nota: string) => Promise<boolean> }) {
-  const [nota, setNota] = useState('')
-  const [busy, setBusy] = useState(false)
-  const diferencia = detalle?.contadoBs != null && detalle.esperadoBs != null ? Math.round((detalle.contadoBs - detalle.esperadoBs) * 100) / 100 : null
-  const cifra = (v: number | null | undefined) => (v == null ? '—' : `Bs ${bs(v)}`)
-  const aprobar = async () => {
-    if (busy || !nota.trim()) return
-    setBusy(true)
-    const ok = await onAprobar(sesion.id, nota.trim())
-    setBusy(false)
-    if (ok) setNota('')
-  }
-  return <article className="aprobacion-row cierre" aria-label={`Cierre del turno ${sesion.id}`}>
-    <div className="aprobacion-row-main">
-      <span className="aprobacion-row-icon" aria-hidden="true"><LockKeyhole /></span>
-      <div className="aprobacion-row-text"><strong>Turno #{sesion.id} · {sesion.abiertaPor ?? 'Cajero'}</strong><small>{sesion.cajaNombre}{sesion.cerradaEn ? ` · cerrado ${fechaCorta(sesion.cerradaEn)}` : ''}</small></div>
-      <span className="aprobacion-estado">En revisión</span>
-    </div>
-    <dl className="aprobacion-cifras">
-      <div><dt>Esperado</dt><dd>{cifra(detalle?.esperadoBs)}</dd></div>
-      <div><dt>Contado</dt><dd>{cifra(detalle?.contadoBs)}</dd></div>
-      <div><dt>Remesas</dt><dd>{cifra(detalle?.entregadoBs)}</dd></div>
-      <div><dt>Diferencia</dt><dd className={diferencia == null ? '' : diferencia < 0 ? 'negativa' : diferencia > 0 ? 'positiva' : ''}>{diferencia == null ? '—' : `${diferencia > 0 ? '+' : diferencia < 0 ? '−' : ''} Bs ${bs(Math.abs(diferencia))}`}</dd></div>
-    </dl>
-    <DesgloseCierre aperturaBs={sesion.aperturaBs} diferenciaRelevoBs={sesion.diferenciaRelevoBs} arqueos={detalle?.arqueos} cierreContadoBs={detalle?.contadoBs} cierreEsperadoBs={detalle?.esperadoBs} />
-    <div className="aprobacion-row-form inline">
-      <label>Nota de revisión (obligatoria)<input type="text" maxLength={500} value={nota} disabled={busy} onChange={(e) => setNota(e.target.value)} placeholder="Qué revisaste y qué se decidió" /></label>
-      <button type="button" className="aprobacion-aprobar" disabled={busy || !nota.trim()} onClick={() => void aprobar()}><Check aria-hidden="true" /> Aprobar cierre</button>
-    </div>
-  </article>
 }
 
 // ============================================================================

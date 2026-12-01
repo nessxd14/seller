@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import type { ArqueoProgramado, Denominaciones } from '../../../application/shared/models'
 import { DENOMINACIONES } from '../../../components/DenominationCount'
 import { turnoService } from '../../../infrastructure/services'
+import { PanelHeader } from '../ui/PanelHeader'
 import { estadoArqueoUi, horaCorta, resultadoArqueo } from './arqueoUi'
 
 const bs = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-function Resultado({ diferenciaBs }: { diferenciaBs?: number | null }) {
+export function Resultado({ diferenciaBs }: { diferenciaBs?: number | null }) {
   if (diferenciaBs == null) return <>—</>
   const r = resultadoArqueo(diferenciaBs, bs)
   return <span className={`arqueo-resultado es-${r.tono}`}>{r.texto}</span>
@@ -26,44 +27,45 @@ export function useArqueosDelTurno(sesionId: string): { arqueos: ArqueoProgramad
 }
 
 /**
- * Fila del cajero: `1 · 10:42 ✓`, `2 · 12:05 pendiente`, `3 · 13:20`. Solo horas y estado,
- * nunca dinero. No bloquea nada: si falta un arqueo el cierre sigue igual.
+ * Lista del cajero: círculo numerado + `1 · 10:42 ✓`, `2 · 12:05 pendiente`, `3 · 13:20`. Solo horas
+ * y estado, nunca dinero. No bloquea nada: si falta un arqueo el cierre sigue igual.
  */
 export function ArqueosDelTurno({ sesionId }: { sesionId: string }) {
   const data = useArqueosDelTurno(sesionId)
   if (!data || data.arqueos.length === 0) return null
-  return <div className="arqueos-fila" aria-label="Arqueos del turno">
-    <strong>Arqueos del turno</strong>
-    {data.arqueos.map((a) => {
-      const ui = estadoArqueoUi(a, data.ahoraMs)
-      const marca = a.estado === 'CUMPLIDO' ? '✓' : a.estado === 'CUMPLIDO_TARDE' ? '✓ tarde' : a.estado === 'VENCIDO' ? 'no realizado' : a.estado === 'PROGRAMADO' && ui.tono === 'pendiente' ? 'pendiente' : ''
-      return <span key={a.numero} className={`es-${ui.tono}`}>{a.numero} · {horaCorta(a.programadoEn)}{marca && ` ${marca}`}</span>
-    })}
-  </div>
+  return <section className="arqueos-panel" aria-label="Arqueos del turno">
+    <PanelHeader titulo="Arqueos del turno" />
+    <ol>
+      {data.arqueos.map((a) => {
+        const ui = estadoArqueoUi(a, data.ahoraMs)
+        const marca = a.estado === 'CUMPLIDO' ? '✓' : a.estado === 'CUMPLIDO_TARDE' ? '✓ tarde' : a.estado === 'VENCIDO' ? 'no realizado' : a.estado === 'PROGRAMADO' && ui.tono === 'pendiente' ? 'pendiente' : ''
+        return <li key={a.numero} className={`arqueo-item es-${ui.tono}`}><i className="arqueo-circulo">{a.numero}</i><span className="arqueo-hora"> · {horaCorta(a.programadoEn)}{marca && ` ${marca}`}</span></li>
+      })}
+    </ol>
+  </section>
 }
 
 const denominacionesTexto = (d?: Denominaciones) => d ? DENOMINACIONES.filter((x) => d[String(x)]).map((x) => `${d[String(x)]} × Bs ${x}`).join(' · ') : ''
 
 /**
- * Arqueos con dinero (gerente/admin): una fila por arqueo en columnas alineadas; bajo 768 px
- * cada fila se apila como tarjeta. El resultado va en palabras, no solo en color.
+ * Arqueos con dinero (gerente/admin): círculo numerado, horas, estado y resultado en palabras
+ * (no solo en color); en la segunda línea, contado y esperado. Al expandir, el desglose de billetes.
  */
 export function ArqueosGerente({ arqueos, ahoraMs }: { arqueos: ArqueoProgramado[]; ahoraMs: number }) {
   if (arqueos.length === 0) return null
-  return <section className="arqueos-gerente" aria-label="Arqueos del turno">
-    <strong>Arqueos del turno</strong>
-    <div className="arqueo-gerente-cabecera" aria-hidden="true"><span>Arqueo</span><span>Programado / Respondido</span><span>Estado</span><span>Contado</span><span>Esperado</span><span>Resultado</span></div>
+  return <section className="arqueos-panel arqueos-panel-gerente" aria-label="Arqueos del turno">
+    <PanelHeader titulo="Arqueos del turno" />
     {arqueos.map((a) => {
       const ui = estadoArqueoUi(a, ahoraMs)
       const billetes = denominacionesTexto(a.denominaciones)
       return <details key={a.numero} className="arqueo-gerente-linea">
         <summary>
-          <b data-etiqueta="Arqueo">Arqueo {a.numero}</b>
-          <span data-etiqueta="Programado / Respondido">{horaCorta(a.programadoEn)}{a.respondidoEn ? ` / ${horaCorta(a.respondidoEn)}` : ''}</span>
-          <span data-etiqueta="Estado"><span className={`arqueo-estado es-${ui.tono}`}>{ui.texto}</span></span>
-          <span className="num" data-etiqueta="Contado">{a.contadoBs != null ? `Bs ${bs(a.contadoBs)}` : '—'}</span>
-          <span className="num" data-etiqueta="Esperado">{a.esperadoBs != null ? `Bs ${bs(a.esperadoBs)}` : '—'}</span>
-          <span className="resultado" data-etiqueta="Resultado"><Resultado diferenciaBs={a.diferenciaBs} /></span>
+          <i className="arqueo-circulo">{a.numero}</i>
+          <span className="arqueo-linea">
+            <span className="arqueo-linea-titulo"><b>Arqueo {a.numero}</b><span className="arqueo-hora">{horaCorta(a.programadoEn)}{a.respondidoEn ? ` / ${horaCorta(a.respondidoEn)}` : ''}</span><span className={`arqueo-estado es-${ui.tono}`}>{ui.texto}</span></span>
+            <span className="arqueo-linea-dinero">Contado <b>{a.contadoBs != null ? `Bs ${bs(a.contadoBs)}` : '—'}</b> · Esperado <b>{a.esperadoBs != null ? `Bs ${bs(a.esperadoBs)}` : '—'}</b></span>
+          </span>
+          <span className="resultado"><Resultado diferenciaBs={a.diferenciaBs} /></span>
         </summary>
         <div className="detalle">{billetes ? `Desglose: ${billetes}` : 'Sin desglose de billetes.'}</div>
       </details>

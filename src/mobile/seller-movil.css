@@ -242,7 +242,6 @@ body:has(.movil-app) :is(.primary-button, .secondary-button) { min-height: 44px;
 
 /* ---------- Caja ---------- */
 /* Barras fijas de Caja: debajo de la barra superior y encima de la navegación inferior. */
-.movil-contenido .turno-actionbar { top: calc(var(--m-barra) + 4px); }
 .movil-contenido .cash-opening-count > footer { bottom: calc(var(--m-tabs) + var(--m-safe) + 8px); }
 .movil-contenido .cash-opening { padding: 18px; border-radius: 18px; }
 .movil-contenido :is(.cash-layout, .cash-layout.turno-layout) { grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }

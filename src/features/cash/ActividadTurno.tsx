@@ -1,55 +1,73 @@
-import { Paperclip, Printer, ReceiptText } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { MoreHorizontal, Search } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { TurnoMovimiento, TurnoTicket } from '../../application/shared/models'
 import { InfoHint } from '../../components/InfoHint'
 import { pisoRepository } from '../../infrastructure/services'
+import { MetodosIconos, TipoIcono, type PagoVisual } from './ui/CajaIconos'
+import { TIPOS_CAJA, tipoCajaDe, type TipoCajaId } from './ui/iconosCaja'
+import { PanelHeader } from './ui/PanelHeader'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-const METODO: Record<string, string> = { EFECTIVO: 'Efectivo', QR: 'QR', TRANSFERENCIA: 'Transf.', SIGEP: 'SIGEP', CHEQUE: 'Cheque', DEPOSITO: 'Depósito', SALDO_FAVOR: 'Saldo a favor' }
 const PAGINA = 15
+const PAGINA_EXTRA = 25
 
-type FiltroId = 'TODOS' | 'VENTA' | 'ANTICIPO' | 'GASTO' | 'REMESA' | 'INYECCION' | 'ANULACION' | 'SALDO_FAVOR' | 'ACREEDOR'
+export type FiltroId = 'TODOS' | 'VENTA' | 'ANTICIPO' | 'GASTO' | 'REMESA' | 'INYECCION' | 'ANULACION' | 'SALDO_FAVOR' | 'ACREEDOR'
 
-// Mismo criterio de filtrado que tenía el select "Filtrar movimientos"; ahora como botones con contador.
-const FILTROS: { id: FiltroId; label: string; incluye: (m: TurnoMovimiento) => boolean }[] = [
+// Mismo criterio de filtrado de siempre; ahora cada filtro lleva el icono de su tipo.
+const FILTROS: { id: FiltroId; label: string; tipo?: TipoCajaId; incluye: (m: TurnoMovimiento) => boolean }[] = [
   { id: 'TODOS', label: 'Todo', incluye: () => true },
-  { id: 'VENTA', label: 'Ventas', incluye: (m) => m.tipo === 'VENTA' },
-  { id: 'ANTICIPO', label: 'Cobros', incluye: (m) => m.tipo === 'ANTICIPO' },
-  { id: 'GASTO', label: 'Gastos', incluye: (m) => m.subtipo === 'GASTO' },
-  { id: 'REMESA', label: 'Remesas', incluye: (m) => m.subtipo === 'REMESA' },
-  { id: 'INYECCION', label: 'Inyecciones', incluye: (m) => m.subtipo === 'INYECCION' },
-  { id: 'ANULACION', label: 'Anulaciones', incluye: (m) => m.tipo === 'ANULACION' },
-  { id: 'SALDO_FAVOR', label: 'Saldo a favor', incluye: (m) => m.tipo === 'SALDO_FAVOR' || m.tipo === 'SALDO_REVERTIDO' },
+  { id: 'VENTA', label: 'Ventas', tipo: 'VENTA', incluye: (m) => m.tipo === 'VENTA' },
+  { id: 'ANTICIPO', label: 'Cobros', tipo: 'COBRO', incluye: (m) => m.tipo === 'ANTICIPO' },
+  { id: 'GASTO', label: 'Gastos', tipo: 'GASTO', incluye: (m) => m.subtipo === 'GASTO' },
+  { id: 'REMESA', label: 'Remesas', tipo: 'REMESA', incluye: (m) => m.subtipo === 'REMESA' },
+  { id: 'INYECCION', label: 'Inyecciones', tipo: 'INYECCION', incluye: (m) => m.subtipo === 'INYECCION' },
+  { id: 'ANULACION', label: 'Anulaciones', tipo: 'ANULACION', incluye: (m) => m.tipo === 'ANULACION' },
+  { id: 'SALDO_FAVOR', label: 'Saldo a favor', tipo: 'SALDO', incluye: (m) => m.tipo === 'SALDO_FAVOR' || m.tipo === 'SALDO_REVERTIDO' },
   { id: 'ACREEDOR', label: 'Clientes con saldo', incluye: (m) => !!m.clienteAcreedor },
 ]
 
-const tipoDe = (m: TurnoMovimiento): { label: string; tono: string } => {
-  if (m.tipo === 'VENTA') return { label: m.documento?.startsWith('VTD') ? 'VTD' : 'Venta', tono: 'venta' }
-  if (m.tipo === 'ANTICIPO') return { label: 'Cobro', tono: 'cobro' }
-  if (m.subtipo === 'GASTO') return { label: 'Gasto', tono: 'gasto' }
-  if (m.subtipo === 'REMESA') return { label: 'Remesa', tono: 'neutro' }
-  if (m.subtipo === 'INYECCION') return { label: 'Inyección', tono: 'neutro' }
-  if (m.tipo === 'ANULACION') return { label: 'Anulación', tono: 'anulacion' }
-  if (m.tipo === 'SALDO_FAVOR') return { label: 'Saldo', tono: 'saldo' }
-  if (m.tipo === 'SALDO_REVERTIDO') return { label: 'Saldo dev.', tono: 'saldo' }
-  return { label: m.subtipo ?? m.tipo, tono: 'neutro' }
-}
+/** Filtro que corresponde al clic sobre el icono de un tipo. */
+export const FILTRO_DE_TIPO: Record<TipoCajaId, FiltroId> = { VENTA: 'VENTA', VTD: 'VENTA', COBRO: 'ANTICIPO', GASTO: 'GASTO', REMESA: 'REMESA', INYECCION: 'INYECCION', ANULACION: 'ANULACION', SALDO: 'SALDO_FAVOR', CAMBIO_METODO: 'TODOS' }
 
 const esSalida = (m: TurnoMovimiento) => m.tipo === 'EGRESO' || m.tipo === 'ANULACION'
 
+type Pista = { title: string; text: string }
+interface Hints { anulacion: Pista; fueraArqueo: Pista; vta?: Pista; vtd?: Pista; anticipos?: Pista; gasto?: Pista; remesa?: Pista; inyeccion?: Pista }
+
+const pistaDelTipo = (tipo: TipoCajaId, hints: Hints): string | undefined => ({
+  ANULACION: hints.anulacion, GASTO: hints.gasto, REMESA: hints.remesa, INYECCION: hints.inyeccion, VENTA: hints.vta, VTD: hints.vtd, COBRO: hints.anticipos,
+} as Partial<Record<TipoCajaId, Pista | undefined>>)[tipo]?.text
+
+/** Menú «⋯» de una fila: un solo botón con las acciones del movimiento. */
+function MenuFila({ etiqueta, children }: { etiqueta: string; children: (cerrar: () => void) => ReactNode }) {
+  const [abierto, setAbierto] = useState(false)
+  const raiz = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!abierto) return
+    const fuera = (e: MouseEvent) => { if (!raiz.current?.contains(e.target as Node)) setAbierto(false) }
+    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setAbierto(false) }
+    document.addEventListener('mousedown', fuera)
+    document.addEventListener('keydown', tecla)
+    return () => { document.removeEventListener('mousedown', fuera); document.removeEventListener('keydown', tecla) }
+  }, [abierto])
+  return <div className="menu-fila" ref={raiz}>
+    <button type="button" className="menu-fila-boton" aria-label={etiqueta} aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}><MoreHorizontal aria-hidden="true" /></button>
+    {abierto && <div className="menu-fila-lista" role="menu">{children(() => setAbierto(false))}</div>}
+  </div>
+}
+
 /**
- * "Actividad del turno": una línea por movimiento (hora · tipo · detalle · método · importe) con
- * las acciones de ticket (ver productos, reimprimir) en la misma fila — reemplaza la lista de
- * tarjetas altas y la sección aparte "Mis tickets", que repetía las ventas. Un clic en el detalle
- * lo despliega completo. Muestra los últimos 15 y crece con "Ver más".
+ * "Actividad del turno": tabla compacta (hora · tipo · detalle en dos líneas · método · importe)
+ * con un menú «⋯» por fila. Muestra los últimos 15 y crece con "Ver más". El icono del tipo
+ * filtra la lista por ese tipo; el buscador filtra del lado del cliente sobre lo ya cargado.
  */
 export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, onVerProductos, onReimprimir, onVerComprobante, onAlternarArqueo }: {
   movimientos: TurnoMovimiento[]
   tickets: TurnoTicket[]
   puedeMoverArqueo: boolean
-  hints: { anulacion: { title: string; text: string }; fueraArqueo: { title: string; text: string } }
+  hints: Hints
   onVerProductos: (ventaId: string) => void
   onReimprimir: (ventaId: string) => void
   onVerComprobante: (path: string) => void
@@ -57,14 +75,32 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
 }) {
   const [filtro, setFiltro] = useState<FiltroId>('TODOS')
   const [limite, setLimite] = useState(PAGINA)
+  const [busqueda, setBusqueda] = useState('')
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set())
 
   const activo = FILTROS.find((f) => f.id === filtro) ?? FILTROS[0]
-  const filtrados = movimientos.filter(activo.incluye)
+  const termino = busqueda.trim().toLowerCase()
+  const coincide = (m: TurnoMovimiento) => !termino || [m.documento, m.clienteNombre].some((campo) => campo?.toLowerCase().includes(termino))
+  const filtrados = movimientos.filter(activo.incluye).filter(coincide)
   const visibles = filtrados.slice(0, limite)
   const restantes = filtrados.length - visibles.length
   const qrPendiente = new Set(tickets.filter((t) => t.metodos.some((p) => p.estadoVerificacion === 'PENDIENTE')).map((t) => t.ventaId))
+  const metodosDeTicket = new Map(tickets.map((t) => [t.ventaId, t.metodos] as const))
   const contadores = FILTROS.map((f) => ({ ...f, total: movimientos.filter(f.incluye).length })).filter((f) => f.id === 'TODOS' || f.total > 0 || f.id === filtro)
+
+  const pagosDe = (m: TurnoMovimiento): PagoVisual[] => {
+    const metodos = m.tipo === 'VENTA' && m.ventaId ? metodosDeTicket.get(m.ventaId) : undefined
+    if (metodos?.length) return metodos.map((p) => ({ metodo: p.metodo, montoBs: p.montoBs, estadoVerificacion: p.estadoVerificacion }))
+    return [{ metodo: m.metodo, montoBs: m.montoBs }]
+  }
+
+  // Filas que llegan después de la primera carga entran con un fundido y un pequeño rebote.
+  const [vistas, setVistas] = useState<{ fuente: TurnoMovimiento[]; ids: Set<string>; nuevas: Set<string> } | null>(null)
+  if (vistas?.fuente !== movimientos) {
+    const ids = new Set(movimientos.map((m) => m.id))
+    setVistas({ fuente: movimientos, ids, nuevas: vistas ? new Set([...ids].filter((id) => !vistas.ids.has(id))) : new Set() })
+  }
+  const nuevas = vistas?.nuevas
 
   // De quién es cada venta visible (reclamo de piso o asignada por caja): un solo pedido por página.
   const [duenos, setDuenos] = useState<ReadonlyMap<string, string>>(new Map())
@@ -73,15 +109,15 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
   useEffect(() => {
     // Si el turno se recargó (p. ej. caja cambió un vendedor), se vuelve a preguntar.
     if (consultadas.current.fuente !== movimientos) consultadas.current = { fuente: movimientos, ids: new Set() }
-    const nuevas = (clavesVentas ? clavesVentas.split(',') : []).filter((id) => Number.isFinite(Number(id)) && !consultadas.current.ids.has(id))
-    if (!nuevas.length) return
-    nuevas.forEach((id) => consultadas.current.ids.add(id))
+    const porConsultar = (clavesVentas ? clavesVentas.split(',') : []).filter((id) => Number.isFinite(Number(id)) && !consultadas.current.ids.has(id))
+    if (!porConsultar.length) return
+    porConsultar.forEach((id) => consultadas.current.ids.add(id))
     void (async () => {
       try {
-        const filas = await pisoRepository.cajaReclamos(nuevas.map(Number))
+        const filas = await pisoRepository.cajaReclamos(porConsultar.map(Number))
         setDuenos((prev) => {
           const siguiente = new Map(prev)
-          nuevas.forEach((id) => siguiente.delete(id))
+          porConsultar.forEach((id) => siguiente.delete(id))
           filas.forEach((f) => siguiente.set(String(f.ventaId), f.nombre))
           return siguiente
         })
@@ -93,46 +129,60 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
   const alternar = (id: string) => setAbiertos((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const teclado = (id: string) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(id) } }
 
+  const subtitulo = movimientos.length ? `${movimientos.length} movimiento${movimientos.length === 1 ? '' : 's'} · ventas, cobros, gastos y entregas del cajero.` : 'Ventas, pagos, anticipos y gastos del cajero que cobró.'
+  const buscador = movimientos.length ? <label className="actividad-buscador"><Search aria-hidden="true" /><input type="search" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setLimite(PAGINA) }} placeholder="Buscar ticket o cliente" aria-label="Buscar ticket o cliente" /></label> : null
+
   return <section className="cash-ledger actividad-turno">
-    <header>
-      <div><h3>Actividad del turno</h3><p>{movimientos.length ? `${movimientos.length} movimiento${movimientos.length === 1 ? '' : 's'} · ventas, cobros, gastos y entregas del cajero.` : 'Ventas, pagos, anticipos y gastos del cajero que cobró.'}</p></div>
-    </header>
+    <PanelHeader titulo="Actividad del turno" subtitulo={subtitulo} accion={buscador} />
     {!!movimientos.length && <div className="actividad-filtros" role="group" aria-label="Filtrar movimientos">
-      {contadores.map((f) => <button key={f.id} type="button" className={`actividad-filtro filtro-${f.id.toLowerCase()}`} aria-pressed={filtro === f.id} onClick={() => elegir(f.id)}>{f.label} <span>{f.total}</span></button>)}
+      {contadores.map((f) => {
+        const Icono = f.tipo ? TIPOS_CAJA[f.tipo].icono : null
+        return <button key={f.id} type="button" className={`actividad-filtro filtro-${f.id.toLowerCase()}`} aria-pressed={filtro === f.id} onClick={() => elegir(f.id)}>{Icono && <Icono aria-hidden="true" />}<span className="filtro-texto">{f.label}</span> <span>{f.total}</span></button>
+      })}
       {filtro === 'ANULACION' && <InfoHint title={hints.anulacion.title} text={hints.anulacion.text} />}
     </div>}
     {!!visibles.length && <div className="cash-ledger-head actividad-head" aria-hidden="true"><span>Hora</span><span>Tipo</span><span>Detalle</span><span>Método</span><span>Importe</span><span /></div>}
     <div className="actividad-lista">
       {visibles.map((m) => {
-        const tipo = tipoDe(m)
+        const tipoId = tipoCajaDe(m)
         const titulo = m.documento ?? (m.tipo === 'ANTICIPO' ? 'Pago / anticipo' : m.detalle || m.subtipo || m.tipo)
         const extra = [m.clienteNombre, m.documento || m.tipo === 'ANTICIPO' ? m.detalle : '', m.estadoGasto?.toLowerCase()].filter(Boolean).join(' · ')
         const abierto = abiertos.has(m.id)
-        return <article key={m.id} className={`cash-ledger-row actividad-row tono-${tipo.tono}${m.clienteAcreedor ? ' cash-acreedor-row' : ''}${abierto ? ' abierta' : ''}`}>
+        const salida = esSalida(m)
+        const hayMenu = !!m.ventaId || !!m.comprobantePath || (puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO')
+        return <article key={m.id} className={`cash-ledger-row actividad-row tono-${tipoId.toLowerCase()}${m.clienteAcreedor ? ' cash-acreedor-row' : ''}${abierto ? ' abierta' : ''}${nuevas?.has(m.id) ? ' nueva' : ''}`}>
           <span className="actividad-hora">{hora(m.creadoEn)}</span>
-          <span className={`actividad-tipo tono-${tipo.tono}`}>{tipo.label}</span>
+          <span className="actividad-tipo">
+            <TipoIcono tipo={tipoId} titulo={pistaDelTipo(tipoId, hints)} onClick={() => elegir(FILTRO_DE_TIPO[tipoId])} />
+            <span className="actividad-tipo-nombre">{TIPOS_CAJA[tipoId].label}</span>
+          </span>
           <div className="actividad-detalle">
-            <span className="actividad-texto" role="button" tabIndex={0} aria-expanded={abierto} title={abierto ? undefined : [titulo, extra].filter(Boolean).join(' · ')} onClick={() => alternar(m.id)} onKeyDown={teclado(m.id)}><strong>{titulo}</strong>{extra && <span> · {extra}</span>}</span>
+            <span className="actividad-texto" role="button" tabIndex={0} aria-expanded={abierto} title={abierto ? undefined : [titulo, extra].filter(Boolean).join(' · ')} onClick={() => alternar(m.id)} onKeyDown={teclado(m.id)}>
+              <strong>{titulo}</strong>
+              <small><span className="actividad-hora-movil">{hora(m.creadoEn)}{extra ? ' · ' : ''}</span>{extra}</small>
+            </span>
             {m.ventaId && duenos.get(m.ventaId) && <span className="venta-dueno-chip">Es de {duenos.get(m.ventaId)}</span>}
             {m.clienteAcreedor && <small className="credit-client-tag">Cliente con saldo a favor</small>}
             {m.ventaId && qrPendiente.has(m.ventaId) && <span className="qr-pendiente-chip">QR pendiente</span>}
             {m.fueraDeArqueo && <span className="fuera-arqueo-badge">Fuera del arqueo<InfoHint title={hints.fueraArqueo.title} text={hints.fueraArqueo.text} /></span>}
             {m.tipo === 'ANULACION' && <InfoHint title={hints.anulacion.title} text={hints.anulacion.text} />}
           </div>
-          <span className="actividad-metodo">{METODO[m.metodo] ?? m.metodo}</span>
-          <b className={`actividad-importe${esSalida(m) ? ' salida' : ''}`}>{esSalida(m) ? '− ' : ''}Bs {bs(m.montoBs)}</b>
+          <span className="actividad-metodo"><MetodosIconos pagos={pagosDe(m)} /></span>
+          <b className={`actividad-importe${salida ? ' salida' : ''}`}>{salida ? '− ' : ''}Bs {bs(m.montoBs)}</b>
           <div className="actividad-acciones">
-            {m.ventaId && <button type="button" aria-label="Ver productos" title="Ver productos" onClick={() => onVerProductos(m.ventaId!)}><ReceiptText /></button>}
-            {m.ventaId && <button type="button" aria-label="Reimprimir" title="Reimprimir ticket" onClick={() => onReimprimir(m.ventaId!)}><Printer /></button>}
-            {m.comprobantePath && <button type="button" aria-label="Ver comprobante" title="Ver comprobante" onClick={() => onVerComprobante(m.comprobantePath!)}><Paperclip /></button>}
-            {puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO' && <button type="button" className="fuera-arqueo-toggle" onClick={() => onAlternarArqueo(m)}>{m.fueraDeArqueo ? 'Volver al arqueo' : 'Sacar del arqueo'}</button>}
+            {hayMenu && <MenuFila etiqueta={`Acciones de ${titulo}`}>{(cerrar) => <>
+              {m.ventaId && <button type="button" role="menuitem" onClick={() => { cerrar(); onVerProductos(m.ventaId!) }}>Ver productos</button>}
+              {m.ventaId && <button type="button" role="menuitem" onClick={() => { cerrar(); onReimprimir(m.ventaId!) }}>Reimprimir</button>}
+              {m.comprobantePath && <button type="button" role="menuitem" onClick={() => { cerrar(); onVerComprobante(m.comprobantePath!) }}>Ver comprobante</button>}
+              {puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO' && <button type="button" role="menuitem" className="fuera-arqueo-toggle" onClick={() => { cerrar(); onAlternarArqueo(m) }}>{m.fueraDeArqueo ? 'Volver al arqueo' : 'Sacar del arqueo'}</button>}
+            </>}</MenuFila>}
           </div>
         </article>
       })}
     </div>
     {!movimientos.length && <p className="cash-muted">Los movimientos aparecerán aquí cuando se registren.</p>}
-    {!!movimientos.length && !filtrados.length && <div className="cash-filter-empty" role="status"><p>No hay movimientos de este tipo en el turno.</p><button type="button" onClick={() => elegir('TODOS')}>Ver todos los movimientos</button></div>}
-    {restantes > 0 && <button type="button" className="actividad-ver-mas" onClick={() => setLimite((n) => n + 25)}>Ver {Math.min(25, restantes)} más <span>· quedan {restantes}</span></button>}
+    {!!movimientos.length && !filtrados.length && <div className="cash-filter-empty" role="status"><p>{termino ? 'Ningún movimiento coincide con la búsqueda.' : 'No hay movimientos de este tipo en el turno.'}</p><button type="button" onClick={() => { setBusqueda(''); elegir('TODOS') }}>Ver todos los movimientos</button></div>}
+    {restantes > 0 && <button type="button" className="actividad-ver-mas" onClick={() => setLimite((n) => n + PAGINA_EXTRA)}>Ver {Math.min(PAGINA_EXTRA, restantes)} más <span>· quedan {restantes}</span></button>}
     {movimientos.length >= 500 && <p className="cash-muted">Se muestran los últimos 500 movimientos. El resumen incluye el turno completo.</p>}
   </section>
 }
