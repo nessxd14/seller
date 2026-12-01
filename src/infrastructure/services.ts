@@ -8,6 +8,8 @@ import * as supabaseServices from './supabase/services'
 import { mockAuthSessionProvider } from './mock/MockAuthSessionProvider'
 import { supabaseAuthSessionProvider } from './supabase/SupabaseAuthSessionProvider'
 import { pedidoEdicionSupabase } from './supabase/PedidoEdicion.supabase'
+import { pedidoAdjuntosSupabase } from './supabase/PedidoAdjuntos.supabase'
+import { pedidoAdjuntosMock } from './mock/PedidoAdjuntos.mock'
 import { demandaRepository as demandaSupabase } from './supabase/DemandaRepository.supabase'
 import { demandaRepository as demandaMock } from './mock/DemandaRepository.mock'
 import { pisoRepository as pisoSupabase } from './supabase/PisoRepository.supabase'
@@ -20,6 +22,7 @@ export const quoteService = featureFlags.supabase ? supabaseServices.quoteServic
 export const orderService = featureFlags.supabase ? supabaseServices.orderService : mockServices.orderService
 // Brief edición de pedidos: pedido_detalle / editar_pedido / línea de tiempo / avisos / resumen de lista.
 export const pedidoEdicionService = featureFlags.supabase ? pedidoEdicionSupabase : mockServices.pedidoEdicionService
+export const pedidoAdjuntosRepository = featureFlags.supabase ? pedidoAdjuntosSupabase : pedidoAdjuntosMock
 export const customerService = featureFlags.supabase ? supabaseServices.customerService : mockServices.customerService
 export const productRepository = featureFlags.supabase ? supabaseServices.productRepository : mockServices.productRepository
 // "Un cliente busca algo": anota demanda no cubierta (RPC anotar_demanda / demanda_previa).

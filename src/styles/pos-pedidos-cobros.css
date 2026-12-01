@@ -1,6 +1,6 @@
 .orders-table .table-head, .orders-table > article {
-  grid-template-columns: minmax(125px, .9fr) minmax(145px, 1.15fr) minmax(105px, .9fr) minmax(85px, .7fr) minmax(115px, .9fr) minmax(165px, 1.2fr) minmax(90px, .75fr) minmax(85px, .7fr);
-  min-width: 1000px;
+  grid-template-columns: minmax(125px, .9fr) minmax(145px, 1.15fr) minmax(105px, .9fr) minmax(85px, .7fr) minmax(115px, .9fr) minmax(165px, 1.2fr) minmax(90px, .75fr) minmax(85px, .7fr) 122px;
+  min-width: 1134px;
 }
 .orders-table { overflow-x: auto; }
 .orders-page .feature-toolbar { flex-wrap: wrap; }

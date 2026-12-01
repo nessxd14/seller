@@ -1,7 +1,7 @@
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackageCheck, PackagePlus, Pencil, Trash2, Truck, XCircle, RotateCcw, ArrowUpDown, FileDown } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackageCheck, PackagePlus, Paperclip, Pencil, Trash2, Truck, XCircle, RotateCcw, ArrowUpDown, FileDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { OrderView, OrderWorkflowStatus, WorkflowLine } from '../../application/shared/models'
-import { authSessionProvider, cashService, orderService, pedidoEdicionService, productRepository, sensitiveOperations } from '../../infrastructure/services'
+import { authSessionProvider, cashService, orderService, pedidoAdjuntosRepository, pedidoEdicionService, productRepository, sensitiveOperations } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
 import { FeatureShell, FeatureState, FeatureToolbar, condicionPagoLabel, statusChipClass, statusLabel } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
@@ -37,6 +37,8 @@ import { DetallePedidoModal } from './detalle/DetallePedidoModal'
 import { Chip, type ChipTone } from './detalle/Chip'
 import { EditarPedidoView } from './edicion/EditarPedidoView'
 import { priceForOrderChannel } from './edicion/canal'
+import { admiteAdjuntos } from '../../domain/orders/pedidoAdjuntos'
+import { PedidoAdjuntosDialog, PedidoAdjuntosPanel } from './detalle/PedidoAdjuntos'
 
 type SortKey = 'number' | 'customerName' | 'channel' | 'status' | 'total' | 'createdAt'
 type SortDir = 'asc' | 'desc'
@@ -98,6 +100,9 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [selected, setSelected] = useState<OrderView | null>(null)
+  const [pedidoAdjuntos, setPedidoAdjuntos] = useState<OrderView | null>(null)
+  const [conteosAdjuntos, setConteosAdjuntos] = useState<Record<string, number>>({})
+  const [revisionAdjuntos, setRevisionAdjuntos] = useState(0)
   const { getCobro, cobros, actualizado: cobrosActualizados, refresh: refreshCobros } = useCobrosPedidos([...orders.map(order => order.id), ...(selected ? [selected.id] : [])])
   // Brief: mismo bug que en Cotizaciones — list() ya no trae líneas (tope de 1.000 filas
   // de Supabase), así que abrir /pedidos/:id no puede reusar el objeto de `orders`.
@@ -248,6 +253,16 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
       })
   }, [orders])
   useEffect(() => {
+    const ids = orders.filter((order) => admiteAdjuntos(order.channel)).map(({ id }) => id)
+    if (!ids.length) return
+    let vigente = true
+    void pedidoAdjuntosRepository.contar(ids).then(
+      (conteos) => { if (vigente) setConteosAdjuntos(conteos) },
+      () => { if (vigente) setConteosAdjuntos({}) },
+    )
+    return () => { vigente = false }
+  }, [orders, revisionAdjuntos])
+  useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the version browser immediately when the selected order changes, before the new fetch resolves
     setViewingVersionIndex(null)
     setVersions([])
@@ -266,6 +281,10 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   const versionDiff = viewedVersion ? diffVersionLines(previousVersion?.lineas, viewedVersion.lineas) : null
   const removedInViewedVersion = versionDiff ? Array.from(versionDiff.values()).filter((d) => d.kind === 'removed') : []
   const openDeleteCheck = async (order: OrderView) => {
+    if (conteosAdjuntos[order.id] > 0) {
+      notify('El pedido tiene documentos de respaldo y no se puede eliminar.')
+      return
+    }
     const numId = Number(order.id)
     if (!Number.isFinite(numId)) return
     setDeleteModalOpen(true)
@@ -382,7 +401,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     }
   }
   const pedidoFooter = selected ? <footer className="modal-actions order-footer"><button className="secondary-button" onClick={() => navigate('/')}>Cerrar</button>{selected.status === 'cancelled' ? <button className="primary-button" onClick={() => setReasonModal({ action: 'restore', order: selected })}><RotateCcw /> Restaurar</button> : <button className="danger-button" disabled={hasDispatchedLines(selected)} title={hasDispatchedLines(selected) ? 'No se puede anular: tiene líneas despachadas' : undefined} onClick={() => setReasonModal({ action: 'cancel', order: selected })}><XCircle /> Anular pedido</button>}{!featureFlags.supabase && <button className="primary-button" disabled={!['preparing','ready'].includes(selected.status)} onClick={() => dispatch(selected)}><Truck /> Despacho parcial</button>}{featureFlags.supabase && <button className="danger-button" onClick={() => void openDeleteCheck(selected)}><Trash2 /> Eliminar pedido</button>}</footer> : null
-  // Pestañas Pagos y Documentos del detalle nuevo: los mismos bloques de siempre, sin cambios.
+  // Pestañas Pagos y Documentos del detalle nuevo.
   const pagosNode = selected ? <>
     <ResumenCobroPedido cobro={getCobro(selected.id)} />
     <details className="cobro-traza-acordeon"><summary>Partidas saldadas y responsables de cobros</summary><DetalleCobroPedido pedidoId={selected.id} /></details>
@@ -390,7 +409,11 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     {(orderBalance?.aplicadoPedido ?? 0) > 0 && <div className="credit-payment-summary"><strong>Saldo a favor aplicado: Bs {orderBalance!.aplicadoPedido.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>Pendiente sin pagos en revisión: Bs {orderBalance!.pedidoPendiente.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>}
     <h3>Anticipos</h3>{advances.length ? <div className="timeline">{advances.map((advance) => <div key={advance.id}><HandCoins /><span><strong>{formatMoney(money(advance.amountCents))} · {advance.method ? (metodoPagoLabel[advance.method] ?? advance.method) : '—'}</strong><small>{new Date(advance.at).toLocaleString('es-BO')}</small></span></div>)}</div> : <FeatureState type="empty" text="Sin anticipos registrados" />}{featureFlags.supabase && !sessionId && <p className="mock-note">Caja cerrada — abrí la caja para poder registrar un anticipo.</p>}
   </> : null
-  const documentosNode = selected ? <div className="panel-top-actions"><button className="secondary-button" onClick={()=>setOrderDoc(selected)}><FileDown /> Pedido A4</button><button className="secondary-button" disabled={selected.status === 'cancelled' || !selected.lines.some((line) => !lineaInactiva(line.lineStatus))} title="Registro manual de cantidades y firmas de esta entrega" onClick={()=>setDeliveryNote(selected)}><FileDown /> Nota de entrega A4</button></div> : null
+  const respaldoNode = selected && admiteAdjuntos(selected.channel) ? <PedidoAdjuntosPanel key={selected.id} pedidoId={selected.id} revision={revisionAdjuntos} onAdjuntar={readOnly ? undefined : () => setPedidoAdjuntos(selected)} /> : null
+  const documentosNode = selected ? <>
+    <div className="panel-top-actions"><button className="secondary-button" onClick={()=>setOrderDoc(selected)}><FileDown /> Pedido A4</button><button className="secondary-button" disabled={selected.status === 'cancelled' || !selected.lines.some((line) => !lineaInactiva(line.lineStatus))} title="Registro manual de cantidades y firmas de esta entrega" onClick={()=>setDeliveryNote(selected)}><FileDown /> Nota de entrega A4</button></div>
+    {respaldoNode}
+  </> : null
   const cargandoDetalleNuevo = usarEdicion && !!selected && detalleEstado !== 'error' && !(detalleNuevo && detalleNuevo.pedido.id === Number(selected.id))
   const recargarDetalleNuevo = async () => { if (selected) { await cargarDetalleNuevo(Number(selected.id)); void load(); refreshCobros() } }
   const conAvisos = orders.filter((order) => (resumenes.get(Number(order.id))?.avisos.length ?? 0) > 0).length
@@ -432,7 +455,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     </>}
     <div className="order-payment-legend"><span><CheckCircle2 size={14} />Pagado = partidas saldadas con importes confirmados.</span><button type="button" onClick={refreshCobros}>Actualizar cobros</button>{cobrosActualizados && <small>Consultado {cobrosActualizados.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</small>}</div>
     {status === 'loading' ? <FeatureState type="skeleton" text="Cargando pedidos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filtered.some(({ order }) => paymentFilter === 'all' || cobros?.get(order.id)?.estado === paymentFilter) ? <FeatureState type={orders.length ? 'no-results' : 'empty'} text={paymentFilter !== 'all' && !cobros ? 'Consultando cobros…' : 'No hay pedidos con estos filtros'} /> : <div className={`feature-table orders-table sticky-head${usarEdicion ? " orders-table-edicion" : ""}`}>
-      <div className="table-head"><SortTh label="Nº" sortkey="number" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Cliente" sortkey="customerName" activeKey={sortKey} onToggle={toggleSort} /><span>Asunto</span><SortTh label="Canal" sortkey="channel" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Estado" sortkey="status" activeKey={sortKey} onToggle={toggleSort} /><span>Cobro</span>{usarEdicion && <><span>Surtido</span><span>Avisos de almacén</span></>}<SortTh label="Total" sortkey="total" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Fecha" sortkey="createdAt" activeKey={sortKey} onToggle={toggleSort} /></div>
+      <div className="table-head"><SortTh label="Nº" sortkey="number" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Cliente" sortkey="customerName" activeKey={sortKey} onToggle={toggleSort} /><span>Asunto</span><SortTh label="Canal" sortkey="channel" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Estado" sortkey="status" activeKey={sortKey} onToggle={toggleSort} /><span>Cobro</span>{usarEdicion && <><span>Surtido</span><span>Avisos de almacén</span></>}<SortTh label="Total" sortkey="total" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Fecha" sortkey="createdAt" activeKey={sortKey} onToggle={toggleSort} /><span className="ped-adjuntos-columna">Adjuntos</span></div>
       {filtered.filter(({ order }) => paymentFilter === 'all' || cobros?.get(order.id)?.estado === paymentFilter).map(({ order, total }) => {
         // Nota del usuario (no es parte del brief original): resaltar pedidos anulados
         // (opacos, con X) y editados — más de una versión guardada — (amarillo, con lápiz)
@@ -440,6 +463,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
         const deleted = order.status === 'cancelled'
         const edited = !deleted && (versionCounts[order.id] ?? 0) > 1
         const needsAttention = !deleted && order.needsAttention
+        const adjuntos = conteosAdjuntos[order.id] ?? 0
         return <article key={order.id} className={`clickable-row ${deleted ? 'order-row-deleted' : needsAttention ? 'order-row-attention' : edited ? 'order-row-edited' : ''}`}>
           <RowLink href={pedidoPath(order.id)} label={`Ver pedido ${order.number}`} />
           {deleted && <span className="order-row-flag order-row-flag-deleted" title="Anulado"><XCircle size={12} /></span>}
@@ -463,6 +487,11 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
           })()}
           <strong>{formatMoney(money(total))}</strong>
           <span>{new Date(order.createdAt).toLocaleDateString('es-BO')}</span>
+          <span className={`ped-adjuntos-columna${admiteAdjuntos(order.channel) ? '' : ' ped-adjuntos-no-aplica'}`}>
+            {admiteAdjuntos(order.channel) ? <button type="button" className="secondary-button ped-adjuntos-fila" aria-label={`${readOnly ? 'Ver' : 'Adjuntar'} documentos del pedido ${order.number}${adjuntos ? ` (${adjuntos})` : ''}`} onClick={() => setPedidoAdjuntos(order)}>
+              <Paperclip aria-hidden /> {readOnly ? 'Ver adjuntos' : 'Adjuntar'}{adjuntos > 0 && <span className="ped-adjuntos-cuenta">{adjuntos}</span>}
+            </button> : '—'}
+          </span>
         </article>
       })}
     </div>}
@@ -473,6 +502,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
       <ResumenCobroPedido cobro={getCobro(selected.id)} />
       <details className="cobro-traza-acordeon"><summary>Partidas saldadas y responsables de cobros</summary><DetalleCobroPedido pedidoId={selected.id} /></details>
       <div className="order-overview"><div><span>Total del pedido vigente</span><strong>{formatMoney(money(orderTotal(selected)))}</strong></div><div><span>Ítems del pedido vigente</span><strong>{selected.lines.filter((line) => !lineaInactiva(line.lineStatus)).length}</strong></div><div><span>Anticipos registrados</span><strong>{formatMoney(money(advances.reduce((sum, advance) => sum + advance.amountCents, 0)))}</strong></div></div>
+      {respaldoNode}
       <div className="panel-top-actions">{featureFlags.supabase && !readOnly && selected.status !== 'cancelled' && (orderBalance?.disponible ?? 0) > 0 && <button className="secondary-button credit-apply-button" disabled={!sessionId} onClick={() => setBalanceOpen(true)}><HandCoins /> Usar saldo a favor</button>}<button className="secondary-button" onClick={()=>setOrderDoc(selected)}><FileDown /> Pedido A4</button><button className="secondary-button" disabled={selected.status === 'cancelled' || !selected.lines.some((line) => !lineaInactiva(line.lineStatus))} title="Registro manual de cantidades y firmas de esta entrega" onClick={()=>setDeliveryNote(selected)}><FileDown /> Nota de entrega A4</button><button className="secondary-button" disabled={readOnly || selected.status === 'cancelled' || (featureFlags.supabase && !sessionId)} onClick={()=>setAdvanceOpen(true)}><HandCoins /> Registrar anticipo</button>{featureFlags.supabase && !usarEdicion && !readOnly && selected.status !== 'cancelled' && <button className="secondary-button" onClick={openAddItems}><PackagePlus /> Agregar ítems</button>}</div>
       {(orderBalance?.aplicadoPedido ?? 0) > 0 && <div className="credit-payment-summary"><strong>Saldo a favor aplicado: Bs {orderBalance!.aplicadoPedido.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>Pendiente sin pagos en revisión: Bs {orderBalance!.pedidoPendiente.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>}<div className="order-status-line"><PackageCheck /><div><span>Estado actual</span><strong>{statusLabel[selected.status]}</strong></div></div>
       {selected.conditionPago && <div className="autoria-row"><span className="channel-chip">{condicionPagoLabel[selected.conditionPago]}</span>{selected.medioPago && <span className="channel-chip">{metodoPagoLabel[selected.medioPago] ?? selected.medioPago}</span>}</div>}
@@ -560,6 +590,10 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     {deliveryNote && <DocumentoExportable mode="nota-entrega" doc={{ number: deliveryNote.number, customerId: deliveryNote.customerId, createdAt: deliveryNote.createdAt, status: deliveryNote.status, solicitanteNombre: deliveryNote.solicitanteNombre, subtotalCents: deliveryNote.subtotalCents, totalCents: deliveryNote.totalCents, customerName: deliveryNote.customerName, channel: deliveryNote.channel, lines: deliveryNote.lines, generalDiscountCents: deliveryNote.generalDiscountCents, conditionPago: deliveryNote.conditionPago, medioPago: deliveryNote.medioPago, asunto: deliveryNote.asunto, sourceQuoteNumber: deliveryNote.sourceQuoteNumber, orderId: deliveryNote.id, originOrderNumber: deliveryNote.number, creadoPor: deliveryNote.creadoPor }} onClose={()=>setDeliveryNote(null)} />}
     {orderDoc && <DocumentoExportable mode="pedido" doc={{ number: orderDoc.number, customerId: orderDoc.customerId, createdAt: orderDoc.createdAt, status: orderDoc.status, solicitanteNombre: orderDoc.solicitanteNombre, subtotalCents: orderDoc.subtotalCents, totalCents: orderDoc.totalCents, customerName: orderDoc.customerName, channel: orderDoc.channel, lines: orderDoc.lines, generalDiscountCents: orderDoc.generalDiscountCents, conditionPago: orderDoc.conditionPago, medioPago: orderDoc.medioPago, asunto: orderDoc.asunto, sourceQuoteNumber: orderDoc.sourceQuoteNumber, orderId: orderDoc.id, creadoPor: orderDoc.creadoPor }} onClose={()=>setOrderDoc(null)} />}
     {deleteModalOpen && selected && <DeletePedidoModal orderNumber={selected.number} check={deleteCheck} onClose={() => setDeleteModalOpen(false)} onConfirm={confirmDelete} />}
+    {pedidoAdjuntos && <PedidoAdjuntosDialog key={pedidoAdjuntos.id} pedido={pedidoAdjuntos} readOnly={readOnly} onClose={() => setPedidoAdjuntos(null)} onGuardados={(n) => {
+      setRevisionAdjuntos((revision) => revision + 1)
+      notify(n === 1 ? 'Se adjuntó 1 archivo al pedido.' : `Se adjuntaron ${n} archivos al pedido.`)
+    }} />}
   </FeatureShell>
 }
 
