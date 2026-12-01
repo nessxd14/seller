@@ -9,6 +9,7 @@ import { pisoRepository } from '../../infrastructure/services'
 import { MetodosIconos, TipoIcono, type PagoVisual } from './ui/CajaIconos'
 import { TIPOS_CAJA, tipoCajaDe, type TipoCajaId } from './ui/iconosCaja'
 import { PanelHeader } from './ui/PanelHeader'
+import { ESPERA_QR_MIN } from '../../domain/cash/qrBanco'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -92,7 +93,6 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
   const filtrados = movimientos.filter(activo.incluye).filter(coincide)
   const visibles = filtrados.slice(0, limite)
   const restantes = filtrados.length - visibles.length
-  const qrPendiente = new Set(tickets.filter((t) => t.metodos.some((p) => p.estadoVerificacion === 'PENDIENTE')).map((t) => t.ventaId))
   const metodosDeTicket = new Map(tickets.map((t) => [t.ventaId, t.metodos] as const))
   const cambiosAbiertos = new Set(solicitudesCambio.filter((c) => c.estado === 'SOLICITADA').map((c) => c.ventaId))
   const pagosAbiertos = new Set(solicitudesCambio.filter((c) => c.estado === 'SOLICITADA').map((c) => c.ventaPagoId))
@@ -100,7 +100,8 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
 
   const pagosDe = (m: TurnoMovimiento): PagoVisual[] => {
     const metodos = m.tipo === 'VENTA' && m.ventaId ? metodosDeTicket.get(m.ventaId) : undefined
-    if (metodos?.length) return metodos.map((p) => ({ metodo: p.metodo, montoBs: p.montoBs, estadoVerificacion: p.estadoVerificacion }))
+    // El punto del QR dice el estado: un PENDIENTE de más de 10 min sin banco se ve «sin confirmar» (rojo), igual que en la pestaña «QR del banco».
+    if (metodos?.length) return metodos.map((p) => ({ metodo: p.metodo, montoBs: p.montoBs, estadoVerificacion: p.estadoVerificacion === 'PENDIENTE' && Date.now() - new Date(m.creadoEn).getTime() > ESPERA_QR_MIN * 60_000 ? 'SIN_CONFIRMAR' : p.estadoVerificacion }))
     return [{ metodo: m.metodo, montoBs: m.montoBs }]
   }
 
@@ -180,8 +181,6 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
             </span>
             {m.ventaId && duenos.get(m.ventaId) && <span className="venta-dueno-chip">Es de {duenos.get(m.ventaId)}</span>}
             {m.clienteAcreedor && <small className="credit-client-tag">Cliente con saldo a favor</small>}
-            {m.ventaId && qrPendiente.has(m.ventaId) && <span className="qr-pendiente-chip">QR pendiente</span>}
-            {m.ventaId && cambiosAbiertos.has(m.ventaId) && <span className="cambio-pendiente-chip">Cambio de método pendiente</span>}
             {m.fueraDeArqueo && <span className="fuera-arqueo-badge">Fuera del arqueo<InfoHint title={hints.fueraArqueo.title} text={hints.fueraArqueo.text} /></span>}
             {m.tipo === 'ANULACION' && <InfoHint title={hints.anulacion.title} text={hints.anulacion.text} />}
           </div>

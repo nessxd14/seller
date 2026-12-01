@@ -747,36 +747,28 @@ export interface PedidoVendedorCobroResultado {
   pedidos: string[]
 }
 
-// ── Cambio de método de pago (solicitud del cajero, la resuelven Ness / gerente) ─────────
-export type MetodoCambiable = 'EFECTIVO' | 'QR' | 'TRANSFERENCIA'
-export type CambioMetodoMotivo = 'QR_MARCADO_EFECTIVO' | 'EFECTIVO_MARCADO_QR' | 'CLIENTE_CAMBIO' | 'OTRO'
-export type CambioMetodoEstado = 'SOLICITADA' | 'APROBADA' | 'RECHAZADA' | 'RETIRADA'
-export type BancoHint =
-  | { tipo: 'QR_ENCONTRADO'; importe: number; fecha: string; bancoId?: string }
-  | { tipo: 'SIN_QR_EN_BANCO' }
-  | { tipo: 'NO_ENCONTRADO' }
-export interface CambioMetodoSolicitud {
-  id: string
+// ── QR del banco (modo estático): lectura de pagos digitales y movimientos del banco ───────────
+/** Una línea de venta_pago por QR o transferencia, con lo que hace falta para clasificar su comprobación. */
+export interface PagoDigital {
+  ventaPagoId: string
   ventaId: string
   numero: string | null
-  cliente?: string
-  ventaPagoId: string
-  sesionCajaId: string
-  sesionEstado: string
-  metodoAnterior: MetodoCambiable
-  metodoNuevo: MetodoCambiable
+  metodo: 'QR' | 'TRANSFERENCIA'
   montoBs: number
-  motivoTipo: CambioMetodoMotivo
-  detalle: string
-  estado: CambioMetodoEstado
-  solicitadoPor?: string
-  solicitadoEn: string
-  resueltoPor?: string
-  resueltoEn?: string
-  notaResolucion?: string
-  cobroEn?: string
-  /** Solo en SOLICITADA. */
-  bancoHint?: BancoHint
+  creadoEn: string
+  estadoVerificacion: string
+  verificadoEn?: string
+  verificadoPor?: string
+  referencia?: string
+  cajero?: string
 }
-export interface CambioMetodoSolicitudNueva { ventaPagoId: string; metodoNuevo: MetodoCambiable; motivoTipo: CambioMetodoMotivo; detalle: string }
-export interface CambioMetodoSolicitudResultado { solicitudId: string; ventaId: string; numero?: string; estado: 'SOLICITADA' }
+/** Movimiento del banco del periodo, vinculado o no a un pago. */
+export interface MovimientoBancoPeriodo {
+  id: string
+  bancoId: string
+  importeBs: number
+  fechaTransaccion: string
+  ventaPagoId: string | null
+  vinculadoEn?: string
+  vinculadoPor?: string
+}

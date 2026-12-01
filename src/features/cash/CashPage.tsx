@@ -31,7 +31,8 @@ import { CambiosMetodoBandeja, verificadosDe } from './CambiosMetodoBandeja'
 import { TurnoBand, type AccionTurno } from './TurnoBand'
 import { ResumenTiles } from './ResumenTiles'
 import { BandaEnVivo, Bandeja, CierreAprobacionRow, FaltanteRow, GastoAprobacionRow, PagosPorVerificarPanel, RequiereTuAccion, type DetalleCierre, type FichaAccion } from './SupervisionVistas'
-import { usePendientesSupervision } from './usePendientesSupervision'
+import { usePendientesQrBanco, usePendientesSupervision } from './usePendientesSupervision'
+import { QrBancoTab } from './QrBancoTab'
 import { PanelHeader } from './ui/PanelHeader'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -60,22 +61,24 @@ const hintCajaFor = (tipo: 'GASTO' | 'REMESA' | 'INYECCION') => (tipo === 'GASTO
  * siempre — MockCashPage de más abajo es exactamente el CashPage.tsx anterior a este
  * brief, sin tocar una línea.
  */
-export function CashPage({ notify, canCloseCash = true, mostrarQrBanco = false }: { notify: (message: string) => void; canCloseCash?: boolean; mostrarQrBanco?: boolean }) {
+export function CashPage({ notify, canCloseCash = true }: { notify: (message: string) => void; canCloseCash?: boolean }) {
   if (!featureFlags.supabase) return <MockCashPage notify={notify} canCloseCash={canCloseCash} />
-  return <TurnoCashPage notify={notify} mostrarQrBanco={mostrarQrBanco} />
+  return <TurnoCashPage notify={notify} />
 }
 
 type VistaCaja = 'mi-turno' | 'supervision' | 'qr-banco'
 
-function TurnoCashPage({ notify, mostrarQrBanco }: { notify: (message: string) => void; mostrarQrBanco: boolean }) {
+function TurnoCashPage({ notify }: { notify: (message: string) => void }) {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [sesion, setSesion] = useState<TurnoSesion | null | 'loading'>('loading')
   const [tab, setTab] = useState<VistaCaja>('mi-turno')
   const [pendientes, setPendientes] = useState(0)
+  const [qrPendientes, setQrPendientes] = useState(0)
   const { refresh: refreshCashSession } = useCashSession()
   const puedeSupervisar = hasPermission(session, 'cash_supervise')
   // Con Supervisión abierta el propio panel informa el total; fuera de ella se cuenta aparte.
   usePendientesSupervision(puedeSupervisar && tab !== 'supervision', setPendientes)
+  usePendientesQrBanco(puedeSupervisar && tab !== 'qr-banco', setQrPendientes)
 
   const [loadError, setLoadError] = useState('')
   const load = useCallback(async () => {
@@ -88,11 +91,10 @@ function TurnoCashPage({ notify, mostrarQrBanco }: { notify: (message: string) =
   const onOpened = async () => { await load(); await refreshCashSession(); notify('Turno abierto') }
   const onClosed = async () => { await load(); await refreshCashSession() }
 
-  // La pestaña «QR del banco» la agrega su propio PR: queda lista detrás de `mostrarQrBanco`.
   const pestanas: { id: VistaCaja; etiqueta: string; contador?: number }[] = [
     { id: 'mi-turno', etiqueta: 'Mi turno' },
     { id: 'supervision', etiqueta: 'Supervisión', contador: pendientes },
-    ...(mostrarQrBanco ? [{ id: 'qr-banco' as const, etiqueta: 'QR del banco' }] : []),
+    { id: 'qr-banco', etiqueta: 'QR del banco', contador: qrPendientes },
   ]
 
   return <FeatureShell
@@ -103,7 +105,9 @@ function TurnoCashPage({ notify, mostrarQrBanco }: { notify: (message: string) =
     action={puedeSupervisar ? <div className="turno-tabs" role="group" aria-label="Vistas de caja">{pestanas.map((p) => <button key={p.id} type="button" aria-pressed={tab === p.id} className={tab === p.id ? 'active' : ''} onClick={() => setTab(p.id)}>{p.etiqueta}{!!p.contador && <span className="turno-tab-contador">{p.contador}</span>}</button>)}</div> : undefined}
   >
     {loadError && <p role="alert" className="cash-error">{loadError} <button onClick={() => void load()}>Reintentar</button></p>}
-    {tab === 'supervision' && puedeSupervisar
+    {tab === 'qr-banco' && puedeSupervisar
+      ? <QrBancoTab notify={notify} onContar={setQrPendientes} />
+      : tab === 'supervision' && puedeSupervisar
       ? <SupervisionPanel notify={notify} alContar={setPendientes} />
       : sesion === 'loading'
         ? <FeatureState type="loading" text="Cargando turno" />

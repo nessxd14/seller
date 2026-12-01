@@ -6,7 +6,7 @@ import { supabase } from './supabaseClient'
 import { toError } from './postgrestError'
 import { leerTodo, porLotes } from './paginacion'
 import { createUuid } from '../../application/shared/createUuid'
-import type { ArqueoEstado, ArqueoProgramado, CajaFaltanteRecord, CajaGastoRecord, Denominaciones, EstadoBancoQr, MovimientoBancoQr, PagoPorVerificar, TurnoEstado, TurnoResumen, TurnoSesion, TurnoTicket, TurnoMovimiento } from '../../application/shared/models'
+import type { ArqueoEstado, ArqueoProgramado, CajaFaltanteRecord, CajaGastoRecord, Denominaciones, EstadoBancoQr, MovimientoBancoPeriodo, MovimientoBancoQr, PagoDigital, PagoPorVerificar, TurnoEstado, TurnoResumen, TurnoSesion, TurnoTicket, TurnoMovimiento } from '../../application/shared/models'
 
 // Brief: "hoy solo hay una caja habilitada operando este POS" — mismo criterio que
 // CAJA_ID en CashRepository.supabase.ts (verificado contra la tabla `caja`: una sola
@@ -456,6 +456,65 @@ export async function listMovimientosBancoSinVincular(): Promise<MovimientoBanco
   if (error) throw toError(error)
   type Row = { id: number; banco_id: string; importe: number | string; fecha_transaccion: string }
   return ((data ?? []) as Row[]).map((r) => ({ id: String(r.id), bancoId: r.banco_id, importeBs: num(r.importe), fechaTransaccion: r.fecha_transaccion }))
+}
+
+/**
+ * Pagos QR/transferencia cobrados desde `desdeIso`, con el número de ticket y el cajero del turno.
+ * Pagina con leerTodo/porLotes: nunca se queda en las primeras 1000 filas.
+ */
+export async function listPagosDigitales(desdeIso: string): Promise<PagoDigital[]> {
+  type PagoRow = { id: number; venta_id: number; metodo: string; monto: number | string; creado_en: string; estado_verificacion: string; verificado_en: string | null; verificado_por: string | null; referencia: string | null }
+  const pagos = await leerTodo<PagoRow>((desde, hasta) => supabase
+    .from('venta_pago')
+    .select('id, venta_id, metodo, monto, creado_en, estado_verificacion, verificado_en, verificado_por, referencia')
+    .in('metodo', ['QR', 'TRANSFERENCIA'])
+    .gte('creado_en', desdeIso)
+    .order('id', { ascending: true })
+    .range(desde, hasta))
+    .catch((e: unknown) => { throw toError(e) })
+  if (!pagos.length) return []
+  const ventaIds = Array.from(new Set(pagos.map((p) => p.venta_id)))
+  const ventas = await porLotes(ventaIds, 200, (lote) => leerTodo<{ id: number; numero: string | null; sesion_caja_id: number | null }>((desde, hasta) => supabase
+    .from('venta').select('id, numero, sesion_caja_id').in('id', lote).order('id', { ascending: true }).range(desde, hasta))
+    .catch((e: unknown) => { throw toError(e) }))
+  const sesionIds = Array.from(new Set(ventas.map((v) => v.sesion_caja_id).filter((id): id is number => id != null)))
+  const sesiones = sesionIds.length ? await porLotes(sesionIds, 200, (lote) => leerTodo<{ id: number; abierta_por: string | null }>((desde, hasta) => supabase
+    .from('sesion_caja').select('id, abierta_por').in('id', lote).order('id', { ascending: true }).range(desde, hasta))
+    .catch((e: unknown) => { throw toError(e) })) : []
+  const cajeroDeSesion = new Map(sesiones.map((s) => [s.id, s.abierta_por]))
+  const ventaPorId = new Map(ventas.map((v) => [v.id, v]))
+  return pagos.map((p) => {
+    const venta = ventaPorId.get(p.venta_id)
+    return {
+      ventaPagoId: String(p.id),
+      ventaId: String(p.venta_id),
+      numero: venta?.numero ?? null,
+      metodo: p.metodo as 'QR' | 'TRANSFERENCIA',
+      montoBs: num(p.monto),
+      creadoEn: p.creado_en,
+      estadoVerificacion: p.estado_verificacion,
+      verificadoEn: p.verificado_en ?? undefined,
+      verificadoPor: p.verificado_por ?? undefined,
+      referencia: p.referencia ?? undefined,
+      cajero: (venta?.sesion_caja_id != null ? cajeroDeSesion.get(venta.sesion_caja_id) : null) ?? undefined,
+    }
+  })
+}
+
+/** Movimientos del banco desde `desdeIso`, vinculados o no: la columna «Banco» y las filas «sin ticket». */
+export async function listMovimientosBancoPeriodo(desdeIso: string): Promise<MovimientoBancoPeriodo[]> {
+  type Row = { id: number; banco_id: string; importe: number | string; fecha_transaccion: string; venta_pago_id: number | null; vinculado_en: string | null; vinculado_por: string | null }
+  const rows = await leerTodo<Row>((desde, hasta) => supabase
+    .from('banco_qr_movimiento')
+    .select('id, banco_id, importe, fecha_transaccion, venta_pago_id, vinculado_en, vinculado_por')
+    .gte('fecha_transaccion', desdeIso)
+    .order('id', { ascending: true })
+    .range(desde, hasta))
+    .catch((e: unknown) => { throw toError(e) })
+  return rows.map((r) => ({
+    id: String(r.id), bancoId: r.banco_id, importeBs: num(r.importe), fechaTransaccion: r.fecha_transaccion,
+    ventaPagoId: r.venta_pago_id == null ? null : String(r.venta_pago_id), vinculadoEn: r.vinculado_en ?? undefined, vinculadoPor: r.vinculado_por ?? undefined,
+  }))
 }
 
 export async function vincularPagoQr(ventaPagoId: string, bancoMovId: string): Promise<void> {

@@ -17,6 +17,13 @@ export interface EmpresaConfig {
   firmaUrl: string
   firmaNombre: string
   firmaCargo: string
+  // QR de cobro estático de la tienda: ruta en el mismo bucket (qr-cobro.png), como sello/firma.
+  qrCobroUrl: string
+  qrCobroTitular: string
+  qrCobroActualizadoEn: string
+  qrCobroActualizadoPor: string
+  // ESTATICO hoy; API_BNB existe pero queda deshabilitado hasta que el BNB entregue el acceso.
+  qrModo: 'ESTATICO' | 'API_BNB'
 }
 
 export interface UserSummary {

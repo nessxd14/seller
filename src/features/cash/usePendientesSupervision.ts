@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import { anulacionService, cambioMetodoService, turnoService } from '../../infrastructure/services'
+import { anulacionService, turnoService } from '../../infrastructure/services'
+import { insigniaQrBanco } from '../../domain/cash/qrBanco'
 import { useCashRefresh } from './useCashRefresh'
 
 const longitud = (r: PromiseSettledResult<unknown[]>): number => (r.status === 'fulfilled' ? r.value.length : 0)
@@ -23,4 +24,22 @@ export function usePendientesSupervision(habilitado: boolean, alContar: (total: 
     alContar([anulaciones, cambios, gastos, cierres, faltantes, pagos].reduce((total, r) => total + longitud(r), 0))
   }, [habilitado, alContar])
   useCashRefresh(cargar, 'supervision-contador')
+}
+
+/**
+ * Insignia de la pestaña «QR del banco» cuando la pestaña no está abierta: pagos del banco sin vincular (48 h) +
+ * cobros QR pendientes. La pestaña abierta informa su propio total.
+ */
+export function usePendientesQrBanco(habilitado: boolean, alContar: (total: number) => void): void {
+  const cargar = useCallback(async () => {
+    if (!habilitado) return
+    const [sinVincular, pagos] = await Promise.allSettled([
+      Promise.resolve().then(() => turnoService.movimientosBancoSinVincular()),
+      Promise.resolve().then(() => turnoService.pagosPorVerificar()),
+    ])
+    const n = (r: PromiseSettledResult<unknown[]>) => (r.status === 'fulfilled' ? r.value.length : 0)
+    const qrPendientes = pagos.status === 'fulfilled' ? pagos.value.filter((p) => p.metodo === 'QR').length : 0
+    alContar(insigniaQrBanco(n(sinVincular), qrPendientes))
+  }, [habilitado, alContar])
+  useCashRefresh(cargar, 'qr-banco-contador')
 }

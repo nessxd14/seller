@@ -20,12 +20,26 @@ export interface PantallaLinea {
   imagenUrl: string | null    // URL pública del bucket producto_imagenes; null si no hay
 }
 
+/**
+ * QR de cobro (modo estático: la imagen fija de la tienda). La URL la firma el EMISOR (el Seller del cajero): la tablet
+ * no tiene acceso al bucket y nunca firma. `vencido` y `venceEn` solo existen en el modo API (futuro).
+ */
+export interface PantallaQr {
+  imagenUrl: string | null    // URL firmada de qr_cobro_url (1 h); null si no hay QR o no se pudo firmar
+  monto: number               // Bs a pagar por QR (el total o la parte QR de un pago mixto); 0 = solo vista previa
+  estado: 'esperando' | 'pagado' | 'sin_confirmar' | 'vencido'
+  confirmadoEn?: string       // ISO, cuando pagado
+  venceEn?: string            // ISO, solo modo API
+  titular?: string
+}
+
 export interface PantallaCobro {
   metodo: 'efectivo' | 'qr' | 'transferencia' | 'mixto'
   recibido?: number           // efectivo
   cambio?: number             // efectivo
   efectivo?: number           // mixto
   digital?: number            // mixto (parte QR o transferencia)
+  qr?: PantallaQr             // opcional: una pestaña de tablet vieja lo ignora (v sigue en 1)
 }
 
 export type PantallaCambio = 'agregado' | 'cantidad' | 'quitado'
