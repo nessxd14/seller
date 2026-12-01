@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { supabaseAuthSessionProvider } from './SupabaseAuthSessionProvider'
 import type { CajaSummary, ConfigRepository, EmpresaConfig, SucursalSummary, UserSummary } from '../../application/ports/configRepository'
 
 interface ConfigEmpresaRow {
@@ -14,6 +15,11 @@ interface ConfigEmpresaRow {
   firma_url: string | null
   firma_nombre: string | null
   firma_cargo: string | null
+  qr_cobro_url?: string | null
+  qr_cobro_titular?: string | null
+  qr_cobro_actualizado_en?: string | null
+  qr_cobro_actualizado_por?: string | null
+  qr_modo?: string | null
 }
 
 const rowToEmpresaConfig = (row: ConfigEmpresaRow): EmpresaConfig => ({
@@ -28,6 +34,11 @@ const rowToEmpresaConfig = (row: ConfigEmpresaRow): EmpresaConfig => ({
   firmaUrl: row.firma_url ?? '',
   firmaNombre: row.firma_nombre ?? '',
   firmaCargo: row.firma_cargo ?? '',
+  qrCobroUrl: row.qr_cobro_url ?? '',
+  qrCobroTitular: row.qr_cobro_titular ?? '',
+  qrCobroActualizadoEn: row.qr_cobro_actualizado_en ?? '',
+  qrCobroActualizadoPor: row.qr_cobro_actualizado_por ?? '',
+  qrModo: row.qr_modo === 'API_BNB' ? 'API_BNB' : 'ESTATICO',
 })
 
 export class SupabaseConfigRepository implements ConfigRepository {
@@ -53,6 +64,15 @@ export class SupabaseConfigRepository implements ConfigRepository {
     if (patch.firmaUrl !== undefined) payload.firma_url = patch.firmaUrl || null
     if (patch.firmaNombre !== undefined) payload.firma_nombre = patch.firmaNombre || null
     if (patch.firmaCargo !== undefined) payload.firma_cargo = patch.firmaCargo || null
+    if (patch.qrCobroTitular !== undefined) payload.qr_cobro_titular = patch.qrCobroTitular.trim() || null
+    if (patch.qrModo !== undefined) payload.qr_modo = patch.qrModo
+    // Cambiar el QR deja constancia de cuándo y quién (la fecha/usuario salen del servidor de sesión, no del formulario).
+    if (patch.qrCobroUrl !== undefined) {
+      payload.qr_cobro_url = patch.qrCobroUrl || null
+      payload.qr_cobro_actualizado_en = new Date().toISOString()
+      const session = await supabaseAuthSessionProvider.getSession()
+      payload.qr_cobro_actualizado_por = session?.user.email ?? session?.user.name ?? null
+    }
     const { data, error } = await supabase.from('config_empresa').update(payload).eq('id', 1).select('*').single()
     if (error) throw error
     return rowToEmpresaConfig(data as ConfigEmpresaRow)

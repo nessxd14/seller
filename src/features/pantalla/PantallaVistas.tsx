@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { PantallaCobro, PantallaEstado, PantallaLinea } from '../../domain/pantalla/pantallaCliente'
+import { Check } from 'lucide-react'
+import type { PantallaCobro, PantallaEstado, PantallaLinea, PantallaQr } from '../../domain/pantalla/pantallaCliente'
 import type { CorreccionLinea } from './pantallaVista'
 
 const dinero = (valor: number) => valor.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -115,7 +116,52 @@ export function Venta({ estado, correccion }: { estado: PantallaEstado; correcci
   </>
 }
 
+const hhmm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false }) : '')
+
+/** El QR de la tienda llega con su URL ya firmada por el emisor: la tablet no firma nada. Sin URL o con error, un recuadro blanco. */
+function ImagenQr({ url }: { url: string | null }) {
+  const [fallida, setFallida] = useState<string | null>(null)
+  if (!url || fallida === url) return <div className="pc-qr-imagen pc-qr-vacio">QR de la tienda — pídalo al cajero</div>
+  return <img className="pc-qr-imagen" src={url} alt="QR de la tienda" onError={() => setFallida(url)} />
+}
+
+/** QR del cobro (modo estático): esperando, pagado, sin confirmar; `vencido` solo lo manda el modo API. */
+export function QrCobro({ qr, mixto }: { qr: PantallaQr; mixto: boolean }) {
+  const pagado = qr.estado === 'pagado'
+  const vencido = qr.estado === 'vencido'
+  return <div className={`pc-qr pc-qr--${qr.estado}${mixto ? ' pc-qr--mixto' : ''}`} data-estado={qr.estado}>
+    <div className="pc-qr-marco"><ImagenQr url={qr.imagenUrl} /></div>
+    <div className="pc-qr-texto">
+      {pagado ? <>
+        <span className="pc-qr-check" aria-hidden="true"><Check /></span>
+        <h3>¡Pago recibido!</h3>
+        <p className="pc-qr-banda">Pagado con QR · Bs {dinero(qr.monto)}</p>
+        <p className="pc-qr-pie">Confirmado por el banco{qr.confirmadoEn ? ` a las ${hhmm(qr.confirmadoEn)}` : ''}. No necesita mostrar el comprobante.</p>
+      </> : vencido ? <>
+        <h3>Este QR venció — por favor, no lo escanee</h3>
+        <p className="pc-qr-estado">El cajero está generando un QR nuevo…</p>
+      </> : <>
+        <h3>Escanee con la app de su banco</h3>
+        {qr.monto > 0 && <p className="pc-qr-monto">Monto del QR: <strong>Bs {dinero(qr.monto)}</strong></p>}
+        <p className={`pc-qr-estado${qr.estado === 'sin_confirmar' ? ' pc-qr-estado--ambar' : ''}`}><i aria-hidden="true" />{qr.estado === 'sin_confirmar' ? 'El cajero confirmará su pago' : 'Esperando confirmación del banco…'}</p>
+        <p className="pc-qr-pie">QR de la tienda{qr.titular ? ` · Titular: ${qr.titular}` : ''}</p>
+      </>}
+    </div>
+  </div>
+}
+
 function CuerpoCobro({ cobro, total }: { cobro: PantallaCobro | undefined; total: number }) {
+  if ((cobro?.metodo === 'qr' || cobro?.metodo === 'mixto') && cobro.qr) {
+    if (cobro.metodo === 'qr') return <QrCobro qr={cobro.qr} mixto={false} />
+    const efectivo = cobro.efectivo ?? 0
+    return <div className="pc-cobro-mixto-qr">
+      <div className="pc-cobro-mixto pc-cobro-mixto--compacto">
+        <div className="pc-cobro-dato"><span>Total</span><strong>Bs {dinero(total)}</strong></div>
+        <div className="pc-cobro-dato"><span>Efectivo</span><strong>Bs {dinero(efectivo)}</strong></div>
+      </div>
+      <QrCobro qr={cobro.qr} mixto />
+    </div>
+  }
   if (cobro?.metodo === 'efectivo') {
     return <div className="pc-cobro-efectivo">
       <div className="pc-cobro-dato"><span>Total</span><strong>Bs {dinero(total)}</strong></div>
@@ -148,6 +194,8 @@ export function Gracias({ estado }: { estado: PantallaEstado }) {
     {estado.ticket && <p className="pc-ticket">Ticket <strong>{estado.ticket}</strong></p>}
     <p className="pc-gracias-total">Total <strong>Bs {dinero(estado.total)}</strong></p>
     {efectivo && efectivo.recibido != null && <p className="pc-gracias-efectivo">Recibido Bs {dinero(efectivo.recibido)} · Cambio Bs {dinero(efectivo.cambio ?? 0)}</p>}
+    {estado.cobro?.metodo === 'qr' && <p className="pc-gracias-efectivo">Forma de pago: QR</p>}
+    {estado.cobro?.qr?.estado === 'pagado' && <p className="pc-gracias-banco"><Check aria-hidden="true" /> Pago confirmado por el banco{estado.cobro.qr.confirmadoEn ? ` · ${hhmm(estado.cobro.qr.confirmadoEn)}` : ''}</p>}
     <p className="pc-factura">{FACTURA}</p>
   </section>
 }

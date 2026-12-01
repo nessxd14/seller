@@ -9,7 +9,9 @@ import { supabase } from './supabaseClient'
 // momento de renderizar (ver getDocumentoEmpresaSignedUrl).
 const BUCKET = 'documentos-empresa'
 
-export async function uploadDocumentoEmpresa(file: File, kind: 'sello' | 'firma'): Promise<string> {
+export type TipoDocumentoEmpresa = 'sello' | 'firma' | 'qr-cobro'
+
+export async function uploadDocumentoEmpresa(file: File, kind: TipoDocumentoEmpresa): Promise<string> {
   const ext = file.name.includes('.') ? file.name.split('.').pop() : 'png'
   const path = `${kind}.${ext}`
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type || 'image/png' })

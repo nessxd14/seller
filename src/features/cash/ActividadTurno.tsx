@@ -1,11 +1,14 @@
-import { MoreHorizontal, Search } from 'lucide-react'
+import { Ban, MoreHorizontal, Repeat, Search } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { TurnoMovimiento, TurnoTicket } from '../../application/shared/models'
+import type { CambioMetodoSolicitud, TurnoMovimiento, TurnoTicket } from '../../application/shared/models'
+import { estadoMenuCambio } from '../../domain/cash/cambioMetodo'
+import type { TicketCambioMetodo } from './CambioMetodoModal'
 import { InfoHint } from '../../components/InfoHint'
 import { pisoRepository } from '../../infrastructure/services'
 import { MetodosIconos, TipoIcono, type PagoVisual } from './ui/CajaIconos'
 import { TIPOS_CAJA, tipoCajaDe, type TipoCajaId } from './ui/iconosCaja'
 import { PanelHeader } from './ui/PanelHeader'
+import { ESPERA_QR_MIN } from '../../domain/cash/qrBanco'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -63,11 +66,19 @@ function MenuFila({ etiqueta, children }: { etiqueta: string; children: (cerrar:
  * con un menú «⋯» por fila. Muestra los últimos 15 y crece con "Ver más". El icono del tipo
  * filtra la lista por ese tipo; el buscador filtra del lado del cliente sobre lo ya cargado.
  */
-export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, onVerProductos, onReimprimir, onVerComprobante, onAlternarArqueo }: {
+export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, sesionEstado = 'ABIERTA', solicitudesCambio = [], onCambiarMetodo, onAnular, puedeAnular = false, onVerProductos, onReimprimir, onVerComprobante, onAlternarArqueo }: {
   movimientos: TurnoMovimiento[]
   tickets: TurnoTicket[]
   puedeMoverArqueo: boolean
   hints: Hints
+  /** Estado del turno de la lista: con turno cerrado «Cambiar método de pago…» queda deshabilitado. */
+  sesionEstado?: string
+  /** Solicitudes de cambio de método (las SOLICITADAS marcan la fila y bloquean otra). Sin `onCambiarMetodo` no hay entrada. */
+  solicitudesCambio?: CambioMetodoSolicitud[]
+  onCambiarMetodo?: (ticket: TicketCambioMetodo) => void
+  /** «Solicitar anulación…» (o «Anular venta…» para Ness/gerente): abre el modal de anulación sin pasar por «Ver productos». */
+  onAnular?: (venta: { ventaId: string; numero: string | null; totalBs: number; cobradoBs: number }) => void
+  puedeAnular?: boolean
   onVerProductos: (ventaId: string) => void
   onReimprimir: (ventaId: string) => void
   onVerComprobante: (path: string) => void
@@ -84,13 +95,15 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
   const filtrados = movimientos.filter(activo.incluye).filter(coincide)
   const visibles = filtrados.slice(0, limite)
   const restantes = filtrados.length - visibles.length
-  const qrPendiente = new Set(tickets.filter((t) => t.metodos.some((p) => p.estadoVerificacion === 'PENDIENTE')).map((t) => t.ventaId))
   const metodosDeTicket = new Map(tickets.map((t) => [t.ventaId, t.metodos] as const))
+  const cambiosAbiertos = new Set(solicitudesCambio.filter((c) => c.estado === 'SOLICITADA').map((c) => c.ventaId))
+  const pagosAbiertos = new Set(solicitudesCambio.filter((c) => c.estado === 'SOLICITADA').map((c) => c.ventaPagoId))
   const contadores = FILTROS.map((f) => ({ ...f, total: movimientos.filter(f.incluye).length })).filter((f) => f.id === 'TODOS' || f.total > 0 || f.id === filtro)
 
   const pagosDe = (m: TurnoMovimiento): PagoVisual[] => {
     const metodos = m.tipo === 'VENTA' && m.ventaId ? metodosDeTicket.get(m.ventaId) : undefined
-    if (metodos?.length) return metodos.map((p) => ({ metodo: p.metodo, montoBs: p.montoBs, estadoVerificacion: p.estadoVerificacion }))
+    // El punto del QR dice el estado: un PENDIENTE de más de 10 min sin banco se ve «sin confirmar» (rojo), igual que en la pestaña «QR del banco».
+    if (metodos?.length) return metodos.map((p) => ({ metodo: p.metodo, montoBs: p.montoBs, estadoVerificacion: p.estadoVerificacion === 'PENDIENTE' && Date.now() - new Date(m.creadoEn).getTime() > ESPERA_QR_MIN * 60_000 ? 'SIN_CONFIRMAR' : p.estadoVerificacion }))
     return [{ metodo: m.metodo, montoBs: m.montoBs }]
   }
 
@@ -149,7 +162,15 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
         const extra = [m.clienteNombre, m.documento || m.tipo === 'ANTICIPO' ? m.detalle : '', m.estadoGasto?.toLowerCase()].filter(Boolean).join(' · ')
         const abierto = abiertos.has(m.id)
         const salida = esSalida(m)
-        const hayMenu = !!m.ventaId || !!m.comprobantePath || (puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO')
+        const cambio = onCambiarMetodo && m.tipo === 'VENTA' && m.ventaId
+          ? estadoMenuCambio({
+            pagos: (metodosDeTicket.get(m.ventaId) ?? []).filter((p) => p.metodo !== 'SALDO_FAVOR'),
+            sesionEstado,
+            solicitudAbierta: cambiosAbiertos.has(m.ventaId) || (metodosDeTicket.get(m.ventaId) ?? []).some((p) => !!p.ventaPagoId && pagosAbiertos.has(p.ventaPagoId)),
+          })
+          : null
+        const anulable = !!onAnular && m.tipo === 'VENTA' && !!m.ventaId
+        const hayMenu = !!cambio || anulable || !!m.ventaId || !!m.comprobantePath || (puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO')
         return <article key={m.id} className={`cash-ledger-row actividad-row tono-${tipoId.toLowerCase()}${m.clienteAcreedor ? ' cash-acreedor-row' : ''}${abierto ? ' abierta' : ''}${nuevas?.has(m.id) ? ' nueva' : ''}`}>
           <span className="actividad-hora">{hora(m.creadoEn)}</span>
           <span className="actividad-tipo">
@@ -163,7 +184,7 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
             </span>
             {m.ventaId && duenos.get(m.ventaId) && <span className="venta-dueno-chip">Es de {duenos.get(m.ventaId)}</span>}
             {m.clienteAcreedor && <small className="credit-client-tag">Cliente con saldo a favor</small>}
-            {m.ventaId && qrPendiente.has(m.ventaId) && <span className="qr-pendiente-chip">QR pendiente</span>}
+            {m.ventaId && cambiosAbiertos.has(m.ventaId) && <span className="cambio-pendiente-chip">Cambio de método pendiente</span>}
             {m.fueraDeArqueo && <span className="fuera-arqueo-badge">Fuera del arqueo<InfoHint title={hints.fueraArqueo.title} text={hints.fueraArqueo.text} /></span>}
             {m.tipo === 'ANULACION' && <InfoHint title={hints.anulacion.title} text={hints.anulacion.text} />}
           </div>
@@ -174,6 +195,10 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
               {m.ventaId && <button type="button" role="menuitem" onClick={() => { cerrar(); onVerProductos(m.ventaId!) }}>Ver productos</button>}
               {m.ventaId && <button type="button" role="menuitem" onClick={() => { cerrar(); onReimprimir(m.ventaId!) }}>Reimprimir</button>}
               {m.comprobantePath && <button type="button" role="menuitem" onClick={() => { cerrar(); onVerComprobante(m.comprobantePath!) }}>Ver comprobante</button>}
+              {cambio && (cambio.disponible
+                ? <button type="button" role="menuitem" className="menu-cambio-metodo" onClick={() => { cerrar(); onCambiarMetodo!({ ventaPagoId: cambio.ventaPagoId, numero: m.documento ?? null, cliente: m.clienteNombre, creadoEn: m.creadoEn, montoBs: m.montoBs, metodoActual: cambio.metodoActual }) }}><Repeat aria-hidden="true" /><span>Cambiar método de pago…</span></button>
+                : <button type="button" role="menuitem" className="menu-cambio-metodo deshabilitado" aria-disabled="true" onClick={(e) => e.preventDefault()}><Repeat aria-hidden="true" /><span>Cambiar método de pago…<small>{cambio.motivo}</small></span></button>)}
+              {anulable && <button type="button" role="menuitem" className="menu-anular" onClick={() => { cerrar(); const pagos = metodosDeTicket.get(m.ventaId!)?.filter((p) => p.metodo !== 'SALDO_FAVOR') ?? []; onAnular!({ ventaId: m.ventaId!, numero: m.documento ?? null, totalBs: m.montoBs, cobradoBs: pagos.length ? pagos.reduce((t, p) => t + p.montoBs, 0) : m.montoBs }) }}><Ban aria-hidden="true" /><span>{puedeAnular ? 'Anular venta…' : 'Solicitar anulación…'}</span></button>}
               {puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO' && <button type="button" role="menuitem" className="fuera-arqueo-toggle" onClick={() => { cerrar(); onAlternarArqueo(m) }}>{m.fueraDeArqueo ? 'Volver al arqueo' : 'Sacar del arqueo'}</button>}
             </>}</MenuFila>}
           </div>

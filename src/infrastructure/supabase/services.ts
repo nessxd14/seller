@@ -25,6 +25,7 @@ import { borradorOperacionRepository } from './BorradorOperacionRepository.supab
 import * as turnoRepository from './TurnoRepository.supabase'
 import * as pedidoVendedorRepository from './PedidoVendedorRepository.supabase'
 import { anulacionRepository } from './AnulacionRepository.supabase'
+import { cambioMetodoRepository } from './CambioMetodoRepository.supabase'
 import type { Denominaciones } from '../../application/shared/models'
 
 export const configService = configRepository
@@ -300,6 +301,7 @@ export const ventaDirectaService = {
 
 // Anulación de tickets (VTA + VTD): anular directo (Ness/gerente) o solicitar y revisar.
 export const anulacionService = anulacionRepository
+export const cambioMetodoService = cambioMetodoRepository
 
 // Piso: pedido del vendedor en su teléfono (guardar/retirar/anular/mis pedidos).
 export const pedidoVendedorService = {
@@ -346,6 +348,8 @@ export const turnoService = {
   estadoPagoQr: turnoRepository.getEstadoPagoQr,
   pagosPorVerificar: turnoRepository.listPagosPorVerificar,
   movimientosBancoSinVincular: turnoRepository.listMovimientosBancoSinVincular,
+  pagosDigitales: turnoRepository.listPagosDigitales,
+  movimientosBancoPeriodo: turnoRepository.listMovimientosBancoPeriodo,
   vincularPagoQr: turnoRepository.vincularPagoQr,
   verificarPagoManual: turnoRepository.verificarPagoManual,
 }

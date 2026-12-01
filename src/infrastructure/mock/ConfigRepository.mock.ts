@@ -11,7 +11,7 @@ const STORAGE_KEY = 'roari-config-empresa-v1'
 const readEmpresa = (): EmpresaConfig => {
   const raw = localStorage.getItem(STORAGE_KEY)
   if (raw) {
-    try { return JSON.parse(raw) as EmpresaConfig } catch { /* fall through to seed */ }
+    try { return { qrCobroUrl: '', qrCobroTitular: '', qrCobroActualizadoEn: '', qrCobroActualizadoPor: '', qrModo: 'ESTATICO', ...(JSON.parse(raw) as Partial<EmpresaConfig>) } as EmpresaConfig } catch { /* fall through to seed */ }
   }
   const seeded: EmpresaConfig = {
     razonSocial: empresaFallback.razonSocial,
@@ -27,6 +27,11 @@ const readEmpresa = (): EmpresaConfig => {
     firmaUrl: '',
     firmaNombre: '',
     firmaCargo: '',
+    qrCobroUrl: '',
+    qrCobroTitular: '',
+    qrCobroActualizadoEn: '',
+    qrCobroActualizadoPor: '',
+    qrModo: 'ESTATICO',
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded))
   return seeded

@@ -1,0 +1,183 @@
+/* Cobro con QR estático: sección de Configuración, panel del cobro y pestaña «QR del banco». */
+
+/* ---------- Configuración → Cobro con QR ---------- */
+.qr-modos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 16px; }
+.qr-modo-card { display:flex; align-items:flex-start; gap:10px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; }
+.qr-modo-card.activa { border:2px solid #2563eb; padding:13px; background:#eff6ff; }
+.qr-modo-card.deshabilitada { opacity:.65; cursor:not-allowed; background:#f6f8fb; }
+.qr-modo-card span { display:grid; gap:4px; min-width:0; }
+.qr-modo-card small { color:#526279; font-size:12px; line-height:1.5; }
+.qr-proximamente { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:6px; background:#fef3c7; color:#854F0B; font-size:11px; font-weight:700; font-style:normal; }
+.image-upload-qr .image-upload-row { align-items:flex-start; }
+.image-upload-qr .image-upload-row img { width:220px; height:220px; max-width:220px; max-height:220px; object-fit:contain; padding:6px; box-sizing:border-box; border:1px solid var(--line); border-radius:10px; background:#fff; }
+.image-upload-qr .image-upload-empty { display:grid; place-items:center; width:220px; height:220px; box-sizing:border-box; text-align:center; }
+.settings-section .banco-estado { margin:10px 0 0; font-size:13px; font-weight:600; }
+.settings-section .banco-estado-online { color:#166534; }
+.settings-section .banco-estado-offline { color:#a13a2f; }
+@media (max-width:640px) { .qr-modos { grid-template-columns:1fr; } .image-upload-qr .image-upload-row { flex-direction:column; } }
+
+/* ---------- Panel del QR en el cobro ---------- */
+.qr-cobro-panel { display:flex; gap:20px; align-items:flex-start; margin-top:14px; padding:16px; border:1px solid #cfe0fb; border-radius:14px; background:#f6f9ff; }
+.qr-cobro-imagen { flex:none; object-fit:contain; background:#fff; border:3px solid #2563eb; border-radius:12px; padding:6px; box-sizing:border-box; }
+.qr-cobro-imagen-vacia { display:grid; place-items:center; text-align:center; font-size:13px; color:#526279; border-color:#cbd9ec; }
+.qr-cobro-datos { display:grid; gap:8px; justify-items:start; min-width:0; }
+.qr-cobro-monto { font-size:30px; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.qr-cobro-sub, .qr-cobro-linea { margin:0; font-size:13px; color:#526279; }
+.qr-cobro-chip { padding:3px 10px; border-radius:6px; background:#dbeafe; color:#1e40af; font-size:12px; font-weight:700; }
+.qr-cobro-aviso { margin:0; padding:8px 12px; border-radius:8px; background:#fef3c7; color:#854F0B; font-size:12px; font-weight:600; }
+.qr-cobro-sin-config { margin:10px 0 0; padding:8px 12px; border-radius:8px; background:#fef3c7; color:#854F0B; font-size:12px; }
+.qr-cobro-pagado { display:grid; justify-items:center; gap:8px; padding:28px 16px; text-align:center; border-radius:14px; background:#dcfce7; color:#166534; }
+.qr-cobro-pagado strong { font-size:22px; }
+.qr-cobro-pagado p { margin:0; font-size:13px; }
+.qr-cobro-check { display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:#16a34a; color:#fff; }
+.qr-cobro-check svg { width:34px; height:34px; }
+@media (max-width:520px) { .qr-cobro-panel { flex-direction:column; align-items:center; } .qr-cobro-datos { justify-items:center; text-align:center; } }
+
+/* ---------- Pantalla del cliente: QR ---------- */
+.pc-qr { width:100%; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; gap:calc(var(--u) * 6); }
+.pc-qr-marco { flex:none; padding:calc(var(--u) * 1.6); background:#fff; border:calc(var(--u) * .5) solid #2563eb; border-radius:calc(var(--u) * 2.4); transition:opacity 300ms ease, filter 300ms ease; }
+.pc-qr-imagen { display:block; width:min(48vh, 480px); height:min(48vh, 480px); object-fit:contain; background:#fff; }
+.pc-qr--mixto .pc-qr-imagen { width:min(40vh, 400px); height:min(40vh, 400px); }
+.pc-qr-vacio { display:grid; place-items:center; padding:calc(var(--u) * 3); text-align:center; font-size:calc(var(--u) * 3); font-weight:700; color:#526279; box-sizing:border-box; }
+.pc-qr-texto { display:grid; gap:calc(var(--u) * 2); justify-items:start; text-align:left; min-width:0; }
+.pc-qr-texto h3 { margin:0; font-size:calc(var(--u) * 5.4); font-weight:800; }
+.pc-qr-monto { margin:0; font-size:calc(var(--u) * 4); }
+.pc-qr-monto strong { font-size:calc(var(--u) * 7); font-weight:800; color:var(--primary); }
+.pc-qr-estado { margin:0; display:flex; align-items:center; gap:calc(var(--u) * 1.4); font-size:calc(var(--u) * 3.4); font-weight:600; }
+.pc-qr-estado i { width:calc(var(--u) * 1.8); height:calc(var(--u) * 1.8); border-radius:50%; background:#2563eb; animation:pc-qr-pulso 1.4s ease-in-out infinite; }
+.pc-qr-estado--ambar i { background:#f59e0b; animation:none; }
+.pc-qr-pie { margin:0; font-size:calc(var(--u) * 2.6); color:var(--muted); }
+.pc-qr--pagado .pc-qr-marco { opacity:.35; filter:grayscale(1); border-color:#16a34a; }
+.pc-qr--pagado .pc-qr-texto { justify-items:center; text-align:center; }
+.pc-qr-check { display:grid; place-items:center; width:calc(var(--u) * 14); height:calc(var(--u) * 14); border-radius:50%; background:#16a34a; color:#fff; }
+.pc-qr-check svg { width:calc(var(--u) * 8); height:calc(var(--u) * 8); stroke-width:3; }
+.pc-qr-banda { margin:0; padding:calc(var(--u) * 1.4) calc(var(--u) * 3); border-radius:calc(var(--u) * 1.6); background:#dcfce7; color:#166534; font-size:calc(var(--u) * 4); font-weight:800; }
+.pc-qr--vencido .pc-qr-marco { opacity:.4; filter:grayscale(1); border-color:#94a3b8; }
+.pc-cobro-mixto-qr { width:100%; flex:1; min-height:0; display:grid; gap:calc(var(--u) * 3); align-content:center; }
+.pc-cobro-mixto--compacto { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.pc-gracias-banco { display:flex; align-items:center; gap:calc(var(--u) * 1.4); margin:0; padding:calc(var(--u) * 1.4) calc(var(--u) * 3); border-radius:calc(var(--u) * 1.6); background:#dcfce7; color:#166534; font-size:calc(var(--u) * 3.2); font-weight:700; }
+.pc-gracias-banco svg { width:calc(var(--u) * 3.6); height:calc(var(--u) * 3.6); }
+@keyframes pc-qr-pulso { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.5); opacity:.5; } }
+@media (orientation: portrait) {
+  .pc-qr { flex-direction:column; justify-content:flex-start; }
+  .pc-qr-imagen, .pc-qr--mixto .pc-qr-imagen { width:min(70vw, 520px); height:min(70vw, 520px); }
+  .pc-qr-texto, .pc-qr--pagado .pc-qr-texto { justify-items:center; text-align:center; }
+}
+@media (prefers-reduced-motion: reduce) { .pc-qr-estado i { animation:none; } }
+
+/* ---------- Pestaña «QR del banco» ---------- */
+.qr-banda { display:flex; flex-wrap:wrap; align-items:center; gap:14px 28px; padding:16px 20px; border-radius:16px; background:linear-gradient(135deg,#173760,#14243c); color:#fff; }
+.qr-banda-estado { display:flex; align-items:center; gap:12px; flex:1 1 280px; min-width:0; }
+.qr-banda-estado strong { display:block; font-size:16px; }
+.qr-banda-estado small { display:block; font-size:12px; color:#c4d6f0; }
+.qr-banda-icono { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; flex:none; }
+.qr-banda-icono.en-linea { background:#16a34a33; color:#86efac; }
+.qr-banda-icono.sin-datos { background:#dc262633; color:#fca5a5; }
+.cash-workspace .qr-banda-icono svg { width:20px; height:20px; }
+.qr-banda-celda { display:grid; gap:2px; min-width:0; }
+.qr-banda-celda span { font-size:11px; color:#c4d6f0; }
+.qr-banda-celda b { font-size:13px; font-weight:600; }
+.cash-workspace .qr-banda-revisar { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:8px 14px; border:1px solid #ffffff3d; border-radius:10px; background:#ffffff1f; color:#fff; font-size:13px; font-weight:600; margin-left:auto; }
+.cash-workspace .qr-banda-revisar svg { width:15px; height:15px; }
+.qr-celdas { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid var(--cash-line); border-radius:16px; background:#fff; overflow:hidden; }
+.qr-celda { display:flex; align-items:center; gap:12px; padding:16px; border-left:1px solid var(--cash-line); min-width:0; }
+.qr-celda:first-child { border-left:0; }
+.qr-celda-icono { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; flex:none; }
+.cash-workspace .qr-celda-icono svg { width:19px; height:19px; }
+.qr-celda.tono-ok .qr-celda-icono { background:var(--cash-ok-bg); color:var(--cash-ok); }
+.qr-celda.tono-info .qr-celda-icono { background:#dbeafe; color:#1e40af; }
+.qr-celda.tono-danger .qr-celda-icono { background:var(--cash-danger-bg); color:var(--cash-danger); }
+.qr-celda.tono-warn .qr-celda-icono { background:var(--cash-warn-bg); color:var(--cash-warn); }
+.qr-celda strong { display:block; font-size:22px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.qr-celda b { display:block; font-size:12px; }
+.qr-celda small { display:block; font-size:11px; color:var(--cash-muted); }
+.qr-herramientas { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.qr-cabecera, .qr-fila { display:grid; grid-template-columns:52px 120px 34px 90px minmax(0,1fr) 100px 140px 200px 96px; align-items:center; gap:10px; }
+.qr-cabecera { padding:8px 12px; border-radius:8px; background:var(--cash-band); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--cash-muted); }
+.qr-fila { padding:10px 12px; border-bottom:1px solid #edf2f8; font-size:13px; }
+.qr-fila-hora { font-size:12px; color:var(--cash-muted); font-variant-numeric:tabular-nums; }
+.qr-fila-detalle, .qr-fila-cajero { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; color:var(--cash-muted); font-size:12px; }
+.qr-fila-monto { text-align:right; font-variant-numeric:tabular-nums; }
+.qr-fila-banco { font-size:12px; color:var(--cash-muted); font-variant-numeric:tabular-nums; }
+.qr-fila-comprobacion { display:grid; gap:2px; justify-items:start; min-width:0; }
+.qr-fila-comprobacion small { font-size:11px; color:var(--cash-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+.cash-workspace .qr-chip-boton { padding:0; min-height:0; border:0; background:none; cursor:pointer; }
+.cash-workspace .qr-fila-accion button { min-height:36px; padding:6px 12px; font-size:12px; font-weight:700; border-radius:9px; }
+.qr-fila-icono { justify-self:center; }
+.qr-fila.estado-sin_confirmar, .qr-fila.estado-monto_distinto { background:#fffaf9; }
+.qr-nota { margin:0; font-size:12px; color:var(--cash-muted); }
+@media (max-width:1100px) { .qr-celdas { grid-template-columns:repeat(2,minmax(0,1fr)); } .qr-celda:nth-child(3) { border-left:0; } .qr-celda:nth-child(n+3) { border-top:1px solid var(--cash-line); } }
+@media (max-width:1280px) {
+  .qr-cabecera { display:none; }
+  .qr-fila { grid-template-columns:52px minmax(0,1fr) 34px 110px; grid-template-areas:"hora ticket icono monto" "detalle detalle detalle banco" "comp comp comp accion"; row-gap:6px; padding:12px; }
+  .qr-fila-hora { grid-area:hora; } .qr-fila-ticket { grid-area:ticket; } .qr-fila-icono { grid-area:icono; } .qr-fila-monto { grid-area:monto; }
+  .qr-fila-cajero { display:none; } .qr-fila-detalle { grid-area:detalle; } .qr-fila-banco { grid-area:banco; text-align:right; }
+  .qr-fila-comprobacion { grid-area:comp; } .qr-fila-accion { grid-area:accion; justify-self:end; }
+}
+@media (max-width:480px) {
+  .qr-banda { padding:14px; gap:10px; background:linear-gradient(135deg,#1259B8,#0D3B73); }
+  .qr-banda-celda:nth-of-type(2), .qr-banda-celda:nth-of-type(3) { display:none; }
+  .cash-workspace .qr-banda-revisar { min-width:44px; min-height:44px; padding:0; justify-content:center; font-size:0; }
+  .cash-workspace .qr-banda-revisar svg { width:18px; height:18px; }
+  .qr-celdas { border-color:#CFE2F7; }
+  .qr-celda { padding:12px; }
+  .qr-fila { border:1px solid #CFE2F7; border-radius:12px; margin-bottom:8px; grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icono ticket comp" "hora hora hora" "monto banco banco" "accion accion accion"; }
+  .qr-fila-hora { grid-area:hora; } .qr-fila-detalle { display:none; }
+  .qr-fila-monto, .qr-fila-banco { display:grid; text-align:left; font-size:13px; }
+  .qr-fila-monto::before, .qr-fila-banco::before { content:attr(data-etiqueta); font-size:10px; font-weight:600; color:var(--cash-muted); }
+  .qr-fila-accion { justify-self:stretch; } .cash-workspace .qr-fila-accion button { width:100%; min-height:44px; }
+  .actividad-buscador { width:100%; }
+}
+
+/* ---------- Detalle de comprobación y vincular ---------- */
+.detalle-comprobacion { width:min(720px, calc(100vw - 32px)); }
+.detalle-comprobacion-cuerpo { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; }
+.detalle-resumen3 { display:none; grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.detalle-resumen3 div { padding:8px 10px; border:1px solid var(--cash-line); border-radius:10px; display:grid; gap:2px; }
+.detalle-resumen3 span { font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--cash-muted); }
+.detalle-pasos { list-style:none; margin:0; padding:0; display:grid; gap:14px; }
+.detalle-pasos li { display:grid; grid-template-columns:28px minmax(0,1fr); gap:10px; align-items:start; color:var(--cash-muted); }
+.detalle-pasos li.hecho { color:var(--cash-ink); }
+.detalle-pasos small { display:block; font-size:12px; color:var(--cash-muted); }
+.detalle-paso-icono { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:#eef1f5; color:#94a3b8; }
+.detalle-pasos li.hecho .detalle-paso-icono { background:var(--cash-ok-bg); color:var(--cash-ok); }
+.cash-dialog .detalle-paso-icono svg { width:14px; height:14px; }
+.detalle-datos { margin:0; display:grid; gap:10px; align-content:start; }
+.detalle-datos div { display:flex; justify-content:space-between; gap:12px; padding-bottom:8px; border-bottom:1px solid var(--cash-line); font-size:13px; }
+.detalle-datos dt { color:var(--cash-muted); }
+.detalle-datos dd { margin:0; font-weight:600; text-align:right; font-variant-numeric:tabular-nums; }
+.dif-ok { color:var(--cash-ok); } .dif-warn { color:var(--cash-warn); }
+.detalle-verificar { grid-column:1/-1; }
+.detalle-pie { flex-wrap:wrap; }
+.vincular-lista { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.vincular-lista li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--cash-line); border-radius:12px; }
+.vincular-lista li.sugerido { border-color:#86efac; background:#f0fdf4; }
+.vincular-lista small { display:block; font-size:11px; color:var(--cash-muted); }
+@media (max-width:480px) {
+  .detalle-comprobacion { width:calc(100vw - 32px); max-height:calc(100dvh - 32px); display:flex; flex-direction:column; }
+  .detalle-comprobacion .modal-body { overflow-y:auto; }
+  .detalle-comprobacion-cuerpo { grid-template-columns:1fr; gap:14px; }
+  .detalle-resumen3 { display:grid; }
+  .detalle-datos div:nth-child(-n+3) { display:none; }
+  .detalle-pie { position:sticky; bottom:0; background:#fff; border-top:1px solid var(--cash-line); }
+}
+
+/* ---------- Ajustes de la pestaña «QR del banco» ---------- */
+/* el chip de estado es un botón «invisible»: solo se ve el chip de color */
+.cash-workspace .qr-fila-comprobacion .qr-chip-boton { padding:0 !important; min-height:0 !important; border:0 !important; background:none !important; box-shadow:none !important; border-radius:6px; cursor:pointer; }
+.cash-workspace .qr-fila-comprobacion .qr-chip-boton:focus-visible { outline:3px solid #2563eb; outline-offset:2px; }
+.qr-periodos { display:inline-flex; gap:6px; }
+.cash-workspace .qr-periodo { min-height:34px; padding:6px 12px; border:1px solid var(--cash-line); border-radius:999px; background:#fff; color:var(--cash-ink); font-size:13px; font-weight:600; }
+.cash-workspace .qr-periodo[aria-pressed="true"] { background:#142033; border-color:#142033; color:#fff; }
+.qr-fila-cajas { display:contents; }
+.qr-fila-monto, .qr-fila-banco { white-space:nowrap; }
+@media (max-width:480px) {
+  .qr-fila-cajas { display:grid; grid-area:cajas; grid-template-columns:1fr 1fr; gap:1px; overflow:hidden; border-radius:10px; background:#dce5f1; }
+  .qr-fila-cajas > * { display:grid; gap:2px; padding:8px 10px; background:#F7FAFE; text-align:left; font-size:13px; }
+  .qr-fila-cajas > *::before { content:attr(data-etiqueta); font-size:10px; font-weight:600; color:var(--cash-muted); }
+  .qr-fila { grid-template-areas:"icono ticket comp" "hora hora hora" "cajas cajas cajas" "accion accion accion"; }
+  .qr-fila-monto, .qr-fila-banco { grid-area:auto; }
+  .qr-herramientas .actividad-filtros { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); padding-right:24px; }
+  .qr-herramientas { flex-direction:column; align-items:stretch; }
+}
+.cash-workspace .qr-fila-accion .primary-button { background:#2563eb; border-color:#2563eb; color:#fff; }
