@@ -443,7 +443,7 @@ export interface TurnoTicket {
   numero: string | null
   totalBs: number
   creadoEn: string
-  metodos: { metodo: string; montoBs: number; estadoVerificacion: string }[]
+  metodos: { metodo: string; montoBs: number; estadoVerificacion: string; ventaPagoId?: string }[]
 }
 
 export interface TurnoMovimiento {
@@ -746,3 +746,37 @@ export interface PedidoVendedorCobroResultado {
   reintento: boolean
   pedidos: string[]
 }
+
+// ── Cambio de método de pago (solicitud del cajero, la resuelven Ness / gerente) ─────────
+export type MetodoCambiable = 'EFECTIVO' | 'QR' | 'TRANSFERENCIA'
+export type CambioMetodoMotivo = 'QR_MARCADO_EFECTIVO' | 'EFECTIVO_MARCADO_QR' | 'CLIENTE_CAMBIO' | 'OTRO'
+export type CambioMetodoEstado = 'SOLICITADA' | 'APROBADA' | 'RECHAZADA' | 'RETIRADA'
+export type BancoHint =
+  | { tipo: 'QR_ENCONTRADO'; importe: number; fecha: string; bancoId?: string }
+  | { tipo: 'SIN_QR_EN_BANCO' }
+  | { tipo: 'NO_ENCONTRADO' }
+export interface CambioMetodoSolicitud {
+  id: string
+  ventaId: string
+  numero: string | null
+  cliente?: string
+  ventaPagoId: string
+  sesionCajaId: string
+  sesionEstado: string
+  metodoAnterior: MetodoCambiable
+  metodoNuevo: MetodoCambiable
+  montoBs: number
+  motivoTipo: CambioMetodoMotivo
+  detalle: string
+  estado: CambioMetodoEstado
+  solicitadoPor?: string
+  solicitadoEn: string
+  resueltoPor?: string
+  resueltoEn?: string
+  notaResolucion?: string
+  cobroEn?: string
+  /** Solo en SOLICITADA. */
+  bancoHint?: BancoHint
+}
+export interface CambioMetodoSolicitudNueva { ventaPagoId: string; metodoNuevo: MetodoCambiable; motivoTipo: CambioMetodoMotivo; detalle: string }
+export interface CambioMetodoSolicitudResultado { solicitudId: string; ventaId: string; numero?: string; estado: 'SOLICITADA' }

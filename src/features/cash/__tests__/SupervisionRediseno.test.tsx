@@ -8,11 +8,12 @@ import { CashSessionProvider } from '../../../context/CashSessionContext'
 vi.mock('../useCashRefresh', () => ({ useCashRefresh: (refresh: () => Promise<void>) => { useEffect(() => { void refresh() }, [refresh]) } }))
 
 const m = vi.hoisted(() => ({
-  puedeAnular: vi.fn(), listar: vi.fn(), faltantes: vi.fn(), pagos: vi.fn(), faltanteResolver: vi.fn(), verificarManual: vi.fn(),
+  puedeAnular: vi.fn(), listar: vi.fn(), cambios: vi.fn(), faltantes: vi.fn(), pagos: vi.fn(), faltanteResolver: vi.fn(), verificarManual: vi.fn(),
 }))
 vi.mock('../../../infrastructure/services', () => ({
   authSessionProvider: { getSession: vi.fn().mockResolvedValue(null), subscribe: () => () => {} },
   anulacionService: { puedeAnular: m.puedeAnular, listar: m.listar },
+  cambioMetodoService: { listar: m.cambios, aprobar: vi.fn(), rechazar: vi.fn() },
   turnoService: {
     getSesionAbierta: vi.fn().mockResolvedValue(null),
     resumen: vi.fn(), arqueos: vi.fn().mockRejectedValue(new Error('x')), conteoCierre: vi.fn().mockResolvedValue(null),
@@ -36,6 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   m.puedeAnular.mockResolvedValue(false)
   m.listar.mockResolvedValue([])
+  m.cambios.mockResolvedValue([])
   m.faltantes.mockResolvedValue([])
   m.pagos.mockResolvedValue([])
 })
@@ -66,6 +68,31 @@ describe('Supervisión — «Requiere tu acción»', () => {
     const celdas = container.querySelector('.requiere-accion-celdas') as HTMLElement
     expect(celdas.querySelectorAll('a')).toHaveLength(4)
     expect(celdas.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))')
+  })
+})
+
+describe('Supervisión — cambios de método de pago', () => {
+  const cambio = { id: '4', ventaId: '5', numero: 'VTA-5', ventaPagoId: '9', sesionCajaId: '1', sesionEstado: 'ABIERTA', metodoAnterior: 'EFECTIVO', metodoNuevo: 'QR', montoBs: 100, motivoTipo: 'QR_MARCADO_EFECTIVO', detalle: 'Pagó con QR', estado: 'SOLICITADA', solicitadoPor: 'caja@x.com', solicitadoEn: ahora, bancoHint: { tipo: 'QR_ENCONTRADO', importe: 100, fecha: ahora } }
+
+  it('la ficha va en 2.º lugar, enlaza a su bandeja y resume «Bs X · N verificados»', async () => {
+    m.puedeAnular.mockResolvedValue(true)
+    m.cambios.mockResolvedValue([cambio, { ...cambio, id: '5', bancoHint: { tipo: 'NO_ENCONTRADO' } }])
+    const { container } = montar()
+    const ficha = await screen.findByRole('link', { name: /Cambios de método/ })
+    expect(ficha.getAttribute('href')).toBe('#bandeja-cambios-metodo')
+    expect(ficha.textContent).toContain('Bs 200,00 · 1 verificados')
+    const enlaces = Array.from(container.querySelectorAll('.requiere-accion-celdas a')).map((a) => a.textContent)
+    expect(enlaces[1]).toContain('Cambios de método')
+    expect(document.getElementById('bandeja-cambios-metodo')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Aprobar los 1 verificados' })).toBeTruthy()
+  })
+
+  it('sin permiso para anular no hay ficha ni bandeja', async () => {
+    m.cambios.mockResolvedValue([cambio])
+    montar()
+    await screen.findByRole('link', { name: /Gastos/ })
+    expect(screen.queryByRole('link', { name: /Cambios de método/ })).toBeNull()
+    expect(document.getElementById('bandeja-cambios-metodo')).toBeNull()
   })
 })
 

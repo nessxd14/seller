@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { TurnoMovimiento, TurnoTicket } from '../../../application/shared/models'
+import type { CambioMetodoSolicitud, TurnoMovimiento, TurnoTicket } from '../../../application/shared/models'
 import { ActividadTurno } from '../ActividadTurno'
 import { METODOS_CAJA, TIPOS_CAJA, tipoCajaDe } from '../ui/iconosCaja'
 
@@ -73,5 +73,77 @@ describe('Actividad del turno — iconos', () => {
     expect(screen.queryByRole('menuitem')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^Acciones de/ }))
     expect(screen.getByRole('menuitem', { name: 'Ver productos' })).toBeTruthy()
+  })
+})
+
+
+describe('Actividad del turno — «Cambiar método de pago…»', () => {
+  const venta = mov({ id: '1', ventaId: '7', documento: 'VTA-7', clienteNombre: 'Ana', montoBs: 100 })
+  const unPago = [ticket('7', [{ metodo: 'EFECTIVO', montoBs: 100, estadoVerificacion: 'NO_APLICA', ventaPagoId: '11' }])]
+  const abierta = (over: Partial<CambioMetodoSolicitud> = {}): CambioMetodoSolicitud => ({ id: '1', ventaId: '7', numero: 'VTA-7', ventaPagoId: '11', sesionCajaId: '1', sesionEstado: 'ABIERTA', metodoAnterior: 'EFECTIVO', metodoNuevo: 'QR', montoBs: 100, motivoTipo: 'OTRO', detalle: 'detalle largo', estado: 'SOLICITADA', solicitadoEn: new Date().toISOString(), ...over })
+  const abrirMenu = () => fireEvent.click(screen.getByRole('button', { name: /^Acciones de/ }))
+  const entrada = () => screen.getByRole('menuitem', { name: /Cambiar método de pago/ })
+  const conCambio = (opts: { tickets?: TurnoTicket[]; sesionEstado?: string; solicitudes?: CambioMetodoSolicitud[]; onCambiar?: (t: unknown) => void; movs?: TurnoMovimiento[] } = {}) => render(<ActividadTurno movimientos={opts.movs ?? [venta]} tickets={opts.tickets ?? unPago} puedeMoverArqueo={false} hints={hints} sesionEstado={opts.sesionEstado ?? 'ABIERTA'} solicitudesCambio={opts.solicitudes ?? []} onCambiarMetodo={opts.onCambiar ?? (() => {})} onVerProductos={() => {}} onReimprimir={() => {}} onVerComprobante={() => {}} onAlternarArqueo={() => {}} />)
+
+  it('habilitada: abre el modal con los datos del cobro', () => {
+    const onCambiar = vi.fn()
+    conCambio({ onCambiar })
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(entrada())
+    expect(onCambiar).toHaveBeenCalledWith(expect.objectContaining({ ventaPagoId: '11', numero: 'VTA-7', cliente: 'Ana', montoBs: 100, metodoActual: 'EFECTIVO' }))
+  })
+
+  it('pago mixto: deshabilitada con el texto del gerente y sin efecto al hacer clic', () => {
+    const onCambiar = vi.fn()
+    conCambio({ onCambiar, tickets: [ticket('7', [{ metodo: 'EFECTIVO', montoBs: 40, estadoVerificacion: 'NO_APLICA', ventaPagoId: '11' }, { metodo: 'QR', montoBs: 60, estadoVerificacion: 'OK', ventaPagoId: '12' }])] })
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getAllByRole('tooltip').map((t) => t.textContent)).toContain('Ticket con pago mixto: pide la corrección al gerente')
+    fireEvent.click(entrada())
+    expect(onCambiar).not.toHaveBeenCalled()
+  })
+
+  it('el saldo a favor no cuenta como segundo pago', () => {
+    conCambio({ tickets: [ticket('7', [{ metodo: 'SALDO_FAVOR', montoBs: 20, estadoVerificacion: 'NO_APLICA' }, { metodo: 'EFECTIVO', montoBs: 80, estadoVerificacion: 'NO_APLICA', ventaPagoId: '11' }])] })
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('turno cerrado: deshabilitada con «El turno ya cerró»', () => {
+    conCambio({ sesionEstado: 'CERRADA' })
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getAllByRole('tooltip').map((t) => t.textContent)).toContain('El turno ya cerró')
+  })
+
+  it('en revisión sigue disponible', () => {
+    conCambio({ sesionEstado: 'EN_REVISION' })
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('con una solicitud abierta: deshabilitada y la fila muestra el chip «Cambio de método pendiente»', () => {
+    const { container } = conCambio({ solicitudes: [abierta()] })
+    expect(container.querySelector('.cambio-pendiente-chip')!.textContent).toBe('Cambio de método pendiente')
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('una solicitud ya resuelta no bloquea ni marca la fila', () => {
+    const { container } = conCambio({ solicitudes: [abierta({ estado: 'RECHAZADA' })] })
+    expect(container.querySelector('.cambio-pendiente-chip')).toBeNull()
+    abrirMenu()
+    expect(entrada().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('solo las filas de venta ofrecen el cambio, y sin onCambiarMetodo no hay entrada', () => {
+    conCambio({ movs: [mov({ id: '2', tipo: 'ANTICIPO', comprobantePath: 'x/y.png' })] })
+    abrirMenu()
+    expect(screen.queryByRole('menuitem', { name: /Cambiar método/ })).toBeNull()
+    cleanup()
+    montar([venta], unPago)
+    abrirMenu()
+    expect(screen.queryByRole('menuitem', { name: /Cambiar método/ })).toBeNull()
   })
 })

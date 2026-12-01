@@ -12,6 +12,7 @@ import { SensitiveOperationExecutor } from '../../application/idempotency/Sensit
 import { transferService as rawTransferService, type CreateTransferInput } from './TransferRepository.mock'
 import { ventaDirectaMockRepository } from './VentaDirectaRepository.mock'
 import { anulacionMockRepository } from './AnulacionRepository.mock'
+import { cambioMetodoMockRepository } from './CambioMetodoRepository.mock'
 import type { BorradorOperacionTipo, VentaDirectaRecord } from '../../application/shared/models'
 import { borradorOperacionMockRepository } from './BorradorOperacionRepository.mock'
 import { mockAuthSessionProvider } from './MockAuthSessionProvider'
@@ -200,6 +201,7 @@ export const borradorOperacionService = {
 }
 
 export const anulacionService = anulacionMockRepository
+export const cambioMetodoService = cambioMetodoMockRepository
 
 export const ventaDirectaService = {
   getUbicacionVentasDirectas(): Promise<number> {

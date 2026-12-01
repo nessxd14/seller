@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { anulacionService } from '../../infrastructure/services'
-import type { AnulacionSolicitud } from '../../application/shared/models'
+import { anulacionService, cambioMetodoService } from '../../infrastructure/services'
+import type { AnulacionSolicitud, CambioMetodoSolicitud } from '../../application/shared/models'
+import { ETIQUETA_METODO } from '../../domain/cash/cambioMetodo'
 import { badgeDevolucion, explicarDevolucion, MOTIVO_ANULACION_MIN, mensajeAnulacion } from '../../domain/sales/anulacion'
 import { VentaDetalleModal } from './VentaDetalleModal'
 import { TIPOS_CAJA, metodoVisual } from './ui/iconosCaja'
@@ -129,42 +130,63 @@ function SolicitudRevisionRow({ solicitud: s, notify, onResolved, onVerProductos
   </article>
 }
 
-/** "Mis solicitudes" del cajero: tarjetas compactas con el estado de cada pedido y retiro de los pendientes. Oculto si no hay ninguna. */
-export function MisSolicitudesAnulacion({ solicitudes, notify, onChanged }: { solicitudes: AnulacionSolicitud[]; notify: (message: string) => void; onChanged: () => void }) {
+/**
+ * "Mis solicitudes" del cajero: anulaciones y cambios de método de pago con la misma tarjeta compacta,
+ * ordenadas por fecha. Cada una muestra su estado y se retira mientras esté pendiente. Oculto si no hay ninguna.
+ */
+export function MisSolicitudesAnulacion({ solicitudes, cambios = [], notify, onChanged }: { solicitudes: AnulacionSolicitud[]; cambios?: CambioMetodoSolicitud[]; notify: (message: string) => void; onChanged: () => void }) {
   const [retirandoId, setRetirandoId] = useState<string | null>(null)
-  if (!solicitudes.length) return null
-  const retirar = async (s: AnulacionSolicitud) => {
+  if (!solicitudes.length && !cambios.length) return null
+  const retirar = async (clave: string, accion: () => Promise<void>, aviso: string, fallo: string) => {
     if (retirandoId) return
-    setRetirandoId(s.id)
+    setRetirandoId(clave)
     try {
-      await anulacionService.retirar(s.id)
-      notify('Solicitud de anulación retirada')
+      await accion()
+      notify(aviso)
       onChanged()
     } catch (err) {
-      notify(errorMessage(err, 'No se pudo retirar la solicitud'))
+      notify(errorMessage(err, fallo))
     } finally {
       setRetirandoId(null)
     }
   }
-  const detalle = (s: AnulacionSolicitud) => {
+  const detalleAnulacion = (s: AnulacionSolicitud) => {
     if (s.estado === 'APROBADA') return `Aprobada por ${quien(s.resueltaPor)}${s.resueltaEn ? ` ${horaCorta(s.resueltaEn)}` : ''}${s.notaResolucion ? ` · ${s.notaResolucion}` : ''}`
     if (s.estado === 'RECHAZADA') return `“${s.motivo}”${s.notaResolucion ? ` · Rechazo: ${s.notaResolucion}` : ''}`
     return `“${s.motivo}”`
   }
+  const detalleCambio = (c: CambioMetodoSolicitud) => {
+    if (c.estado === 'APROBADA') return `Aprobada por ${quien(c.resueltoPor)}${c.resueltoEn ? ` ${horaCorta(c.resueltoEn)}` : ''}`
+    if (c.estado === 'RECHAZADA') return `Rechazada: ${c.notaResolucion ?? 'sin nota'}`
+    if (c.estado === 'RETIRADA') return 'Retirada'
+    return `Enviada ${horaCorta(c.solicitadoEn)}`
+  }
+  const items = [
+    ...solicitudes.map((s) => ({ clave: `a-${s.id}`, fecha: s.solicitadaEn, nodo: <li key={`a-${s.id}`} className="solicitud-compacta">
+      <TipoIcono tipo="ANULACION" tamano={28} />
+      <div className="solicitud-compacta-texto">
+        <span><strong>{s.numero ?? `Venta ${s.ventaId}`}</strong> · {TIPOS_CAJA.ANULACION.label} <Chip tono={TONO_ESTADO[s.estado]} className={`anulacion-chip ${s.estado.toLowerCase()}`}>{ESTADO_CHIP[s.estado]}</Chip></span>
+        <small title={detalleAnulacion(s)}>{fechaCorta(s.solicitadaEn)} · {detalleAnulacion(s)}</small>
+      </div>
+      <div className="solicitud-compacta-monto">
+        <b>Bs {bs(s.total)}</b>
+        {s.estado === 'SOLICITADA' && <button type="button" className="aprobacion-link" disabled={retirandoId === `a-${s.id}`} onClick={() => void retirar(`a-${s.id}`, () => anulacionService.retirar(s.id), 'Solicitud de anulación retirada', 'No se pudo retirar la solicitud')}>Retirar</button>}
+      </div>
+    </li> })),
+    ...cambios.map((c) => ({ clave: `c-${c.id}`, fecha: c.solicitadoEn, nodo: <li key={`c-${c.id}`} className="solicitud-compacta solicitud-cambio-metodo">
+      <TipoIcono tipo="CAMBIO_METODO" tamano={28} />
+      <div className="solicitud-compacta-texto">
+        <span><strong>{c.numero ?? `Venta ${c.ventaId}`}</strong> · {ETIQUETA_METODO[c.metodoAnterior]} → {ETIQUETA_METODO[c.metodoNuevo]} <Chip tono={TONO_ESTADO[c.estado]} className={`anulacion-chip ${c.estado.toLowerCase()}`}>{ESTADO_CHIP[c.estado]}</Chip></span>
+        <small title={detalleCambio(c)}>{detalleCambio(c)}</small>
+      </div>
+      <div className="solicitud-compacta-monto">
+        <b>Bs {bs(c.montoBs)}</b>
+        {c.estado === 'SOLICITADA' && <button type="button" className="aprobacion-link" disabled={retirandoId === `c-${c.id}`} onClick={() => void retirar(`c-${c.id}`, () => cambioMetodoService.retirar(c.id), 'Solicitud de cambio de método retirada', 'No se pudo retirar la solicitud')}>Retirar</button>}
+      </div>
+    </li> })),
+  ].sort((x, y) => y.fecha.localeCompare(x.fecha))
   return <section className="cash-movements mis-anulaciones" aria-labelledby="mis-anulaciones-titulo">
-    <PanelHeader id="mis-anulaciones-titulo" titulo="Mis solicitudes de anulación" />
-    <ul>
-      {solicitudes.map((s) => <li key={s.id} className="solicitud-compacta">
-        <TipoIcono tipo="ANULACION" tamano={28} />
-        <div className="solicitud-compacta-texto">
-          <span><strong>{s.numero ?? `Venta ${s.ventaId}`}</strong> · {TIPOS_CAJA.ANULACION.label} <Chip tono={TONO_ESTADO[s.estado]} className={`anulacion-chip ${s.estado.toLowerCase()}`}>{ESTADO_CHIP[s.estado]}</Chip></span>
-          <small title={detalle(s)}>{fechaCorta(s.solicitadaEn)} · {detalle(s)}</small>
-        </div>
-        <div className="solicitud-compacta-monto">
-          <b>Bs {bs(s.total)}</b>
-          {s.estado === 'SOLICITADA' && <button type="button" className="aprobacion-link" disabled={retirandoId === s.id} onClick={() => void retirar(s)}>Retirar</button>}
-        </div>
-      </li>)}
-    </ul>
+    <PanelHeader id="mis-anulaciones-titulo" titulo="Mis solicitudes" />
+    <ul>{items.map((i) => i.nodo)}</ul>
   </section>
 }
