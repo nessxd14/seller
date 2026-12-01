@@ -18,7 +18,7 @@ it('reintenta únicamente los archivos con error usando el mismo identificador',
   const pdf = new File(['contenido de prueba'], 'orden.pdf', { type: 'application/pdf' })
   const foto = new File(['contenido de prueba'], 'recepcion.heic')
   fireEvent.change(screen.getByLabelText('Archivos de respaldo'), { target: { files: [pdf, foto] } })
-  expect(screen.getByText('Por guardar · 2 archivos')).toBeTruthy()
+  expect(await screen.findByText('Por guardar · 2 archivos')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar adjuntos' }))
 
   expect((await screen.findByRole('alert')).textContent).toContain('recepcion.heic')
