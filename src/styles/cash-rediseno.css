@@ -23,7 +23,7 @@
 .cash-workspace .panel-header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin:0 0 14px; }
 .cash-workspace .panel-header h3 { margin:0; display:flex; align-items:center; gap:8px; font-size:15px; font-weight:600; letter-spacing:-.01em; color:var(--cash-ink); }
 .cash-workspace .panel-header p { margin:3px 0 0; font-size:12px; line-height:1.5; color:var(--cash-muted); }
-.cash-workspace .panel-header .panel-header-texto { display:block; min-width:0; flex:1 1 auto; }
+.cash-workspace .panel-header .panel-header-texto { display:block; min-width:0; flex:1 1 0; }
 .panel-header-accion { flex:none; display:flex; align-items:center; gap:8px; }
 .panel-header-marca { width:10px; height:10px; border-radius:3px; flex:none; }
 
@@ -129,26 +129,30 @@
 @keyframes caja-fila-entra { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 @keyframes caja-icono-rebote { 0%,100% { transform:scale(1); } 40% { transform:scale(1.18); } 70% { transform:scale(.94); } }
 
-/* ---------- Arqueos ---------- */
-.arqueos-panel ol { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
-.arqueo-item { display:flex; align-items:center; font-size:13px; font-variant-numeric:tabular-nums; }
+/* ---------- Arqueos (lista plana, sin tarjetas) ---------- */
+.arqueos-lista { list-style:none; margin:0; padding:0; }
+.arqueo-fila { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--cash-line); font-size:13px; font-variant-numeric:tabular-nums; }
+.arqueo-fila:first-child { border-top:0; padding-top:0; }
 .arqueo-circulo { display:inline-grid; place-items:center; flex:none; width:24px; height:24px; border-radius:50%; background:#e2e8f0; color:#334155; font-size:12px; font-weight:700; font-style:normal; }
 .es-ok > .arqueo-circulo { background:var(--cash-ok-bg); color:var(--cash-ok); }
 .es-tarde > .arqueo-circulo { background:var(--cash-warn-bg); color:var(--cash-warn); }
 .es-pendiente > .arqueo-circulo { background:#ccfbf1; color:#0f766e; }
 .es-vencido > .arqueo-circulo { background:var(--cash-danger-bg); color:var(--cash-danger); }
-.arqueo-item .arqueo-hora { margin-left:6px; }
-.arqueo-item.es-ok .arqueo-hora { color:var(--cash-ok); font-weight:600; }
-.arqueo-item.es-vencido .arqueo-hora { color:var(--cash-danger); font-weight:600; }
-.arqueos-panel .arqueo-gerente-linea { margin-top:8px; border:1px solid var(--cash-line); border-radius:12px; background:#fff; }
-.arqueos-panel .arqueo-gerente-linea > summary { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:10px; align-items:center; padding:10px 12px; }
-.arqueo-linea { display:grid; gap:2px; min-width:0; }
-.arqueo-linea-titulo { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px; }
-.arqueo-linea-titulo .arqueo-hora { font-size:12px; color:var(--cash-muted); }
-.arqueo-linea-dinero { font-size:11px; color:var(--cash-muted); }
-.arqueo-linea-dinero b { color:var(--cash-ink); font-variant-numeric:tabular-nums; }
-.arqueos-panel .arqueo-gerente-linea .detalle { padding:0 12px 10px 46px; font-size:12px; }
+.arqueo-circulo.res-verde { background:var(--cash-ok-bg); color:var(--cash-ok); }
+.arqueo-circulo.res-ambar { background:var(--cash-warn-bg); color:var(--cash-warn); }
+.arqueo-circulo.res-rojo { background:var(--cash-danger-bg); color:var(--cash-danger); }
+.arqueo-hora { color:var(--cash-ink); }
+.arqueo-estado { font-size:inherit; font-weight:600; padding:0; background:none; border-radius:0; }
+.arqueo-estado.es-ok { color:var(--cash-ok); } .arqueo-estado.es-tarde { color:var(--cash-warn); } .arqueo-estado.es-vencido { color:var(--cash-danger); } .arqueo-estado.es-pendiente { color:#0f766e; } .arqueo-estado.es-neutro { color:var(--cash-muted); font-weight:500; }
+.arqueos-panel .arqueo-gerente-linea { margin:0; border:0; border-top:1px solid var(--cash-line); border-radius:0; background:none; }
+.arqueos-panel .arqueo-gerente-linea:first-of-type { border-top:0; }
+.arqueos-panel .arqueo-gerente-linea > summary { display:grid; grid-template-columns:24px minmax(0,1fr) auto; column-gap:10px; row-gap:2px; align-items:center; padding:9px 0; list-style:none; cursor:pointer; font-size:13px; }
+.arqueos-panel .arqueo-gerente-linea > summary::-webkit-details-marker { display:none; }
+.arqueo-linea-dinero { grid-column:2 / -1; font-size:11px; color:var(--cash-muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.arqueo-linea-dinero b { color:var(--cash-muted); font-weight:600; }
+.arqueos-panel .arqueo-gerente-linea .detalle { padding:0 0 10px 34px; font-size:12px; color:var(--cash-muted); }
 .arqueo-resultado { border-radius:6px; padding:2px 8px; font-size:11px; }
+.arqueo-resultado.es-pendiente { background:#eef1f5; color:#526279; }
 
 /* tira apertura → arqueos → cierre */
 .arqueo-desglose { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(92px,1fr); gap:0; margin:0; border:1px solid var(--cash-line); border-radius:12px; overflow-x:auto; background:#fff; }
@@ -176,16 +180,9 @@
 .ficha-accion.tono-info .ficha-accion-icono { background:#dbeafe; color:#1e40af; } .ficha-accion.tono-info .ficha-accion-contador { background:#1e40af; }
 .ficha-accion.tono-gris .ficha-accion-icono { background:#e2e8f0; color:#334155; } .ficha-accion.tono-gris .ficha-accion-contador { background:#475569; }
 .ficha-accion.tono-teal .ficha-accion-icono { background:#ccfbf1; color:#0f766e; } .ficha-accion.tono-teal .ficha-accion-contador { background:#0f766e; }
-.ficha-accion.sin-pendientes .ficha-accion-contador { background:#94a3b8; }
 @media (hover:hover) and (pointer:fine) { .ficha-accion:hover { background:var(--cash-band); } }
 
 /* ---------- Bandejas de aprobación ---------- */
-.cash-workspace .bandeja-aprobacion { position:relative; overflow:hidden; scroll-margin-top:16px; padding-left:25px; }
-.cash-workspace .bandeja-anulaciones::before { background:var(--cash-danger); }
-.cash-workspace .bandeja-pagos::before { background:#2563eb; }
-.bandeja-anulaciones .panel-header h3 { color:var(--cash-danger); }
-.bandeja-gastos .panel-header h3 { color:var(--cash-warn); }
-.bandeja-cierres .panel-header h3 { color:#534AB7; }
 .cash-workspace .anulacion-contador { display:inline-block; min-width:22px; margin:0; padding:2px 8px; border-radius:6px; background:var(--cash-danger-bg); color:var(--cash-danger); font-size:11px; font-weight:700; text-align:center; }
 
 .cash-workspace .aprobacion-row { margin-top:10px; padding:14px 16px; }
@@ -205,7 +202,7 @@
 /* ---------- Pagos por verificar ---------- */
 .pagos-estado-banco { margin:-6px 0 10px; }
 .pagos-resumen { margin:0 0 4px; font-size:12px; font-weight:600; color:var(--cash-muted); }
-.cash-workspace .pago-verificar-row { display:grid; gap:10px; margin-top:10px; padding:12px; border:1px solid var(--cash-line); border-radius:12px; }
+.cash-workspace .pago-verificar-row { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin-top:10px; padding:12px; border:1px solid var(--cash-line); border-radius:12px; }
 .pago-verificar-cabecera { display:grid; grid-template-columns:28px minmax(0,1fr) auto; align-items:center; gap:10px; }
 .pago-verificar-cabecera strong { display:block; font-size:13px; }
 .pago-verificar-cabecera small { font-size:11px; color:var(--cash-muted); }
@@ -353,3 +350,47 @@
   .cash-ledger .actividad-row.nueva, .cash-ledger .actividad-row.nueva .tipo-icono { animation:none; }
   .caja-tooltip-burbuja { transition:none; }
 }
+
+/* ---------- Ajustes al mockup (Part A) ---------- */
+/* Banda del turno: sin botones «i»; la ayuda va en el tooltip de cada acción */
+.turno-banda-desde { display:block; }
+.turno-banda .turno-banda-refrescar { display:inline-grid; width:24px; height:24px; margin-left:6px; padding:0; border:0; background:none; vertical-align:middle; }
+.turno-banda .turno-banda-refrescar svg { width:14px; height:14px; }
+.turno-banda .turno-banda-acciones .caja-tooltip { display:inline-flex; }
+.turno-banda .caja-tooltip-burbuja { bottom:calc(100% + 8px); left:auto; right:0; transform:none; width:260px; max-width:70vw; }
+.lbl-corto { display:none; }
+@media (max-width:480px) { .turno-banda-desde { font-size:11px; } }
+@media (max-width:480px) {
+  .turno-banda-acciones { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; margin-left:0; overflow:visible; }
+  .turno-banda .turno-banda-acciones .caja-tooltip { display:flex; min-width:0; }
+  .turno-banda .turno-banda-acciones button { width:100%; min-width:0; justify-content:center; padding:10px 8px; }
+  .lbl-largo { display:none; } .lbl-corto { display:inline; }
+  .turno-banda .caja-tooltip-burbuja { right:auto; left:0; }
+}
+
+/* Fichas del resumen */
+.resumen-tile-cabecera h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.resumen-tile-icono { flex:none; }
+.resumen-tile-icono .caja-tooltip-burbuja { left:auto; right:0; transform:none; width:240px; }
+.pista-bloque strong { display:inline; }
+.tile-barra .efectivo { background:#2563eb; }
+.tile-barra .digital { background:#93c5fd; }
+
+/* Operaciones en espera de Almacén: una fila de cabecera y el mismo ancho que los demás paneles */
+.turno-pagina .caja-almacen-panel { margin:0; }
+.caja-almacen-cabecera { display:flex; align-items:center; gap:8px; }
+.caja-almacen-cabecera strong { min-width:0; }
+.cash-workspace .caja-almacen-refrescar { display:grid; place-items:center; width:28px; height:28px; min-height:28px; margin-left:auto; padding:0; border:0; border-radius:8px; background:none; color:#526279; }
+.caja-almacen-panel [role=alert] { margin:8px 0 0; }
+
+/* Bandejas: título en tinta, contador pegado al título, vacío de una línea */
+.panel-header h3 .caja-chip, .panel-header h3 .anulacion-contador { margin-left:2px; }
+.bandeja-vacia { display:flex; align-items:center; min-height:48px; margin:0; font-size:13px; color:var(--cash-muted); }
+.ficha-accion.sin-pendientes { opacity:.6; }
+
+/* Pagos por verificar */
+.cash-workspace .pagos-resumen { display:flex; justify-content:space-between; align-items:center; margin:0 0 4px; padding:10px 12px; border-radius:10px; background:var(--cash-band); font-size:12px; font-weight:600; color:var(--cash-muted); }
+.pagos-resumen b { font-size:16px; color:var(--cash-ink); font-variant-numeric:tabular-nums; }
+.pago-comparacion.sin-movimiento { background:#f1f5f9; }
+.pago-comparacion .sin-movimiento-texto { grid-column:1 / -1; font-size:12px; font-weight:500; color:var(--cash-muted); }
+

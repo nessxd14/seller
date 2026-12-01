@@ -30,9 +30,9 @@ describe('ArqueosDelTurno (cajero)', () => {
     })
     render(<ArqueosDelTurno sesionId="9" />)
     const fila = await screen.findByLabelText('Arqueos del turno')
-    expect(fila.textContent).toContain('1 ·')
-    expect(fila.textContent).toContain('✓')
+    expect(fila.textContent).toContain('a tiempo')
     expect(fila.textContent).toContain('pendiente')
+    expect(fila.querySelectorAll('.arqueo-circulo')).toHaveLength(3)
     expect(fila.textContent).not.toMatch(/Bs|esperado|diferencia/i)
   })
 

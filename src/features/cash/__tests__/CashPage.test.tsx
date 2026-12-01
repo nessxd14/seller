@@ -91,7 +91,7 @@ describe('CashPage — conteo ciego (Brief Caja-1 B3)', () => {
     // Un cajero no tiene permiso cash_supervise, así que ni siquiera ve la etiqueta
     // "Efectivo esperado" (el bloque entero es isManager-only) — y por supuesto
     // tampoco ningún monto ni la palabra "diferencia" en el resto de la pantalla.
-    await waitFor(() => expect(screen.queryByText(/Mostrador \(VTA\)/)).toBeTruthy())
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Mostrador (VTA)' })).toBeTruthy())
     expect(document.body.textContent).not.toMatch(/esperad/i)
     expect(document.body.textContent).not.toMatch(/diferenc/i)
   })
@@ -317,16 +317,16 @@ describe('Supervisión — gastos y cierres separados', () => {
     await cargarCaja(gerenteSession)
     antes?.()
     fireEvent.click(screen.getByRole('button', { name: /^Supervisión/ }))
-    await screen.findByRole('heading', { name: 'Gastos por aprobar' })
+    await screen.findByRole('heading', { name: /^Gastos por aprobar/ })
   }
 
   it('cada bandeja tiene su título y contador propio', async () => {
     gastosPendientes.mockResolvedValue([gasto])
     turnosEnRevision.mockResolvedValue([enRevision])
     await abrirSupervision()
-    expect(screen.getByRole('heading', { name: 'Cierres de turno por aprobar' })).toBeTruthy()
-    const bandejaGastos = screen.getByRole('region', { name: 'Gastos por aprobar' })
-    const bandejaCierres = screen.getByRole('region', { name: 'Cierres de turno por aprobar' })
+    expect(screen.getByRole('heading', { name: /^Cierres de turno por aprobar/ })).toBeTruthy()
+    const bandejaGastos = screen.getByRole('region', { name: /^Gastos por aprobar/ })
+    const bandejaCierres = screen.getByRole('region', { name: /^Cierres de turno por aprobar/ })
     expect(within(bandejaGastos).getByText('Flete a Carlos por PED-024')).toBeTruthy()
     expect(within(bandejaGastos).queryByRole('button', { name: /Aprobar cierre/ })).toBeNull()
     expect(within(bandejaCierres).getByText(/Turno #7/)).toBeTruthy()
@@ -356,7 +356,7 @@ describe('Supervisión — gastos y cierres separados', () => {
     conteoCierre.mockResolvedValue(230)
     // cargarCaja fija el resumen del turno abierto; después se distingue el del turno en revisión.
     await abrirSupervision(() => getResumenTurno.mockImplementation(async (id: string) => ({ ...resumenBase, remesasBs: 1000, esperadoEfectivoBs: id === '7' ? 250 : 700 })))
-    const bandeja = screen.getByRole('region', { name: 'Cierres de turno por aprobar' })
+    const bandeja = screen.getByRole('region', { name: /^Cierres de turno por aprobar/ })
     await waitFor(() => expect(bandeja.textContent).toMatch(/Diferencia−\s*Bs\s*20,00/))
     expect(bandeja.textContent).toMatch(/EsperadoBs\s*250,00/)
     expect(bandeja.textContent).toMatch(/ContadoBs\s*230,00/)
@@ -412,17 +412,29 @@ describe('Cobros fuera del arqueo — actividad y resumen (Brief Caja VTD obliga
 })
 
 describe('Pistas "i" en Caja (Brief Caja VTD obligatorio E)', () => {
-  it('cada título tiene su "i", abre con clic y no muestra cifras', async () => {
+  it('la ayuda de cada título sale en su tooltip (sin botones «i» en la banda ni en las fichas) y no muestra cifras', async () => {
     await cargarCaja(cajeroSession, { vtdPorCobrar: { cantidad: 2, totalBs: 300 } })
-    for (const nombre of ['Mostrador (VTA)', 'Venta directa (VTD)', 'Pagos y anticipos', 'VTD por cobrar']) {
-      expect(screen.getAllByRole('button', { name: `Qué es ${nombre}` }).length).toBeGreaterThan(0)
+    const textos = screen.getAllByRole('tooltip').map((t) => t.textContent ?? '')
+    for (const nombre of ['Mostrador (VTA)', 'Venta directa (VTD)', 'Pagos y anticipos']) {
+      expect(textos.some((t) => t.startsWith(`${nombre}: `)), nombre).toBe(true)
     }
-    expect(screen.getAllByRole('button', { name: 'Qué es Gasto' }).length).toBe(2)
-    expect(screen.getAllByRole('button', { name: 'Qué es Remesa' }).length).toBe(2)
-    expect(screen.getAllByRole('button', { name: 'Qué es Inyección' }).length).toBe(2)
-    const ficha = screen.getByText('Mostrador (VTA)').closest('article') as HTMLElement
-    fireEvent.click(within(ficha).getByRole('button', { name: 'Qué es Mostrador (VTA)' }))
-    expect(within(ficha).getByRole('dialog').textContent).toBe('Mostrador (VTA)Lo que cobraste por ventas de tienda. El efectivo va a tu cajón; QR y transferencia van al banco.')
+    expect(textos).toContain('Mostrador (VTA): Lo que cobraste por ventas de tienda. El efectivo va a tu cajón; QR y transferencia van al banco.')
+    // acción + ficha: dos tooltips por Gasto, Remesa e Inyección
+    expect(textos.filter((t) => t.includes('Gasto: ')).length).toBe(2)
+    expect(textos.filter((t) => t.includes('Remesa: ')).length).toBe(2)
+    expect(textos.filter((t) => t.includes('Inyección: ')).length).toBe(2)
+    // «VTD por cobrar» conserva su «i»
+    expect(screen.getAllByRole('button', { name: 'Qué es VTD por cobrar' }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Qué es Gasto' })).toBeNull()
+    // cada acción expone su ayuda con aria-describedby; «Cerrar turno» no tiene
+    const barra = screen.getByRole('toolbar', { name: 'Acciones del turno' })
+    for (const nombre of [/Registrar gasto/, /^Remesa$/, /^Inyección$/]) {
+      const boton = within(barra).getByRole('button', { name: nombre })
+      const ayuda = document.getElementById(boton.getAttribute('aria-describedby') ?? '')
+      expect(ayuda?.getAttribute('role')).toBe('tooltip')
+    }
+    expect(within(barra).getByRole('button', { name: /Cerrar turno/ }).getAttribute('aria-describedby')).toBeNull()
+    expect(barra.querySelectorAll('.info-hint, [aria-label^="Qué es"]')).toHaveLength(0)
   })
 
   it('el modal de Remesa usa la explicación como subtítulo', async () => {

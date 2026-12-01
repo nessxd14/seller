@@ -278,3 +278,18 @@ for (const prefix of ['VTA', 'VTD']) {
     await expect(dialog).toContainText('Esta venta no tiene líneas de productos disponibles.')
   })
 }
+
+test('móvil: las 4 acciones del turno se ven sin desplazar de lado', async ({ page }) => {
+  await fixture(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const barra = page.getByRole('toolbar', { name: 'Acciones del turno' })
+  await expect(barra).toBeVisible()
+  for (const nombre of ['Gasto', 'Remesa', 'Inyección', 'Cerrar turno']) {
+    const caja = await barra.getByRole('button', { name: nombre }).boundingBox()
+    expect(caja, nombre).not.toBeNull()
+    expect(caja!.x).toBeGreaterThanOrEqual(0)
+    expect(caja!.x + caja!.width).toBeLessThanOrEqual(390)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})

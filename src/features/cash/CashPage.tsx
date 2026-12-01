@@ -28,7 +28,7 @@ import { VentaDetalleModal } from './VentaDetalleModal'
 import { ActividadTurno } from './ActividadTurno'
 import { TurnoBand, type AccionTurno } from './TurnoBand'
 import { ResumenTiles } from './ResumenTiles'
-import { BandaEnVivo, Bandeja, CierreAprobacionRow, FaltanteRow, GastoAprobacionRow, PagosPorVerificarPanel, RequiereTuAccion, type DetalleCierre, type FichaAccion } from './SupervisionVistas'
+import { BandaEnVivo, Bandeja, EstadoVacioBandeja, CierreAprobacionRow, FaltanteRow, GastoAprobacionRow, PagosPorVerificarPanel, RequiereTuAccion, type DetalleCierre, type FichaAccion } from './SupervisionVistas'
 import { usePendientesSupervision } from './usePendientesSupervision'
 import { PanelHeader } from './ui/PanelHeader'
 
@@ -663,19 +663,19 @@ export function SupervisionPanel({ notify, alContar }: { notify: (message: strin
       <div className="supervision-principal">
         {puedeAnular && <SolicitudesAnulacionBandeja pendientes={anulacionesPendientes} resueltas={anulacionesResueltas} notify={notify} onResolved={() => void load()} />}
         <Bandeja id="bandeja-gastos" clase="bandeja-gastos" marca="#EF9F27" titulo="Gastos por aprobar" subtitulo="Plata que salió del cajón. Si lo rechazas, queda como faltante del cajero." cantidad={gastos.length} tonoChip="warn">
-          {gastos.length ? gastos.map((g) => <GastoAprobacionRow key={g.id} gasto={g} onResolver={resolverGasto} onVerComprobante={abrirComprobante} />) : <FeatureState type="empty" text="Sin gastos por aprobar" />}
+          {gastos.length ? gastos.map((g) => <GastoAprobacionRow key={g.id} gasto={g} onResolver={resolverGasto} onVerComprobante={abrirComprobante} />) : <EstadoVacioBandeja texto="Sin gastos por aprobar." />}
         </Bandeja>
         <Bandeja id="bandeja-cierres" clase="bandeja-cierres" marca="#7F77DD" titulo="Cierres de turno por aprobar" subtitulo="Turnos cuyo conteo no cuadró. Pasan a cerrados cuando los apruebas." cantidad={enRevision.length} tonoChip="info">
-          {enRevision.length ? enRevision.map((s) => <CierreAprobacionRow key={s.id} sesion={s} detalle={detalleCierre[s.id]} onAprobar={aprobarCierre} />) : <FeatureState type="empty" text="Sin cierres por aprobar" />}
+          {enRevision.length ? enRevision.map((s) => <CierreAprobacionRow key={s.id} sesion={s} detalle={detalleCierre[s.id]} onAprobar={aprobarCierre} />) : <EstadoVacioBandeja texto="Sin cierres por aprobar." />}
         </Bandeja>
-        {featureFlags.supabase && <CajaAlmacenEnEspera />}
       </div>
       <aside className="supervision-lateral">
         {sesion && arqueosVivo && <ArqueosGerente arqueos={arqueosVivo.arqueos} ahoraMs={arqueosVivo.ahoraMs} />}
         <PagosPorVerificarPanel pagos={pagosPorVerificar} sugerenciaPara={sugerenciaPara} estadoBanco={estadoBanco} movimientos={movimientosSinVincular} onVincular={(pagoId, movId) => void vincular(pagoId, movId)} onVerificar={verificarManual} onRechazar={(pagoId) => void rechazarPago(pagoId)} />
         <Bandeja id="bandeja-faltantes" clase="bandeja-faltantes" marca="#94a3b8" titulo="Faltantes" subtitulo="Diferencias de arqueo y gastos rechazados que el cajero debe reponer." cantidad={faltantes.length}>
-          {faltantes.length ? faltantes.map((f) => <FaltanteRow key={f.id} faltante={f} onResolver={resolverFaltante} />) : <FeatureState type="empty" text="Sin faltantes pendientes" />}
+          {faltantes.length ? faltantes.map((f) => <FaltanteRow key={f.id} faltante={f} onResolver={resolverFaltante} />) : <EstadoVacioBandeja texto="Sin faltantes pendientes." />}
         </Bandeja>
+        {featureFlags.supabase && <CajaAlmacenEnEspera compacto />}
       </aside>
     </div>
 

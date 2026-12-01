@@ -37,8 +37,9 @@ export function SolicitudesAnulacionBandeja({ pendientes, resueltas, notify, onR
       marca="var(--cash-danger)"
       titulo="Solicitudes de anulación"
       subtitulo="Tickets que un cajero pide anular. Al aprobar se anula la venta y se devuelve el dinero según el turno del cobro."
-      accion={<span className="anulacion-contador" aria-label={`${pendientes.length} pendientes`}>{pendientes.length}</span>}
-    />
+    >
+      <span className="anulacion-contador" aria-label={`${pendientes.length} pendientes`}>{pendientes.length}</span>
+    </PanelHeader>
     {pendientes.length
       ? pendientes.map((s) => <SolicitudRevisionRow key={s.id} solicitud={s} notify={notify} onResolved={onResolved} onVerProductos={() => setDetalleVentaId(s.ventaId)} />)
       : <p className="anulacion-vacia" role="status">Sin solicitudes por revisar</p>}

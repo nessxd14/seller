@@ -64,8 +64,8 @@ export function CajaAlmacenEnEspera({ compacto = false }: { compacto?: boolean }
   if (!ops.length && !error && !compacto) return null
   const rejOp = rejection?.op
   return <section className="caja-almacen-panel caja-almacen-en-espera" aria-label="Operaciones en espera de Almacén">
-    <header className="caja-almacen-buttons"><strong>Operaciones en espera de Almacén</strong>{compacto && <span className={`caja-chip tono-${ops.length ? 'warn' : 'ok'}`} aria-label={`${ops.length} en espera`}>{ops.length}</span>}
-      <button type="button" className="secondary-button" disabled={busy} onClick={actualizar}><RefreshCw size={14} aria-hidden /> Actualizar</button></header>
+    <header className="caja-almacen-cabecera"><strong>Operaciones en espera de Almacén</strong>{compacto && <span className={`caja-chip tono-${ops.length ? 'warn' : 'ok'}`} aria-label={`${ops.length} en espera`}>{ops.length}</span>}
+      <button type="button" className="caja-almacen-refrescar" aria-label="Actualizar" title="Actualizar" disabled={busy} onClick={actualizar}><RefreshCw size={14} aria-hidden /></button></header>
     {ops.map(op => {
       const paid = !!op.operacion.comprobante
       const pending = op.vtds.some(v => v.estado === 'SOLICITADO')

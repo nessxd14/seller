@@ -567,6 +567,7 @@ export interface PagoPorVerificar {
   metodo: 'QR' | 'TRANSFERENCIA'
   montoBs: number
   creadoEn: string
+  cajero?: string
 }
 
 // Brief Caja-2 B2 — movimiento bancario BNB QR todavía sin vincular a ningún venta_pago.

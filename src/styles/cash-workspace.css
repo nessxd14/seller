@@ -364,10 +364,6 @@ body:has(.remote-cash-app) { min-width:0; overflow:auto; margin:0; background:#f
 /* ── Supervisión: gastos (ámbar) y cierres (violeta) con identidad propia ── */
 
 .cash-workspace .bandeja-aprobacion { grid-column:1/-1; position:relative; overflow:hidden; scroll-margin-top:16px; }
-.cash-workspace .bandeja-aprobacion::before { content:''; position:absolute; inset:0 auto 0 0; width:5px; }
-.cash-workspace .bandeja-gastos::before { background:#EF9F27; }
-.cash-workspace .bandeja-cierres::before { background:#7F77DD; }
-.cash-workspace .bandeja-faltantes::before { background:#cbd9ec; }
 
 .aprobacion-row { display:grid; gap:12px; padding:14px 16px; margin-top:10px; border-radius:14px; background:#fff; border:1px solid var(--cash-line); }
 .aprobacion-row.gasto { border-color:#FAC775; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:16px; }
