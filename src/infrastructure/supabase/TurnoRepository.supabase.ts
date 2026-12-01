@@ -409,17 +409,20 @@ export async function getEstadoPagoQr(ventaId: string): Promise<string | null> {
 // PostgREST de dos niveles — mismo patrón que misTickets, más fácil de leer y de
 // mockear en tests que un `.in('venta.sesion_caja.estado', ...)`.
 export async function listPagosPorVerificar(): Promise<PagoPorVerificar[]> {
-  const { data: sesiones, error: sesionesError } = await supabase.from('sesion_caja').select('id').in('estado', ['ABIERTA', 'EN_REVISION'])
+  const { data: sesiones, error: sesionesError } = await supabase.from('sesion_caja').select('id, abierta_por').in('estado', ['ABIERTA', 'EN_REVISION'])
   if (sesionesError) throw toError(sesionesError)
-  const sesionIds = ((sesiones ?? []) as { id: number }[]).map((s) => s.id)
+  const sesionRows = (sesiones ?? []) as { id: number; abierta_por?: string | null }[]
+  const sesionIds = sesionRows.map((s) => s.id)
+  const cajeroDeSesion = new Map(sesionRows.map((s) => [s.id, s.abierta_por ?? undefined]))
   if (!sesionIds.length) return []
 
-  const ventaRows = await leerTodo<{ id: number; numero: string | null }>((desde, hasta) =>
-    supabase.from('venta').select('id, numero').in('sesion_caja_id', sesionIds).order('id', { ascending: true }).range(desde, hasta))
+  const ventaRows = await leerTodo<{ id: number; numero: string | null; sesion_caja_id: number | null }>((desde, hasta) =>
+    supabase.from('venta').select('id, numero, sesion_caja_id').in('sesion_caja_id', sesionIds).order('id', { ascending: true }).range(desde, hasta))
     .catch((e: unknown) => { throw toError(e) })
   const ventaIds = ventaRows.map((v) => v.id)
   if (!ventaIds.length) return []
   const numeroPorVenta = new Map(ventaRows.map((v) => [v.id, v.numero]))
+  const cajeroPorVenta = new Map(ventaRows.map((v) => [v.id, v.sesion_caja_id != null ? cajeroDeSesion.get(v.sesion_caja_id) : undefined]))
 
   type Row = { id: number; venta_id: number; metodo: string; monto: number | string; creado_en: string }
   // Lotes de 200 ventas (URL corta); cada lote paginado por id (único) por si supera las 1000 filas.
@@ -440,6 +443,7 @@ export async function listPagosPorVerificar(): Promise<PagoPorVerificar[]> {
     metodo: r.metodo as 'QR' | 'TRANSFERENCIA',
     montoBs: num(r.monto),
     creadoEn: r.creado_en,
+    cajero: cajeroPorVenta.get(r.venta_id),
   }))
 }
 

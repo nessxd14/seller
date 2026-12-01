@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, LockKeyhole, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { TurnoResumen, TurnoSesion } from '../../application/shared/models'
-import { InfoHint } from '../../components/InfoHint'
+import { Tooltip } from './ui/Tooltip'
 import { formatMoney, money } from '../../domain/common/money'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -57,9 +57,9 @@ export function TurnoBand({ sesion, isManager, resumen, updatedAt, readOnly, hin
       {resumen?.diferenciaRelevoBs ? <small>Relevo: {resumen.diferenciaRelevoBs >= 0 ? '+' : ''}{bs(resumen.diferenciaRelevoBs)}</small> : null}
     </div>}
     {!readOnly && <div className="turno-banda-acciones" role="toolbar" aria-label="Acciones del turno">
-      <span className="cash-action-with-hint"><button type="button" className="turno-action-gasto" onClick={() => onAccion('GASTO')}><ArrowUpRight aria-hidden="true" /> Registrar gasto</button><InfoHint title={hints.gasto.title} text={hints.gasto.text} /></span>
-      <span className="cash-action-with-hint"><button type="button" onClick={() => onAccion('REMESA')}><ArrowUpRight aria-hidden="true" /> Remesa</button><InfoHint title={hints.remesa.title} text={hints.remesa.text} /></span>
-      <span className="cash-action-with-hint"><button type="button" onClick={() => onAccion('INYECCION')}><ArrowDownLeft aria-hidden="true" /> Inyección</button><InfoHint title={hints.inyeccion.title} text={hints.inyeccion.text} /></span>
+      <Tooltip describir texto={`${hints.gasto.title}: ${hints.gasto.text}`}><button type="button" className="turno-action-gasto" onClick={() => onAccion('GASTO')}><ArrowUpRight aria-hidden="true" /><span className="lbl-largo">Registrar gasto</span><span className="lbl-corto">Gasto</span></button></Tooltip>
+      <Tooltip describir texto={`${hints.remesa.title}: ${hints.remesa.text}`}><button type="button" onClick={() => onAccion('REMESA')}><ArrowUpRight aria-hidden="true" /> Remesa</button></Tooltip>
+      <Tooltip describir texto={`${hints.inyeccion.title}: ${hints.inyeccion.text}`}><button type="button" onClick={() => onAccion('INYECCION')}><ArrowDownLeft aria-hidden="true" /> Inyección</button></Tooltip>
       <button type="button" className="turno-action-cerrar" onClick={onCerrarTurno}><LockKeyhole aria-hidden="true" /> Cerrar turno</button>
     </div>}
   </section>

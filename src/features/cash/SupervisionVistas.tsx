@@ -3,15 +3,16 @@ import { useState, type ReactNode } from 'react'
 import type { ArqueoProgramado, CajaFaltanteRecord, CajaGastoRecord, EstadoBancoQr, MovimientoBancoQr, PagoPorVerificar, TurnoResumen, TurnoSesion } from '../../application/shared/models'
 import type { SugerenciaQr } from '../../domain/cash/qrSuggestions'
 import { formatMoney, money } from '../../domain/common/money'
-import { FeatureState } from '../shared/FeatureShell'
 import { DesgloseCierre, Resultado } from './arqueos/ArqueosTurnoVistas'
 import { resultadoArqueo } from './arqueos/arqueoUi'
 import { MetodoIconoGrande } from './ui/CajaIconos'
 import { Chip, PanelHeader } from './ui/PanelHeader'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fechaCorta = (iso: string) => new Date(iso).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false })
+/** Una fecha ausente o inválida nunca se imprime como «Invalid Date»: sale «—». */
+const fechaValida = (iso?: string | null): Date | null => { if (!iso) return null; const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : d }
+export const fechaCorta = (iso?: string | null) => fechaValida(iso)?.toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) ?? '—'
+export const hhmm = (iso?: string | null) => fechaValida(iso)?.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false }) ?? '—'
 const quienRegistro = (email?: string) => (email ? email.split('@')[0] : 'Cajero')
 const suma = (valores: number[]) => valores.reduce((total, v) => total + v, 0)
 
@@ -27,9 +28,9 @@ export function BandaEnVivo({ sesion, resumen, arqueos, onArqueoSorpresa }: { se
   const ventasTotal = resumen ? (resumen.ventasTotalBs ?? suma(Object.values(resumen.ventasPorMetodo))) : null
   return <section className="turno-banda en-vivo" aria-label="Turno en vivo">
     <div className="turno-banda-turno">
-      <p className="turno-banda-linea"><strong className="cash-status abierta">● TURNO EN VIVO</strong></p>
-      <h2>{sesion ? sesion.cajaNombre : 'Caja Tienda'}</h2>
-      <p className="turno-banda-desde">{sesion ? `${sesion.abiertaPor ?? 'Cajero'} · desde ${fechaCorta(sesion.abiertaEn)}` : 'Sin turno abierto'}</p>
+      <p className="turno-banda-linea"><strong className="cash-status abierta">● En vivo</strong>{sesion && <><span>Turno #{sesion.id}</span> · <span>{sesion.cajaNombre}</span></>}</p>
+      <h2>{sesion ? (sesion.abiertaPor ?? 'Cajero') : 'Caja Tienda'}</h2>
+      <p className="turno-banda-desde">{sesion ? `Desde ${fechaCorta(sesion.abiertaEn)}` : 'Sin turno abierto'}</p>
     </div>
     {sesion && <>
       <div className="turno-banda-esperado">
@@ -65,19 +66,27 @@ export function RequiereTuAccion({ fichas }: { fichas: FichaAccion[] }) {
     <div className="requiere-accion-celdas" style={{ gridTemplateColumns: `repeat(${Math.max(fichas.length, 1)}, minmax(0, 1fr))` }}>
       {fichas.map((f) => {
         const Icono = f.icono
-        return <a key={f.id} href={f.href} className={`ficha-accion tono-${f.tono}${f.cantidad === 0 ? " sin-pendientes" : ""}`}>
-          <span className="ficha-accion-icono"><Icono aria-hidden="true" /><b className="ficha-accion-contador" aria-label={`${f.cantidad} pendientes`}>{f.cantidad}</b></span>
-          <span className="ficha-accion-texto"><strong>{f.etiqueta}</strong><small>{f.linea}</small></span>
+        const alDia = f.cantidad === 0
+        return <a key={f.id} href={f.href} className={`ficha-accion tono-${f.tono}${alDia ? ' sin-pendientes' : ''}`}>
+          <span className="ficha-accion-icono"><Icono aria-hidden="true" />{!alDia && <b className="ficha-accion-contador" aria-label={`${f.cantidad} pendientes`}>{f.cantidad}</b>}</span>
+          <span className="ficha-accion-texto"><strong>{f.etiqueta}</strong><small>{alDia ? 'Al día' : f.linea}</small></span>
         </a>
       })}
     </div>
   </section>
 }
 
-/** Panel de una bandeja: cuadrado de color, título y chip con la cantidad. */
-export function Bandeja({ id, clase, marca, titulo, subtitulo, cantidad, tonoChip = 'neutro', children }: { id: string; clase: string; marca: string; titulo: string; subtitulo?: string; cantidad?: number; tonoChip?: 'neutro' | 'warn' | 'danger' | 'info'; children: ReactNode }) {
+/** Estado vacío de una bandeja: una línea tenue (≈48 px). `FeatureState` queda para estados de página completa. */
+export function EstadoVacioBandeja({ texto }: { texto: string }) {
+  return <p className="bandeja-vacia" role="status">{texto}</p>
+}
+
+/** Panel de una bandeja: cuadrado de color, título (en tinta) y el contador pegado al título. */
+export function Bandeja({ id, clase, marca, titulo, subtitulo, cantidad, tonoChip = 'neutro', accion, children }: { id: string; clase: string; marca: string; titulo: string; subtitulo?: string; cantidad?: number; tonoChip?: 'neutro' | 'warn' | 'danger' | 'info'; accion?: ReactNode; children: ReactNode }) {
   return <section id={id} className={`cash-movements bandeja-aprobacion ${clase}`} aria-labelledby={`${id}-titulo`}>
-    <PanelHeader id={`${id}-titulo`} marca={marca} titulo={titulo} subtitulo={subtitulo} accion={cantidad != null ? <Chip tono={cantidad > 0 ? tonoChip : 'neutro'}>{cantidad}</Chip> : undefined} />
+    <PanelHeader id={`${id}-titulo`} marca={marca} titulo={titulo} subtitulo={subtitulo} accion={accion}>
+      {cantidad != null && <Chip tono={cantidad > 0 ? tonoChip : 'neutro'}>{cantidad}</Chip>}
+    </PanelHeader>
     {children}
   </section>
 }
@@ -166,8 +175,9 @@ export function FaltanteRow({ faltante, onResolver }: { faltante: CajaFaltanteRe
 }
 
 const FUERZA_TEXTO = { fuerte: 'Coincidencia fuerte', debil: 'Coincidencia débil', ninguna: 'Sin movimiento en el banco' } as const
+const ETIQUETA_METODO_PAGO = { QR: 'QR', TRANSFERENCIA: 'Transferencia' } as const
 
-/** Un pago por verificar: ícono con estado, monto, comparación con el banco y acciones (con la referencia en línea). */
+/** Un pago por verificar: ícono con estado, monto, comparación con el banco (siempre) y acciones (con la referencia en línea). */
 export function PagoVerificarRow({ pago, sugerencia, onVincular, onVerificar, onRechazar }: {
   pago: PagoPorVerificar
   sugerencia?: SugerenciaQr
@@ -191,14 +201,14 @@ export function PagoVerificarRow({ pago, sugerencia, onVincular, onVerificar, on
   return <div className="pago-verificar-row">
     <div className="pago-verificar-cabecera">
       <MetodoIconoGrande metodo={pago.metodo} estadoVerificacion="PENDIENTE" />
-      <span><strong>{pago.numero ?? `#${pago.ventaId}`}</strong><small>{pago.metodo === 'QR' ? 'QR' : 'Transferencia'} · cobrado {hhmm(pago.creadoEn)}</small></span>
+      <span><strong>{pago.numero ?? `#${pago.ventaId}`}</strong><small>{ETIQUETA_METODO_PAGO[pago.metodo] ?? pago.metodo} · cobrado {hhmm(pago.creadoEn)}{pago.cajero ? ` · ${quienRegistro(pago.cajero)}` : ''}</small></span>
       <b>Bs {bs(pago.montoBs)}</b>
     </div>
-    {pago.metodo === 'QR' && <div className={`pago-comparacion fuerza-${fuerza}`}>
+    <div className={`pago-comparacion fuerza-${fuerza}${mejor ? '' : ' sin-movimiento'}`}>
       {mejor
         ? <><span><small>{FUERZA_TEXTO[fuerza]}</small>Banco Bs {bs(mejor.movimiento.importeBs)}</span><span><small>Movimiento</small>{hhmm(mejor.movimiento.fechaTransaccion)}</span><span><small>Diferencia</small>{mejor.movimiento.importeBs - pago.montoBs >= 0 ? '+' : '−'} Bs {bs(Math.abs(mejor.movimiento.importeBs - pago.montoBs))}</span></>
-        : <span><small>{FUERZA_TEXTO.ninguna}</small>Aún no se ve en el banco</span>}
-    </div>}
+        : <span className="sin-movimiento-texto">Sin movimiento en el banco · nada parecido en 48 h</span>}
+    </div>
     {verificando
       ? <div className="aprobacion-row-form">
         <label>Referencia del pago<input type="text" maxLength={120} value={referencia} disabled={busy} autoFocus onChange={(e) => setReferencia(e.target.value)} placeholder="Número o comprobante del banco" /></label>
@@ -212,7 +222,7 @@ export function PagoVerificarRow({ pago, sugerencia, onVincular, onVerificar, on
   </div>
 }
 
-/** Panel «Pagos por verificar»: resumen, estado del banco, pagos y movimientos sueltos del banco. */
+/** Panel «Pagos por verificar»: título con contador, estado del banco a la derecha, total, pagos y movimientos sueltos. */
 export function PagosPorVerificarPanel({ pagos, sugerenciaPara, estadoBanco, movimientos, onVincular, onVerificar, onRechazar }: {
   pagos: PagoPorVerificar[]
   sugerenciaPara: (ventaPagoId: string) => SugerenciaQr | undefined
@@ -223,12 +233,11 @@ export function PagosPorVerificarPanel({ pagos, sugerenciaPara, estadoBanco, mov
   onRechazar: (ventaPagoId: string) => void
 }) {
   const banco = estadoBanco && (estadoBanco.enLinea
-    ? <Chip tono="ok" className="banco-estado banco-estado-online">Banco: en línea{estadoBanco.minutosDesde != null ? ` (hace ${Math.round(estadoBanco.minutosDesde * 60)} s)` : ''}</Chip>
-    : <Chip tono="danger" className="banco-estado banco-estado-offline">Banco: sin datos{estadoBanco.minutosDesde != null ? ` hace ${Math.round(estadoBanco.minutosDesde)} min` : ''}</Chip>)
-  return <Bandeja id="bandeja-pagos" clase="pagos-verificar bandeja-pagos" marca="#2563eb" titulo="Pagos por verificar" subtitulo="Cobros al QR de la tienda que aún no se ven en el banco" cantidad={pagos.length} tonoChip="info">
-    {banco && <div className="pagos-estado-banco">{banco}</div>}
-    {pagos.length > 0 && <p className="pagos-resumen">{pagos.length} {pagos.length === 1 ? 'pago sin verificar' : 'pagos sin verificar'} · Bs {bs(suma(pagos.map((p) => p.montoBs)))}</p>}
-    {pagos.length ? pagos.map((p) => <PagoVerificarRow key={p.ventaPagoId} pago={p} sugerencia={p.metodo === 'QR' ? sugerenciaPara(p.ventaPagoId) : undefined} onVincular={onVincular} onVerificar={onVerificar} onRechazar={onRechazar} />) : <FeatureState type="empty" text="Sin pagos pendientes de verificar" />}
+    ? <Chip tono="ok" className="banco-estado banco-estado-online">● Banco en línea{estadoBanco.minutosDesde != null ? ` (hace ${Math.round(estadoBanco.minutosDesde * 60)} s)` : ''}</Chip>
+    : <Chip tono="danger" className="banco-estado banco-estado-offline">● Banco sin datos{estadoBanco.minutosDesde != null ? ` hace ${Math.round(estadoBanco.minutosDesde)} min` : ''}</Chip>)
+  return <Bandeja id="bandeja-pagos" clase="pagos-verificar bandeja-pagos" marca="#2563eb" titulo="Pagos por verificar" subtitulo="Cobros al QR de la tienda que aún no se ven en el banco" cantidad={pagos.length} tonoChip="info" accion={banco || undefined}>
+    {pagos.length > 0 && <p className="pagos-resumen"><span>{pagos.length} {pagos.length === 1 ? 'pago sin verificar' : 'pagos sin verificar'}</span><b>Bs {bs(suma(pagos.map((p) => p.montoBs)))}</b></p>}
+    {pagos.length ? pagos.map((p) => <PagoVerificarRow key={p.ventaPagoId} pago={p} sugerencia={p.metodo === 'QR' ? sugerenciaPara(p.ventaPagoId) : undefined} onVincular={onVincular} onVerificar={onVerificar} onRechazar={onRechazar} />) : <EstadoVacioBandeja texto="Sin pagos pendientes de verificar." />}
     <h4 className="pagos-sueltos-titulo">Movimientos bancarios sin vincular (48h)</h4>
     {movimientos.length ? movimientos.map((m) => <div key={m.id} className="movimiento-banco-row"><span>{m.bancoId}<small>{fechaCorta(m.fechaTransaccion)}</small></span><b>Bs {bs(m.importeBs)}</b></div>) : <p className="cash-muted">Sin movimientos sueltos</p>}
   </Bandeja>
