@@ -10,9 +10,10 @@ import { featureFlags } from '../../config/featureFlags'
 import { pendienteSyncHermesRepository, type PendienteSyncHermes } from '../../infrastructure/supabase/PendienteSyncHermesRepository'
 import { pendienteSyncHermesPagoRepository, type PendienteSyncHermesPago } from '../../infrastructure/supabase/PendienteSyncHermesPagoRepository'
 import { registrarCargoSaldo, registrarPago } from '../../infrastructure/hermes/client'
-import { uploadDocumentoEmpresa, getDocumentoEmpresaSignedUrl } from '../../infrastructure/supabase/DocumentosEmpresaStorage'
+import { CobroQrSection } from './CobroQrSection'
+import { ImageUploadField } from './ImageUploadField'
 
-const emptyEmpresa: EmpresaConfig = { razonSocial: '', nit: '', direccion: '', ciudad: '', telefono: '', email: '', pieDocumento: '', selloUrl: '', firmaUrl: '', firmaNombre: '', firmaCargo: '' }
+const emptyEmpresa: EmpresaConfig = { razonSocial: '', nit: '', direccion: '', ciudad: '', telefono: '', email: '', pieDocumento: '', selloUrl: '', firmaUrl: '', firmaNombre: '', firmaCargo: '', qrCobroUrl: '', qrCobroTitular: '', qrCobroActualizadoEn: '', qrCobroActualizadoPor: '', qrModo: 'ESTATICO' }
 const moneyBs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export function ConfigPage({ notify, canEdit }: { notify: (message: string) => void; canEdit: boolean }) {
@@ -73,6 +74,7 @@ export function ConfigPage({ notify, canEdit }: { notify: (message: string) => v
           <label>Cargo<input disabled={!canEdit} value={empresa.firmaCargo} placeholder="Ej. Gerente Comercial" onChange={(e) => setEmpresa({ ...empresa, firmaCargo: e.target.value })} /></label>
           <ImageUploadField
             label="Sello"
+            kind="sello"
             hint="PNG con fondo transparente — un JPG con fondo blanco tapa el texto del documento."
             url={empresa.selloUrl}
             disabled={!canEdit}
@@ -81,6 +83,7 @@ export function ConfigPage({ notify, canEdit }: { notify: (message: string) => v
           />
           <ImageUploadField
             label="Firma"
+            kind="firma"
             hint="PNG con fondo transparente, igual que el sello."
             url={empresa.firmaUrl}
             disabled={!canEdit}
@@ -91,6 +94,8 @@ export function ConfigPage({ notify, canEdit }: { notify: (message: string) => v
         {canEdit && <div className="settings-actions"><button className="primary-button" disabled={saving || !empresa.razonSocial.trim()} onClick={() => void saveEmpresa()}>{saving ? 'Guardando...' : 'Guardar cambios'}</button></div>}
       </>}
     </section>
+
+    <CobroQrSection empresa={empresa} onChange={setEmpresa} canEdit={canEdit} notify={notify} />
 
     <section className="settings-section">
       <header><User size={16} /><h2>Usuarios</h2><p>Solo lectura — la creación y edición de usuarios se gestiona fuera del POS</p></header>
@@ -226,36 +231,4 @@ function HermesPagosSyncSection({ notify, canEdit }: { notify: (message: string)
       </div>)}
     </div>}
   </section>
-}
-
-// Brief S11 Bloque A: sube al bucket `documentos-empresa` (privado, escritura solo admin,
-// ver política RLS) y devuelve la ruta del objeto — el llamador la guarda con
-// saveEmpresaConfig en el siguiente "Guardar cambios", no acá (subir no es lo mismo que
-// confirmar). La ruta no sirve para <img src>, así que la vista previa resuelve su propia
-// URL firmada localmente.
-function ImageUploadField({ label, hint, url, disabled, onUploaded, notify }: { label: string; hint: string; url: string; disabled: boolean; onUploaded: (url: string) => void; notify: (message: string) => void }) {
-  const [uploading, setUploading] = useState(false)
-  const [previewUrl, setPreviewUrl] = useState('')
-  useEffect(() => { void getDocumentoEmpresaSignedUrl(url).then(setPreviewUrl) }, [url])
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
-    setUploading(true)
-    try {
-      const uploaded = await uploadDocumentoEmpresa(file, label === 'Sello' ? 'sello' : 'firma')
-      onUploaded(uploaded)
-      notify(`${label} actualizado — guardá los cambios para confirmar`)
-    } catch {
-      notify(`No se pudo subir ${label.toLowerCase()}`)
-    } finally {
-      setUploading(false)
-    }
-  }
-  return <label className="full image-upload-field">
-    {label}
-    <div className="image-upload-row">
-      {previewUrl ? <img src={previewUrl} alt={label} onError={(e) => { e.currentTarget.style.display = 'none' }} /> : <span className="image-upload-empty">Sin {label.toLowerCase()}</span>}
-      <input type="file" accept="image/png,image/*" disabled={disabled || uploading} onChange={(e) => void onFile(e.target.files?.[0])} />
-    </div>
-    <small>{hint}</small>
-  </label>
 }
