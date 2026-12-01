@@ -27,6 +27,8 @@ import { createUuid } from '../../application/shared/createUuid'
 import { VentaDetalleModal } from './VentaDetalleModal'
 import { ActividadTurno } from './ActividadTurno'
 import { CambioMetodoModal, type TicketCambioMetodo } from './CambioMetodoModal'
+import { AnularVentaModal, type AnularVentaTarget } from '../../components/AnularVentaModal'
+import { mensajeAnulacion, type AnularVentaResultado } from '../../domain/sales/anulacion'
 import { CambiosMetodoBandeja, verificadosDe } from './CambiosMetodoBandeja'
 import { TurnoBand, type AccionTurno } from './TurnoBand'
 import { ResumenTiles } from './ResumenTiles'
@@ -177,6 +179,7 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
   const [cambios, setCambios] = useState<CambioMetodoSolicitud[]>([])
   const [esAprobador, setEsAprobador] = useState(false)
   const [cambioTicket, setCambioTicket] = useState<TicketCambioMetodo | null>(null)
+  const [anulando, setAnulando] = useState<AnularVentaTarget | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -275,6 +278,8 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
           sesionEstado={sesion.estado}
           solicitudesCambio={cambios}
           onCambiarMetodo={readOnly ? undefined : setCambioTicket}
+          onAnular={readOnly ? undefined : (v) => setAnulando({ id: v.ventaId, numero: v.numero, total: v.totalBs, cobrado: v.cobradoBs })}
+          puedeAnular={esAprobador}
           onVerProductos={setDetalleVentaId}
           onReimprimir={setReprintId}
           onVerComprobante={(path) => { void turnoService.comprobanteUrl(path).then((url) => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); else notify('No se pudo abrir el comprobante') }) }}
@@ -295,6 +300,7 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
         {featureFlags.supabase && !readOnly && <CajaAlmacenEnEspera compacto />}
       </aside>
     </div>
+    {anulando && <AnularVentaModal venta={anulando} puedeAnular={esAprobador} onClose={() => setAnulando(null)} onDone={(r: AnularVentaResultado) => { notify(mensajeAnulacion(anulando.numero, r)); setAnulando(null); void load() }} />}
     {cambioTicket && <CambioMetodoModal ticket={cambioTicket} notify={notify} onClose={() => setCambioTicket(null)} onSent={() => void load()} />}
     {movimientoOpen && <MovimientoTurnoModal tipo={movimientoOpen} sesionId={sesion.id} onClose={() => setMovimientoOpen(null)} onConfirm={registrarMovimiento} />}
     {closing && <CerrarTurnoModal onClose={() => setClosing(false)} onConfirm={confirmarCierre} entrega={{ sesionId: sesion.id, registrar: registrarEntregaCierre }} />}

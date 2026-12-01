@@ -161,3 +161,23 @@
   .detalle-datos div:nth-child(-n+3) { display:none; }
   .detalle-pie { position:sticky; bottom:0; background:#fff; border-top:1px solid var(--cash-line); }
 }
+
+/* ---------- Ajustes de la pestaña «QR del banco» ---------- */
+/* el chip de estado es un botón «invisible»: solo se ve el chip de color */
+.cash-workspace .qr-fila-comprobacion .qr-chip-boton { padding:0 !important; min-height:0 !important; border:0 !important; background:none !important; box-shadow:none !important; border-radius:6px; cursor:pointer; }
+.cash-workspace .qr-fila-comprobacion .qr-chip-boton:focus-visible { outline:3px solid #2563eb; outline-offset:2px; }
+.qr-periodos { display:inline-flex; gap:6px; }
+.cash-workspace .qr-periodo { min-height:34px; padding:6px 12px; border:1px solid var(--cash-line); border-radius:999px; background:#fff; color:var(--cash-ink); font-size:13px; font-weight:600; }
+.cash-workspace .qr-periodo[aria-pressed="true"] { background:#142033; border-color:#142033; color:#fff; }
+.qr-fila-cajas { display:contents; }
+.qr-fila-monto, .qr-fila-banco { white-space:nowrap; }
+@media (max-width:480px) {
+  .qr-fila-cajas { display:grid; grid-area:cajas; grid-template-columns:1fr 1fr; gap:1px; overflow:hidden; border-radius:10px; background:#dce5f1; }
+  .qr-fila-cajas > * { display:grid; gap:2px; padding:8px 10px; background:#F7FAFE; text-align:left; font-size:13px; }
+  .qr-fila-cajas > *::before { content:attr(data-etiqueta); font-size:10px; font-weight:600; color:var(--cash-muted); }
+  .qr-fila { grid-template-areas:"icono ticket comp" "hora hora hora" "cajas cajas cajas" "accion accion accion"; }
+  .qr-fila-monto, .qr-fila-banco { grid-area:auto; }
+  .qr-herramientas .actividad-filtros { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); padding-right:24px; }
+  .qr-herramientas { flex-direction:column; align-items:stretch; }
+}
+.cash-workspace .qr-fila-accion .primary-button { background:#2563eb; border-color:#2563eb; color:#fff; }

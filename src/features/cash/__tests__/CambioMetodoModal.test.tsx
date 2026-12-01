@@ -22,6 +22,7 @@ describe('CambioMetodoModal', () => {
     const dialogo = screen.getByRole('dialog')
     expect(dialogo.className).toContain('cambio-metodo-dialog')
     expect(dialogo.className).not.toContain('side')
+    expect(dialogo.className).toContain('centrada')
     expect(screen.getByText('Cambiar método de pago')).toBeTruthy()
     expect(screen.getByText(/VTA-2026-00005 · Ana · cobrado hoy 14:05/)).toBeTruthy()
   })

@@ -29,6 +29,18 @@ export interface FilaQr {
   nota: string
 }
 
+/** Un movimiento «casi igual»: dentro de la ventana de tiempo, fuera de la tolerancia de sugerirPagosQr pero a menos de este % del monto. */
+export const DIFERENCIA_MAXIMA_REVISION = 0.1
+
+/** El movimiento suelto más parecido a un pago por monto, dentro de ±10 min del cobro y con una diferencia menor al 10 %. */
+function movimientoCercano(pago: PagoDigital, sueltos: MovimientoBancoPeriodo[]): MovimientoBancoPeriodo | undefined {
+  const parecidos = sueltos
+    .map((m) => ({ m, dif: Math.abs(m.importeBs - pago.montoBs), min: Math.abs(new Date(m.fechaTransaccion).getTime() - new Date(pago.creadoEn).getTime()) / MIN_MS }))
+    .filter((x) => x.min <= ESPERA_QR_MIN && x.dif > 0 && x.dif < pago.montoBs * DIFERENCIA_MAXIMA_REVISION)
+    .sort((a, b) => a.dif - b.dif || a.min - b.min)
+  return parecidos[0]?.m
+}
+
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false })
 const bs = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const redondear = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -69,9 +81,11 @@ export function clasificarFilas(entrada: { pagos: PagoDigital[]; movimientos: Mo
     }
     if (pago.estadoVerificacion === 'PENDIENTE') {
       const edadMin = (entrada.ahoraMs - new Date(pago.creadoEn).getTime()) / MIN_MS
-      if (edadMin <= ESPERA_QR_MIN) return { ...base, estado: 'esperando', nota: 'Esperando al banco' }
       const candidatoId = candidatosPorPago.get(pago.ventaPagoId)
-      const candidato = candidatoId ? sueltoPorId.get(candidatoId) : undefined
+      // Un movimiento que casi coincide pero fuera de la tolerancia (p. ej. Bs 48,50 contra Bs 50,00) se muestra al instante como «monto distinto».
+      const candidato = (candidatoId ? sueltoPorId.get(candidatoId) : undefined) ?? (pago.metodo === 'QR' ? movimientoCercano(pago, entrada.sinVincular) : undefined)
+      const dentroDeTolerancia = !!candidatoId
+      if (edadMin <= ESPERA_QR_MIN && (!candidato || dentroDeTolerancia)) return { ...base, estado: 'esperando', nota: 'Esperando al banco' }
       if (candidato) {
         const dif = redondear(candidato.importeBs - pago.montoBs)
         return { ...base, estado: 'monto_distinto', candidato, montoBancoBs: candidato.importeBs, diferenciaBs: dif, nota: `Banco Bs ${bs(candidato.importeBs)} · Diferencia ${dif < 0 ? '−' : '+'} Bs ${bs(Math.abs(dif))}` }

@@ -99,7 +99,7 @@ describe('Actividad del turno — «Cambiar método de pago…»', () => {
     conCambio({ onCambiar, tickets: [ticket('7', [{ metodo: 'EFECTIVO', montoBs: 40, estadoVerificacion: 'NO_APLICA', ventaPagoId: '11' }, { metodo: 'QR', montoBs: 60, estadoVerificacion: 'OK', ventaPagoId: '12' }])] })
     abrirMenu()
     expect(entrada().getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getAllByRole('tooltip').map((t) => t.textContent)).toContain('Ticket con pago mixto: pide la corrección al gerente')
+    expect(entrada().textContent).toContain('Ticket con pago mixto: pide la corrección al gerente')
     fireEvent.click(entrada())
     expect(onCambiar).not.toHaveBeenCalled()
   })
@@ -114,7 +114,29 @@ describe('Actividad del turno — «Cambiar método de pago…»', () => {
     conCambio({ sesionEstado: 'CERRADA' })
     abrirMenu()
     expect(entrada().getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getAllByRole('tooltip').map((t) => t.textContent)).toContain('El turno ya cerró')
+    expect(entrada().textContent).toContain('El turno ya cerró')
+  })
+
+  it('el motivo del bloqueo es texto visible bajo la etiqueta (sirve en táctil) y el ítem se ve atenuado', () => {
+    conCambio({ sesionEstado: 'CERRADA' })
+    abrirMenu()
+    expect(entrada().className).toContain('deshabilitado')
+    expect(entrada().querySelector('small')!.textContent).toBe('El turno ya cerró')
+    expect(within(entrada()).queryByRole('tooltip')).toBeNull()
+  })
+
+  it('«Solicitar anulación…» (o «Anular venta…» para Ness/gerente) está en el menú y abre la anulación sin pasar por «Ver productos»', () => {
+    const onAnular = vi.fn()
+    const { unmount } = render(<ActividadTurno movimientos={[venta]} tickets={unPago} puedeMoverArqueo={false} hints={hints} onAnular={onAnular} onVerProductos={() => {}} onReimprimir={() => {}} onVerComprobante={() => {}} onAlternarArqueo={() => {}} />)
+    abrirMenu()
+    const items = screen.getAllByRole('menuitem').map((i) => i.textContent)
+    expect(items).toContain('Solicitar anulación…')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Solicitar anulación…' }))
+    expect(onAnular).toHaveBeenCalledWith({ ventaId: '7', numero: 'VTA-7', totalBs: 100, cobradoBs: 100 })
+    unmount()
+    render(<ActividadTurno movimientos={[venta]} tickets={unPago} puedeMoverArqueo={false} hints={hints} onAnular={onAnular} puedeAnular onVerProductos={() => {}} onReimprimir={() => {}} onVerComprobante={() => {}} onAlternarArqueo={() => {}} />)
+    abrirMenu()
+    expect(screen.getByRole('menuitem', { name: 'Anular venta…' })).toBeTruthy()
   })
 
   it('en revisión sigue disponible', () => {

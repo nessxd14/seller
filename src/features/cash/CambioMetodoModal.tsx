@@ -64,7 +64,7 @@ export function CambioMetodoModal({ ticket, notify, onClose, onSent }: { ticket:
     }
   }
 
-  return <Modal className="cash-dialog cambio-metodo-dialog" title="Cambiar método de pago" subtitle={`${ticket.numero ?? 'Ticket'} · ${ticket.cliente ?? 'Mostrador'} · cobrado hoy ${hhmm(ticket.creadoEn)}`} onClose={() => { if (!busy) onClose() }} escapeToClose={!busy}>
+  return <Modal className="cash-dialog cambio-metodo-dialog centrada" title="Cambiar método de pago" subtitle={`${ticket.numero ?? 'Ticket'} · ${ticket.cliente ?? 'Mostrador'} · cobrado hoy ${hhmm(ticket.creadoEn)}`} onClose={() => { if (!busy) onClose() }} escapeToClose={!busy}>
     <div className="modal-body cambio-metodo-cuerpo">
       <div className="cambio-comparacion" aria-live="polite">
         <TarjetaMetodo etiqueta="DECLARADO" metodo={ticket.metodoActual} montoBs={ticket.montoBs} tachado />

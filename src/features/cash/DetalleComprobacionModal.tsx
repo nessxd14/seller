@@ -51,7 +51,7 @@ export function DetalleComprobacionModal({ fila, onClose, onVerProductos, onVeri
     if (ok) onClose()
   }
 
-  return <Modal className="cash-dialog detalle-comprobacion" title={`${pago.numero ?? `Venta ${pago.ventaId}`} · Bs ${bs(pago.montoBs)}`} subtitle={<Chip tono={chip.tono}>{chip.texto}</Chip>} onClose={() => { if (!busy) onClose() }} escapeToClose={!busy}>
+  return <Modal className="cash-dialog detalle-comprobacion centrada" title={`${pago.numero ?? `Venta ${pago.ventaId}`} · Bs ${bs(pago.montoBs)}`} subtitle={<Chip tono={chip.tono}>{chip.texto}</Chip>} onClose={() => { if (!busy) onClose() }} escapeToClose={!busy}>
     <div className="modal-body detalle-comprobacion-cuerpo">
       <div className="detalle-resumen3" aria-label="Resumen">
         <div><span>Caja</span><b>Bs {bs(pago.montoBs)}</b></div>

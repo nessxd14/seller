@@ -43,6 +43,23 @@ describe('Configuración → Cobro con QR', () => {
     expect(screen.getByText(/Se habilita cuando el BNB entregue el acceso/)).toBeTruthy()
   })
 
+  it('siempre hay una vista previa de 220×220: «Sin QR», la imagen si carga, o «No se pudo cargar el QR»', async () => {
+    const sin = montar()
+    expect(screen.getByText('Sin QR')).toBeTruthy()
+    sin.unmount()
+    const ok = montar({ qrCobroUrl: 'qr-cobro.png' })
+    expect(((await screen.findByAltText('QR de la tienda')) as HTMLImageElement).src).toBe('https://x.test/qr-firmado.png')
+    fireEvent.error(screen.getByAltText('QR de la tienda'))
+    expect((await screen.findByRole('status')).textContent).toBe('No se pudo cargar el QR')
+    expect(ok.container.querySelector('.image-upload-qr')).toBeTruthy()
+  })
+
+  it('si no se pudo firmar la ruta, el recuadro lo dice en vez de quedar vacío', async () => {
+    h.sign.mockResolvedValue('')
+    montar({ qrCobroUrl: 'qr-cobro.png' })
+    expect((await screen.findByText('No se pudo cargar el QR'))).toBeTruthy()
+  })
+
   it('subir una imagen PNG guarda la ruta en qrCobroUrl y sube como qr-cobro', async () => {
     const { container, onChange } = montar()
     subir(container, archivo('mi-qr.png', 'image/png'))

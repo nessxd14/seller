@@ -21,7 +21,7 @@ const haceTexto = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000))
 const FILTROS: { id: FiltroQr; etiqueta: string }[] = [
   { id: 'todos', etiqueta: 'Todos' }, { id: 'verificados', etiqueta: 'Verificados' }, { id: 'esperando', etiqueta: 'Esperando' }, { id: 'sin_confirmar', etiqueta: 'Sin confirmar' }, { id: 'sin_vincular', etiqueta: 'Sin vincular' },
 ]
-const PERIODOS: { id: PeriodoQr; etiqueta: string }[] = [{ id: 'hoy', etiqueta: 'Hoy' }, { id: 'ayer', etiqueta: 'Ayer' }, { id: '7d', etiqueta: 'Últimos 7 días' }]
+const PERIODOS: { id: PeriodoQr; etiqueta: string }[] = [{ id: 'hoy', etiqueta: 'Hoy' }, { id: 'ayer', etiqueta: 'Ayer' }, { id: '7d', etiqueta: '7 días' }]
 const ESTADO_PUNTO: Record<EstadoComprobacion, string> = { verificado: 'VERIFICADO', esperando: 'PENDIENTE', sin_confirmar: 'SIN_CONFIRMAR', monto_distinto: 'MONTO_DISTINTO', sin_vincular: 'MONTO_DISTINTO' }
 const TEXTO_ESTADO: Record<EstadoComprobacion, string> = { verificado: 'verificado', esperando: 'esperando al banco', sin_confirmar: 'sin confirmar', monto_distinto: 'monto distinto', sin_vincular: 'llegó sin ticket' }
 
@@ -37,8 +37,10 @@ function FilaQrFila({ fila, onDetalle, onVincular }: { fila: FilaQr; onDetalle: 
     </Tooltip>
     <span className="qr-fila-cajero">{pago?.cajero ? pago.cajero.split('@')[0] : '—'}</span>
     <span className="qr-fila-detalle">{esMovimiento ? 'Pago al QR de la tienda sin ticket' : pago?.metodo === 'QR' ? 'QR de la tienda' : 'Transferencia'}</span>
-    <b className="qr-fila-monto" data-etiqueta="Cobrado en caja">{pago ? `Bs ${bs(pago.montoBs)}` : '—'}</b>
-    <span className="qr-fila-banco" data-etiqueta="Recibido en banco">{fila.montoBancoBs != null ? `Bs ${bs(fila.montoBancoBs)}${(fila.movimiento ?? fila.candidato) ? ` · ${hhmm((fila.movimiento ?? fila.candidato)!.fechaTransaccion)}` : ''}` : '—'}</span>
+    <div className="qr-fila-cajas">
+      <b className="qr-fila-monto" data-etiqueta="Cobrado en caja">{pago ? `Bs ${bs(pago.montoBs)}` : '—'}</b>
+      <span className="qr-fila-banco" data-etiqueta="Recibido en banco">{fila.montoBancoBs != null ? `Bs ${bs(fila.montoBancoBs)}${(fila.movimiento ?? fila.candidato) ? ` · ${hhmm((fila.movimiento ?? fila.candidato)!.fechaTransaccion)}` : ''}` : '—'}</span>
+    </div>
     <div className="qr-fila-comprobacion">
       {esMovimiento ? <Chip tono={chip.tono}>{chip.texto}</Chip> : <button type="button" className="qr-chip-boton" aria-label={`${chip.texto} — ver detalle de ${pago?.numero ?? ''}`} onClick={() => onDetalle(fila)}><Chip tono={chip.tono}>{chip.texto}</Chip></button>}
       <small>{fila.nota}</small>
@@ -139,7 +141,7 @@ export function QrBancoTab({ notify, onContar }: { notify: (message: string) => 
 
     <section className="cash-movements qr-lista" aria-labelledby="qr-lista-titulo">
       <PanelHeader id="qr-lista-titulo" titulo="Cobros con QR y pagos del banco" subtitulo="Cada cobro QR con su comprobación, y los pagos que llegaron al banco sin ticket" accion={
-        <select aria-label="Periodo" value={periodo} onChange={(e) => setPeriodo(e.target.value as PeriodoQr)}>{PERIODOS.map((p) => <option key={p.id} value={p.id}>{p.etiqueta}</option>)}</select>
+        <div className="qr-periodos" role="group" aria-label="Periodo">{PERIODOS.map((p) => <button key={p.id} type="button" className="qr-periodo" aria-pressed={periodo === p.id} onClick={() => setPeriodo(p.id)}>{p.etiqueta}</button>)}</div>
       } />
       <div className="qr-herramientas">
         <div className="actividad-filtros" role="group" aria-label="Filtrar comprobaciones">

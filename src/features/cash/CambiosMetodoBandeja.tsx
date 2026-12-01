@@ -6,6 +6,7 @@ import { cambioMetodoService } from '../../infrastructure/services'
 import { ETIQUETA_METODO, MOTIVOS_CAMBIO, NOTA_RECHAZO_CAMBIO_MIN, hintUi } from '../../domain/cash/cambioMetodo'
 import { metodoVisual } from './ui/iconosCaja'
 import { Chip, PanelHeader } from './ui/PanelHeader'
+import { EstadoVacioBandeja } from './SupervisionVistas'
 
 const bs = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -43,7 +44,7 @@ function RechazoCambioModal({ cambio, onClose, onRechazado, notify }: { cambio: 
       setBusy(false)
     }
   }
-  return <Modal className="cash-dialog cambio-rechazo-dialog" title="Rechazar cambio de método" subtitle={`${nombreTicket(cambio)} · ${ETIQUETA_METODO[cambio.metodoAnterior]} → ${ETIQUETA_METODO[cambio.metodoNuevo]} · Bs ${bs(cambio.montoBs)}`} onClose={() => { if (!busy) onClose() }} escapeToClose={!busy}>
+  return <Modal className="cash-dialog cambio-rechazo-dialog centrada" title="Rechazar cambio de método" subtitle={`${nombreTicket(cambio)} · ${ETIQUETA_METODO[cambio.metodoAnterior]} → ${ETIQUETA_METODO[cambio.metodoNuevo]} · Bs ${bs(cambio.montoBs)}`} onClose={() => { if (!busy) onClose() }} escapeToClose={!busy}>
     <div className="modal-body form-grid">
       <label className="full">Motivo del rechazo (obligatorio)
         <textarea rows={3} maxLength={300} value={nota} disabled={busy} autoFocus onChange={(e) => setNota(e.target.value)} placeholder="Qué le dices al cajero (mínimo 5 caracteres)" />
@@ -82,7 +83,7 @@ function AprobarVerificadosModal({ verificados, onClose, onTerminado, notify }: 
     onTerminado()
     onClose()
   }
-  return <Modal className="cash-dialog cambio-verificados-dialog" title={`Aprobar ${lista.length} ${lista.length === 1 ? 'cambio verificado' : 'cambios verificados'}`} subtitle="Solo los que el banco respalda (QR encontrado o sin QR en banco). Se aprueban de a uno." onClose={() => { if (!corriendo) onClose() }} escapeToClose={!corriendo}>
+  return <Modal className="cash-dialog cambio-verificados-dialog centrada" title={`Aprobar ${lista.length} ${lista.length === 1 ? 'cambio verificado' : 'cambios verificados'}`} subtitle="Solo los que el banco respalda (QR encontrado o sin QR en banco). Se aprueban de a uno." onClose={() => { if (!corriendo) onClose() }} escapeToClose={!corriendo}>
     <div className="modal-body">
       <ul className="cambio-verificados-lista" aria-label="Cambios a aprobar">
         {lista.map((c, i) => <li key={c.id} className={i < hechos ? 'hecho' : undefined}>{i < hechos ? <Check aria-hidden="true" /> : <Repeat aria-hidden="true" />}<span><strong>{nombreTicket(c)}</strong> · {ETIQUETA_METODO[c.metodoAnterior]} → {ETIQUETA_METODO[c.metodoNuevo]}</span><b>Bs {bs(c.montoBs)}</b></li>)}
@@ -142,11 +143,13 @@ export function CambiosMetodoBandeja({ pendientes, notify, onResolved }: { pendi
       id="bandeja-cambios-metodo-titulo"
       titulo={<><span className="header-icono-circulo" aria-hidden="true"><Repeat /></span>Cambios de método de pago</>}
       subtitulo="El cajero declaró un método y el cliente pagó con otro. Al aprobar, el cobro se mueve en el turno."
-      accion={<>{accion}<Chip tono={pendientes.length ? 'info' : 'neutro'}>{pendientes.length}</Chip></>}
-    />
+      accion={accion}
+    >
+      <Chip tono={pendientes.length ? 'info' : 'neutro'}>{pendientes.length}</Chip>
+    </PanelHeader>
     {pendientes.length
       ? <div className="cambio-tabla" role="list">{pendientes.map((c) => <div role="listitem" key={c.id}><FilaCambio cambio={c} ocupado={aprobando.has(c.id)} onAprobar={() => void aprobar(c)} onRechazar={() => setRechazando(c)} /></div>)}</div>
-      : <p className="anulacion-vacia" role="status">Sin cambios de método por revisar</p>}
+      : <EstadoVacioBandeja texto="Sin cambios de método por revisar." />}
     {rechazando && <RechazoCambioModal cambio={rechazando} notify={notify} onClose={() => setRechazando(null)} onRechazado={onResolved} />}
     {verificadosOpen && <AprobarVerificadosModal verificados={verificados} notify={notify} onClose={() => setVerificadosOpen(false)} onTerminado={onResolved} />}
   </section>

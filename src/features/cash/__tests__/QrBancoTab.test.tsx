@@ -62,6 +62,7 @@ describe('pestaña «QR del banco»', () => {
     expect(fila.textContent).toContain('Llegó sin ticket')
     fireEvent.click(within(fila).getByRole('button', { name: 'Vincular' }))
     const dialogo = await screen.findByRole('dialog')
+    expect(dialogo.className).toContain('centrada')
     const items = within(within(dialogo).getByRole('list', { name: 'Cobros pendientes' })).getAllByRole('listitem')
     expect(items[0].textContent).toContain('VTA-2')
     expect(items[0].textContent).toContain('coincide por monto y hora')
@@ -77,6 +78,7 @@ describe('pestaña «QR del banco»', () => {
     montar()
     fireEvent.click(await screen.findByRole('button', { name: 'Revisar' }))
     const dialogo = await screen.findByRole('dialog')
+    expect(dialogo.className).toContain('centrada')
     expect(within(dialogo).getByRole('list', { name: 'Pasos de la comprobación' })).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Verificar a mano' }))
     const confirmar = within(dialogo).getByRole('button', { name: 'Confirmar verificación' }) as HTMLButtonElement
@@ -104,5 +106,38 @@ describe('orden del modal Vincular', () => {
   it('los pagos que sugerirPagosQr da como candidatos van primero y los demás después', () => {
     const lista = ordenarPagosParaVincular({ id: '1', bancoId: 'B', importeBs: 100, fechaTransaccion: hace(3), ventaPagoId: null }, [pago('a', { montoBs: 900 }), pago('b', { montoBs: 101 }), pago('t', { metodo: 'TRANSFERENCIA' })])
     expect(lista.map((x) => [x.pago.ventaPagoId, x.sugerido])).toEqual([['b', true], ['a', false]])
+  })
+})
+
+describe('selector de periodo y comprobación «monto distinto»', () => {
+  it('el periodo son pastillas (Hoy · Ayer · 7 días), no un select nativo', async () => {
+    s.pagos.mockResolvedValue([]); s.movs.mockResolvedValue([]); s.sinVincular.mockResolvedValue([])
+    const { container } = montar()
+    const grupo = await screen.findByRole('group', { name: 'Periodo' })
+    expect(within(grupo).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hoy', 'Ayer', '7 días'])
+    expect(within(grupo).getByRole('button', { name: 'Hoy' }).getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('select')).toBeNull()
+    fireEvent.click(within(grupo).getByRole('button', { name: 'Ayer' }))
+    expect(within(grupo).getByRole('button', { name: 'Ayer' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('un cobro de Bs 50 con un movimiento de Bs 48,50 tres minutos después sale «Monto distinto» con «Revisar»', async () => {
+    s.pagos.mockResolvedValue([pago('1869', { montoBs: 50, creadoEn: hace(12) })])
+    s.movs.mockResolvedValue([{ id: '10', bancoId: 'B10', importeBs: 48.5, fechaTransaccion: hace(9), ventaPagoId: null }])
+    s.sinVincular.mockResolvedValue([{ id: '10', bancoId: 'B10', importeBs: 48.5, fechaTransaccion: hace(9) }])
+    montar()
+    const fila = await screen.findByRole('article', { name: 'Comprobación VTA-1869' })
+    expect(fila.textContent).toContain('Monto distinto')
+    expect(fila.textContent).toContain('Diferencia − Bs 1,50')
+    expect(within(fila).getByRole('button', { name: 'Revisar' })).toBeTruthy()
+  })
+
+  it('las dos cajas «Cobrado en caja | Recibido en banco» viven en un mismo contenedor', async () => {
+    s.pagos.mockResolvedValue([pago('1')]); s.movs.mockResolvedValue([]); s.sinVincular.mockResolvedValue([])
+    const { container } = montar()
+    await screen.findByRole('article', { name: 'Comprobación VTA-1' })
+    const cajas = container.querySelector('.qr-fila-cajas') as HTMLElement
+    expect(cajas.querySelector('[data-etiqueta="Cobrado en caja"]')).toBeTruthy()
+    expect(cajas.querySelector('[data-etiqueta="Recibido en banco"]')).toBeTruthy()
   })
 })

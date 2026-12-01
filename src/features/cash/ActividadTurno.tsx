@@ -1,9 +1,8 @@
-import { MoreHorizontal, Repeat, Search } from 'lucide-react'
+import { Ban, MoreHorizontal, Repeat, Search } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { CambioMetodoSolicitud, TurnoMovimiento, TurnoTicket } from '../../application/shared/models'
 import { estadoMenuCambio } from '../../domain/cash/cambioMetodo'
 import type { TicketCambioMetodo } from './CambioMetodoModal'
-import { Tooltip } from './ui/Tooltip'
 import { InfoHint } from '../../components/InfoHint'
 import { pisoRepository } from '../../infrastructure/services'
 import { MetodosIconos, TipoIcono, type PagoVisual } from './ui/CajaIconos'
@@ -67,7 +66,7 @@ function MenuFila({ etiqueta, children }: { etiqueta: string; children: (cerrar:
  * con un menú «⋯» por fila. Muestra los últimos 15 y crece con "Ver más". El icono del tipo
  * filtra la lista por ese tipo; el buscador filtra del lado del cliente sobre lo ya cargado.
  */
-export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, sesionEstado = 'ABIERTA', solicitudesCambio = [], onCambiarMetodo, onVerProductos, onReimprimir, onVerComprobante, onAlternarArqueo }: {
+export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, sesionEstado = 'ABIERTA', solicitudesCambio = [], onCambiarMetodo, onAnular, puedeAnular = false, onVerProductos, onReimprimir, onVerComprobante, onAlternarArqueo }: {
   movimientos: TurnoMovimiento[]
   tickets: TurnoTicket[]
   puedeMoverArqueo: boolean
@@ -77,6 +76,9 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
   /** Solicitudes de cambio de método (las SOLICITADAS marcan la fila y bloquean otra). Sin `onCambiarMetodo` no hay entrada. */
   solicitudesCambio?: CambioMetodoSolicitud[]
   onCambiarMetodo?: (ticket: TicketCambioMetodo) => void
+  /** «Solicitar anulación…» (o «Anular venta…» para Ness/gerente): abre el modal de anulación sin pasar por «Ver productos». */
+  onAnular?: (venta: { ventaId: string; numero: string | null; totalBs: number; cobradoBs: number }) => void
+  puedeAnular?: boolean
   onVerProductos: (ventaId: string) => void
   onReimprimir: (ventaId: string) => void
   onVerComprobante: (path: string) => void
@@ -167,7 +169,8 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
             solicitudAbierta: cambiosAbiertos.has(m.ventaId) || (metodosDeTicket.get(m.ventaId) ?? []).some((p) => !!p.ventaPagoId && pagosAbiertos.has(p.ventaPagoId)),
           })
           : null
-        const hayMenu = !!cambio || !!m.ventaId || !!m.comprobantePath || (puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO')
+        const anulable = !!onAnular && m.tipo === 'VENTA' && !!m.ventaId
+        const hayMenu = !!cambio || anulable || !!m.ventaId || !!m.comprobantePath || (puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO')
         return <article key={m.id} className={`cash-ledger-row actividad-row tono-${tipoId.toLowerCase()}${m.clienteAcreedor ? ' cash-acreedor-row' : ''}${abierto ? ' abierta' : ''}${nuevas?.has(m.id) ? ' nueva' : ''}`}>
           <span className="actividad-hora">{hora(m.creadoEn)}</span>
           <span className="actividad-tipo">
@@ -193,8 +196,9 @@ export function ActividadTurno({ movimientos, tickets, puedeMoverArqueo, hints, 
               {m.ventaId && <button type="button" role="menuitem" onClick={() => { cerrar(); onReimprimir(m.ventaId!) }}>Reimprimir</button>}
               {m.comprobantePath && <button type="button" role="menuitem" onClick={() => { cerrar(); onVerComprobante(m.comprobantePath!) }}>Ver comprobante</button>}
               {cambio && (cambio.disponible
-                ? <button type="button" role="menuitem" className="menu-cambio-metodo" onClick={() => { cerrar(); onCambiarMetodo!({ ventaPagoId: cambio.ventaPagoId, numero: m.documento ?? null, cliente: m.clienteNombre, creadoEn: m.creadoEn, montoBs: m.montoBs, metodoActual: cambio.metodoActual }) }}><Repeat aria-hidden="true" />Cambiar método de pago…</button>
-                : <Tooltip texto={cambio.motivo} className="menu-cambio-deshabilitado"><button type="button" role="menuitem" className="menu-cambio-metodo" aria-disabled="true" onClick={(e) => e.preventDefault()}><Repeat aria-hidden="true" />Cambiar método de pago…</button></Tooltip>)}
+                ? <button type="button" role="menuitem" className="menu-cambio-metodo" onClick={() => { cerrar(); onCambiarMetodo!({ ventaPagoId: cambio.ventaPagoId, numero: m.documento ?? null, cliente: m.clienteNombre, creadoEn: m.creadoEn, montoBs: m.montoBs, metodoActual: cambio.metodoActual }) }}><Repeat aria-hidden="true" /><span>Cambiar método de pago…</span></button>
+                : <button type="button" role="menuitem" className="menu-cambio-metodo deshabilitado" aria-disabled="true" onClick={(e) => e.preventDefault()}><Repeat aria-hidden="true" /><span>Cambiar método de pago…<small>{cambio.motivo}</small></span></button>)}
+              {anulable && <button type="button" role="menuitem" className="menu-anular" onClick={() => { cerrar(); const pagos = metodosDeTicket.get(m.ventaId!)?.filter((p) => p.metodo !== 'SALDO_FAVOR') ?? []; onAnular!({ ventaId: m.ventaId!, numero: m.documento ?? null, totalBs: m.montoBs, cobradoBs: pagos.length ? pagos.reduce((t, p) => t + p.montoBs, 0) : m.montoBs }) }}><Ban aria-hidden="true" /><span>{puedeAnular ? 'Anular venta…' : 'Solicitar anulación…'}</span></button>}
               {puedeMoverArqueo && m.tipo === 'ANTICIPO' && m.metodo === 'EFECTIVO' && <button type="button" role="menuitem" className="fuera-arqueo-toggle" onClick={() => { cerrar(); onAlternarArqueo(m) }}>{m.fueraDeArqueo ? 'Volver al arqueo' : 'Sacar del arqueo'}</button>}
             </>}</MenuFila>}
           </div>

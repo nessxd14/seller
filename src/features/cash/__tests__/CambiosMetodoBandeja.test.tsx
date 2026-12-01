@@ -22,7 +22,7 @@ afterEach(cleanup)
 describe('bandeja de cambios de método', () => {
   it('encabezado con título, contador y ancla para la ficha', () => {
     const { container } = montar([verde('1'), ambar('2')])
-    expect(screen.getByRole('region', { name: 'Cambios de método de pago' }).id).toBe('bandeja-cambios-metodo')
+    expect(screen.getByRole('region', { name: /^Cambios de método de pago/ }).id).toBe('bandeja-cambios-metodo')
     expect(container.querySelector('.header-icono-circulo')).toBeTruthy()
     expect(screen.getByText('2', { selector: '.caja-chip' })).toBeTruthy()
   })
@@ -66,6 +66,7 @@ describe('bandeja de cambios de método', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }))
     const dialogo = screen.getByRole('dialog')
     expect(dialogo.className).not.toContain('side')
+    expect(dialogo.className).toContain('centrada')
     const confirmar = within(dialogo).getByRole('button', { name: 'Confirmar rechazo' }) as HTMLButtonElement
     expect(confirmar.disabled).toBe(true)
     fireEvent.change(within(dialogo).getByLabelText(/Motivo del rechazo/), { target: { value: 'no' } })
@@ -92,6 +93,7 @@ describe('«Aprobar los N verificados»', () => {
     const { notify } = montar([verde('1'), ambar('2'), sinQr('3')])
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar los 2 verificados' }))
     const dialogo = screen.getByRole('dialog')
+    expect(dialogo.className).toContain('centrada')
     expect(s.aprobar).not.toHaveBeenCalled()
     const items = within(within(dialogo).getByRole('list', { name: 'Cambios a aprobar' })).getAllByRole('listitem')
     expect(items).toHaveLength(2)

@@ -47,6 +47,24 @@ describe('clasificación de filas (reloj fijo)', () => {
     expect(fila.nota).toContain('Banco Bs 101,50')
   })
 
+  it('un movimiento a menos del 10 % pero fuera de la tolerancia ±2 % (Bs 48,50 contra Bs 50,00, 3 min después) es «monto distinto»', () => {
+    const filas = clasificar([pago('1', { montoBs: 50, creadoEn: min(15) })], [mov('9', { importeBs: 48.5, fechaTransaccion: min(12) })])
+    const fila = filas.find((f) => f.clave === 'p-1')!
+    expect(fila).toMatchObject({ estado: 'monto_distinto', montoBancoBs: 48.5, diferenciaBs: -1.5 })
+    expect(fila.nota).toBe('Banco Bs 48,50 · Diferencia − Bs 1,50')
+    expect(fila.candidato?.id).toBe('9')
+  })
+
+  it('el mismo caso con el cobro reciente también sale «monto distinto» (no «esperando»)', () => {
+    const fila = clasificar([pago('1', { montoBs: 50, creadoEn: min(4) })], [mov('9', { importeBs: 48.5, fechaTransaccion: min(1) })]).find((f) => f.clave === 'p-1')!
+    expect(fila.estado).toBe('monto_distinto')
+  })
+
+  it('a más del 10 % de diferencia, o a más de 10 min del cobro, no es «monto distinto»', () => {
+    expect(clasificar([pago('1', { montoBs: 50, creadoEn: min(15) })], [mov('9', { importeBs: 44, fechaTransaccion: min(14) })]).find((f) => f.clave === 'p-1')!.estado).toBe('sin_confirmar')
+    expect(clasificar([pago('1', { montoBs: 50, creadoEn: min(40) })], [mov('9', { importeBs: 48.5, fechaTransaccion: min(2) })]).find((f) => f.clave === 'p-1')!.estado).toBe('sin_confirmar')
+  })
+
   it('un movimiento fuera de la tolerancia no es candidato', () => {
     const e = estados(clasificar([pago('1', { creadoEn: min(15), montoBs: 100 })], [mov('9', { importeBs: 150, fechaTransaccion: min(14) })]))
     expect(e['p-1']).toBe('sin_confirmar')

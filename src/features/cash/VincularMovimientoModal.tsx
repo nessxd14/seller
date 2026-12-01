@@ -31,7 +31,7 @@ export function VincularMovimientoModal({ movimiento, pagos, onClose, onVincular
     setBusyId(null)
     if (ok) onClose()
   }
-  return <Modal className="cash-dialog vincular-modal" title="Vincular pago del banco" subtitle={`Bs ${bs(movimiento.importeBs)} · ${hhmm(movimiento.fechaTransaccion)} · ${movimiento.bancoId}`} onClose={() => { if (!busyId) onClose() }} escapeToClose={!busyId}>
+  return <Modal className="cash-dialog vincular-modal centrada" title="Vincular pago del banco" subtitle={`Bs ${bs(movimiento.importeBs)} · ${hhmm(movimiento.fechaTransaccion)} · ${movimiento.bancoId}`} onClose={() => { if (!busyId) onClose() }} escapeToClose={!busyId}>
     <div className="modal-body">
       {lista.length === 0
         ? <p role="status">No hay cobros QR pendientes para vincular.</p>
