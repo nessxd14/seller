@@ -21,7 +21,11 @@ import { auditEnd } from '../lib/auditoriaDvr'
 import { paymentRejected } from '../domain/hermes/paymentAttempt'
 import { useQrHold } from '../hooks/useQrHold'
 import { usePantallaCliente } from '../features/pantalla/PantallaClienteContext'
-import type { PantallaCobro } from '../domain/pantalla/pantallaCliente'
+import type { PantallaCobro, PantallaQr } from '../domain/pantalla/pantallaCliente'
+import { QrCobroPanel } from './QrCobroPanel'
+import { hayQrCobro, obtenerUrlQrCobro } from '../config/qrCobro'
+import { empresaStore } from '../config/empresaStore'
+import { useEsEncargado } from './useCobroDestino'
 
 const allMethods = [
   { id: 'efectivo', label: 'Efectivo', icon: Banknote },
@@ -92,17 +96,40 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
 
   // Pantalla del cliente: se publican los mismos valores que el modal ya calcula, sin repetir la matemática.
   const { setCobro: setCobroPantalla, anunciarGracias } = usePantallaCliente()
+  // QR estático de la tienda: se muestra en el cobro y en la pantalla del cliente cuando el método es QR (o la parte QR de un mixto).
+  const esEncargado = useEsEncargado()
+  const qrConfigurado = hayQrCobro()
+  const necesitaQr = method === 'qr' || (method === 'mixto' && mixedMethod === 'qr' && mixedDigital > 0)
+  const qrMonto = method === 'qr' ? amountDue : mixedDigital
+  const [qrUrl, setQrUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!necesitaQr || !qrConfigurado) return
+    let vivo = true
+    void obtenerUrlQrCobro().then((url) => { if (vivo) setQrUrl(url) })
+    return () => { vivo = false }
+  }, [necesitaQr, qrConfigurado])
+  const qrTitular = empresaStore.qrCobroTitular || undefined
   const cobroPantalla = useMemo<PantallaCobro | null>(() => {
     if (pendingBalance || amountDue === 0) return null
-    if (method === 'mixto') return { metodo: 'mixto', efectivo: mixedCash, digital: mixedDigital }
+    const qr: PantallaQr | undefined = necesitaQr && qrConfigurado ? { imagenUrl: qrUrl, monto: qrMonto, estado: 'esperando', titular: qrTitular } : undefined
+    if (method === 'mixto') return { metodo: 'mixto', efectivo: mixedCash, digital: mixedDigital, ...(qr ? { qr } : {}) }
     if (method === 'efectivo') return { metodo: 'efectivo', recibido: received, cambio: Math.max(0, Math.round((received - amountDue) * 100) / 100) }
-    if (method === 'qr' || method === 'transferencia') return { metodo: method }
+    if (method === 'qr' || method === 'transferencia') return { metodo: method, ...(qr ? { qr } : {}) }
     return null
-  }, [pendingBalance, amountDue, method, mixedCash, mixedDigital, received])
+  }, [pendingBalance, amountDue, method, mixedCash, mixedDigital, received, necesitaQr, qrConfigurado, qrUrl, qrMonto, qrTitular])
   const cobroCerrado = done || result != null
   useEffect(() => {
     if (!cobroCerrado) setCobroPantalla(cobroPantalla, amountDue)
   }, [cobroCerrado, cobroPantalla, amountDue, setCobroPantalla])
+  // Lo que se cobró (congelado al registrar la venta): la pantalla sigue mostrando el QR mientras se espera al banco.
+  const cobradoRef = useRef<{ ticket?: string; total: number; cobro: PantallaCobro | null } | null>(null)
+  const [verificadoEn, setVerificadoEn] = useState<Date | null>(null)
+  const publicarQr = (estado: PantallaQr['estado'], confirmadoEn?: Date) => {
+    const base = cobradoRef.current
+    if (!base?.cobro) return base?.cobro ?? undefined
+    const cobro: PantallaCobro = base.cobro.qr ? { ...base.cobro, qr: { ...base.cobro.qr, estado, ...(confirmadoEn ? { confirmadoEn: confirmadoEn.toISOString() } : {}) } } : base.cobro
+    return cobro
+  }
   // Cancelar o cerrar el modal devuelve la pantalla a la venta.
   useEffect(() => () => setCobroPantalla(null), [setCobroPantalla])
 
@@ -111,7 +138,21 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   // Brief Caja-2 B1: mientras el banco está en línea, una venta retail con QR queda
   // "Esperando confirmación del QR…" en vez de ir directo a la pantalla confirmada
   // (la máquina de estados vive en useQrHold, compartida con el cobro de pedidos de vendedor).
-  const { phase: holdPhase, elapsedS: holdElapsedS, qrAmountCents: holdQrAmountCents, bankOfflineNotice, iniciar: iniciarRetencion, seguirEsperando } = useQrHold({ saleId: result?.saleId ?? null, saleIds: receipt?.saleIds, onVerified: () => setDone(true) })
+  const { phase: holdPhase, elapsedS: holdElapsedS, qrAmountCents: holdQrAmountCents, bankOfflineNotice, iniciar: iniciarRetencion, seguirEsperando } = useQrHold({ saleId: result?.saleId ?? null, saleIds: receipt?.saleIds, onVerified: () => { if (qrConfigurado) setVerificadoEn(new Date()); else setDone(true) } })
+
+  // Verificado: «Pago recibido» en verde 1,5 s (el ticket se cierra solo) y recién ahí «Gracias» en la tablet.
+  useEffect(() => {
+    if (!verificadoEn) return
+    const base = cobradoRef.current
+    const cobro = publicarQr('pagado', verificadoEn)
+    if (cobro) setCobroPantalla(cobro, base?.total ?? 0)
+    const id = window.setTimeout(() => {
+      anunciarGracias({ ticket: base?.ticket, total: base?.total ?? 0, cobro })
+      setDone(true)
+    }, 1500)
+    return () => window.clearTimeout(id)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verificadoEn])
 
   const buildPayments = (): SaleCheckoutPayment[] => {
     if (pendingBalance) return pendingBalance.payments
@@ -182,7 +223,7 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
       await almacen.refresh().catch(() => {})
       if (pedidoEnCarrito) auditEnd({ transactionId: `pdv-${pedidoEnCarrito.pedido.pedidoId}`, reason: 'completada', numero: checkout.numero, totalBs: pedidoCents/100, metodos: metodosBs(payments) })
       localStorage.removeItem(pendingKey)
-      anunciarGracias({ ticket: checkout.numero, total: checkout.totalCents / 100, cobro: cobroPantalla ?? undefined })
+      cobradoRef.current = { ticket: checkout.numero, total: checkout.totalCents / 100, cobro: cobroPantalla }
       setResult({ saleId: checkout.saleId, numero: checkout.numero, totalCents: checkout.totalCents, isRetry: checkout.isRetry === true, balanceAppliedCents: 'balanceAppliedCents' in checkout ? Number(checkout.balanceAppliedCents ?? 0) : 0, balanceRemainingCents: 'balanceRemainingCents' in checkout ? Number(checkout.balanceRemainingCents) : undefined })
       const cashPayment = payments.find(p => p.method === 'cash')
       setCambioBs(cashPayment?.receivedCents != null ? Math.max(0, cashPayment.receivedCents - cashPayment.amountCents) / 100 : null)
@@ -202,7 +243,9 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
       // confirmada. Sin QR en el pago, o banco offline/caído, nunca se retiene: un
       // scraper caído no puede frenar al cajero.
       const qrAmountCents = payments.filter((p) => p.method === 'qr').reduce((sum, p) => sum + p.amountCents, 0)
+      // Con retención la pantalla del cliente sigue en el QR: «Gracias» se anuncia al verificar o al dejar pendiente.
       if (qrAmountCents > 0 && await iniciarRetencion(qrAmountCents)) return
+      anunciarGracias({ ticket: checkout.numero, total: checkout.totalCents / 100, cobro: qrAmountCents > 0 ? publicarQr('sin_confirmar') : cobroPantalla ?? undefined })
       setDone(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo registrar la venta')
@@ -219,6 +262,12 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   }
 
   const confirm = () => { if (featureFlags.supabase) void confirmSupabase(); else { anunciarGracias({ total, cobro: cobroPantalla ?? undefined }); setDone(true) } }
+  const dejarPendiente = () => {
+    const base = cobradoRef.current
+    anunciarGracias({ ticket: base?.ticket, total: base?.total ?? 0, cobro: publicarQr('sin_confirmar') })
+    newOperation()
+    onClose()
+  }
 
   // Brief hotkeys — Tarea 5: Enter confirma el cobro, pero solo pasando por el mismo
   // botón que un clic usaría — así el botón deshabilitado (caja cerrada, pago inválido,
@@ -242,9 +291,16 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   // VERIFICADO (o hasta que el cajero, pasados 90 s, elija seguir esperando o dejar la
   // venta retenida). Nunca bloquea si el banco está offline — eso se resuelve arriba,
   // en confirmSupabase, antes de llegar acá.
+  if (verificadoEn && !done) {
+    return <Modal title="Pago recibido" subtitle={result?.numero ? `Ticket ${result.numero}` : undefined} onClose={() => undefined} escapeToClose={false}>
+      <QrCobroPanel fase="pagado" imagenUrl={null} montoBs={holdQrAmountCents / 100} confirmadoEn={verificadoEn} />
+    </Modal>
+  }
+
   if (holdPhase === 'esperando' || holdPhase === 'vencida') {
-    const dejarRetenida = () => { newOperation(); onClose() }
+    const dejarRetenida = qrConfigurado ? dejarPendiente : () => { newOperation(); onClose() }
     return <Modal title="Esperando confirmación del QR…" subtitle={result?.numero ? `Ticket ${result.numero}` : undefined} onClose={dejarRetenida}>
+      {qrConfigurado && <QrCobroPanel fase="esperando" imagenUrl={qrUrl} montoBs={holdQrAmountCents / 100} ticket={result?.numero} segundos={holdElapsedS} />}
       <div className="success-state qr-hold-state">
         <p>Monto QR: Bs {money(holdQrAmountCents / 100)}</p>
         <p className="qr-hold-elapsed">{holdElapsedS}s</p>
@@ -255,8 +311,8 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
       </div>
       <footer className="modal-actions">
         {holdPhase === 'vencida'
-          ? <><button className="secondary-button" onClick={seguirEsperando}>Seguir esperando</button><button className="primary-button full-button" onClick={dejarRetenida}>Dejar retenida</button></>
-          : <button className="secondary-button full-button" onClick={dejarRetenida}>Dejar retenida</button>}
+          ? <><button className="secondary-button" onClick={seguirEsperando}>Seguir esperando</button><button className="primary-button full-button" onClick={dejarRetenida}>{qrConfigurado ? 'Dejar pendiente' : 'Dejar retenida'}</button></>
+          : <button className="secondary-button full-button" onClick={dejarRetenida}>{qrConfigurado ? 'Dejar pendiente' : 'Dejar retenida'}</button>}
       </footer>
     </Modal>
   }
@@ -298,6 +354,8 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
         <legend>Método de pago de la diferencia</legend>
         <div className="payment-methods">{methods.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={method === id ? 'active' : ''} onClick={() => setMethod(id)}><Icon /><span>{label}</span></button>)}</div>
         {method === 'mixto' ? <><div className="mixed-fields"><label>Efectivo (Bs)<NumberField min={0} step={0.01} value={mixedCash} onCommit={setMixedCash} /></label><label>Recibido en efectivo (Bs)<NumberField min={0} step={0.01} value={mixedCashRecibido} onCommit={setMixedCashRecibido} /></label><label>{mixedMethod === 'qr' ? 'QR' : 'Transferencia'} (Bs)<div className="mixed-method-row"><select value={mixedMethod} onChange={e => setMixedMethod(e.target.value as 'qr' | 'transferencia')}><option value="qr">QR</option><option value="transferencia">Transferencia</option></select><NumberField min={0} step={0.01} value={mixedDigital} onCommit={setMixedDigital} /></div></label></div><div className={`mixed-status ${paymentValid ? 'valid' : ''}`}><span>Suma del dinero nuevo</span><strong>Bs {money(mixedSum)}</strong><small>{paymentValid ? 'El monto coincide con la diferencia' : `Debe coincidir con Bs ${money(amountDue)}`}</small></div></> : <div className="payment-fields"><label>Monto recibido (Bs)<NumberField min={0} step={0.01} value={received} onCommit={setReceived} /></label><div><span>{method === 'efectivo' ? 'Cambio' : 'Diferencia'}</span><strong>Bs {money(method === 'efectivo' ? Math.max(0, received - amountDue) : Math.max(0, amountDue - received))}</strong></div></div>}
+        {necesitaQr && qrConfigurado && <QrCobroPanel fase="previa" imagenUrl={qrUrl} montoBs={qrMonto} onOtraForma={() => setMethod('efectivo')} />}
+        {necesitaQr && !qrConfigurado && esEncargado && <p className="qr-cobro-sin-config" role="note">Configura el QR de la tienda en Configuración</p>}
       </fieldset> : amountDue === 0 ? <p className="saldo-cubierto-msg" role="status">La compra se cubre por completo con saldo a favor. No recibas dinero adicional.</p> : null}
       {!featureFlags.supabase && <p className="mock-note">Modo demostración: el pago no tendrá efecto contable ni movimiento de caja.</p>}
       {featureFlags.supabase && !sessionId && <p className="mock-note">Caja cerrada — abrí la caja para poder registrar la venta.</p>}

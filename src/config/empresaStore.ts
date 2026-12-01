@@ -30,6 +30,10 @@ export const empresaStore: {
   firmaUrl: string
   firmaNombre: string
   firmaCargo: string
+  // QR de cobro estático: ruta en el bucket (la URL firmada la resuelve qrCobro.ts con su propio caché).
+  qrCobroPath: string
+  qrCobroTitular: string
+  qrModo: 'ESTATICO' | 'API_BNB'
 } = {
   razonSocial: empresaFallback.razonSocial,
   direccion: empresaFallback.direccion,
@@ -45,6 +49,9 @@ export const empresaStore: {
   firmaUrl: '',
   firmaNombre: '',
   firmaCargo: '',
+  qrCobroPath: '',
+  qrCobroTitular: '',
+  qrModo: 'ESTATICO',
 }
 
 export async function loadEmpresaConfig(): Promise<void> {
@@ -65,6 +72,9 @@ export async function loadEmpresaConfig(): Promise<void> {
     empresaStore.firmaUrl = firmaUrl
     empresaStore.firmaNombre = config.firmaNombre || ''
     empresaStore.firmaCargo = config.firmaCargo || ''
+    empresaStore.qrCobroPath = config.qrCobroUrl || ''
+    empresaStore.qrCobroTitular = config.qrCobroTitular || ''
+    empresaStore.qrModo = config.qrModo ?? 'ESTATICO'
   } catch {
     // Fetch failed: keep whatever values are currently in the store (fallback on
     // first load, or the last successfully loaded values on a later refresh).

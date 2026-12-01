@@ -781,3 +781,29 @@ export interface CambioMetodoSolicitud {
 }
 export interface CambioMetodoSolicitudNueva { ventaPagoId: string; metodoNuevo: MetodoCambiable; motivoTipo: CambioMetodoMotivo; detalle: string }
 export interface CambioMetodoSolicitudResultado { solicitudId: string; ventaId: string; numero?: string; estado: 'SOLICITADA' }
+
+// ── QR del banco (modo estático): lectura de pagos digitales y movimientos del banco ───────────
+/** Una línea de venta_pago por QR o transferencia, con lo que hace falta para clasificar su comprobación. */
+export interface PagoDigital {
+  ventaPagoId: string
+  ventaId: string
+  numero: string | null
+  metodo: 'QR' | 'TRANSFERENCIA'
+  montoBs: number
+  creadoEn: string
+  estadoVerificacion: string
+  verificadoEn?: string
+  verificadoPor?: string
+  referencia?: string
+  cajero?: string
+}
+/** Movimiento del banco del periodo, vinculado o no a un pago. */
+export interface MovimientoBancoPeriodo {
+  id: string
+  bancoId: string
+  importeBs: number
+  fechaTransaccion: string
+  ventaPagoId: string | null
+  vinculadoEn?: string
+  vinculadoPor?: string
+}

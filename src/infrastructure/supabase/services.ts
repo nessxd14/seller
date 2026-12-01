@@ -348,6 +348,8 @@ export const turnoService = {
   estadoPagoQr: turnoRepository.getEstadoPagoQr,
   pagosPorVerificar: turnoRepository.listPagosPorVerificar,
   movimientosBancoSinVincular: turnoRepository.listMovimientosBancoSinVincular,
+  pagosDigitales: turnoRepository.listPagosDigitales,
+  movimientosBancoPeriodo: turnoRepository.listMovimientosBancoPeriodo,
   vincularPagoQr: turnoRepository.vincularPagoQr,
   verificarPagoManual: turnoRepository.verificarPagoManual,
 }
