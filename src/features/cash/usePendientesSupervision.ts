@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { anulacionService, turnoService } from '../../infrastructure/services'
+import { anulacionService, cambioMetodoService, turnoService } from '../../infrastructure/services'
 import { useCashRefresh } from './useCashRefresh'
 
 const longitud = (r: PromiseSettledResult<unknown[]>): number => (r.status === 'fulfilled' ? r.value.length : 0)
@@ -12,14 +12,15 @@ export function usePendientesSupervision(habilitado: boolean, alContar: (total: 
   const cargar = useCallback(async () => {
     if (!habilitado) return
     const puedeAnular = await anulacionService.puedeAnular().catch(() => false)
-    const [anulaciones, gastos, cierres, faltantes, pagos] = await Promise.allSettled([
+    const [anulaciones, cambios, gastos, cierres, faltantes, pagos] = await Promise.allSettled([
       puedeAnular ? anulacionService.listar('SOLICITADA') : Promise.resolve([]),
+      puedeAnular ? Promise.resolve().then(() => cambioMetodoService.listar('SOLICITADA')) : Promise.resolve([]),
       turnoService.gastosPendientes(),
       turnoService.turnosEnRevision(),
       turnoService.faltantesPendientes(),
       turnoService.pagosPorVerificar(),
     ])
-    alContar([anulaciones, gastos, cierres, faltantes, pagos].reduce((total, r) => total + longitud(r), 0))
+    alContar([anulaciones, cambios, gastos, cierres, faltantes, pagos].reduce((total, r) => total + longitud(r), 0))
   }, [habilitado, alContar])
   useCashRefresh(cargar, 'supervision-contador')
 }

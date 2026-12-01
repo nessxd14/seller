@@ -1,12 +1,12 @@
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Ban, Calculator, Check, LockKeyhole, QrCode, WalletCards, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Ban, Calculator, Check, LockKeyhole, QrCode, Repeat, WalletCards, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthSession } from '../../application/auth/AuthSessionProvider'
 import { hasPermission } from '../../application/auth/AuthSessionProvider'
 import type { VtdPendienteCierre } from '../../infrastructure/supabase/TurnoRepository.supabase'
 import type { ArqueoProgramado, CajaFaltanteRecord, CajaGastoRecord, CashSessionRecord, Denominaciones, EstadoBancoQr, MovimientoBancoQr, PagoPorVerificar, TurnoResumen, TurnoSesion, TurnoTicket, TurnoMovimiento } from '../../application/shared/models'
 import { sugerirPagosQr, type SugerenciaQr } from '../../domain/cash/qrSuggestions'
-import { anulacionService, authSessionProvider, cashService, sensitiveOperations, turnoService, ventaDirectaService } from '../../infrastructure/services'
-import type { AnulacionSolicitud } from '../../application/shared/models'
+import { anulacionService, authSessionProvider, cambioMetodoService, cashService, sensitiveOperations, turnoService, ventaDirectaService } from '../../infrastructure/services'
+import type { AnulacionSolicitud, CambioMetodoSolicitud } from '../../application/shared/models'
 import { MisSolicitudesAnulacion, SolicitudesAnulacionBandeja } from './SolicitudesAnulacion'
 import { formatMoney, money } from '../../domain/common/money'
 import { FeatureShell, FeatureState } from '../shared/FeatureShell'
@@ -26,6 +26,8 @@ import { useCashRefresh } from './useCashRefresh'
 import { createUuid } from '../../application/shared/createUuid'
 import { VentaDetalleModal } from './VentaDetalleModal'
 import { ActividadTurno } from './ActividadTurno'
+import { CambioMetodoModal, type TicketCambioMetodo } from './CambioMetodoModal'
+import { CambiosMetodoBandeja, verificadosDe } from './CambiosMetodoBandeja'
 import { TurnoBand, type AccionTurno } from './TurnoBand'
 import { ResumenTiles } from './ResumenTiles'
 import { BandaEnVivo, Bandeja, EstadoVacioBandeja, CierreAprobacionRow, FaltanteRow, GastoAprobacionRow, PagosPorVerificarPanel, RequiereTuAccion, type DetalleCierre, type FichaAccion } from './SupervisionVistas'
@@ -167,6 +169,10 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   // "Mis solicitudes de anulación": solo para quien no anula directo (Ness / gerente las revisan en Supervisión).
   const [misSolicitudes, setMisSolicitudes] = useState<AnulacionSolicitud[]>([])
+  // Cambios de método: el aprobador recibe las de todos (marcan las filas); quien no aprueba, solo las suyas.
+  const [cambios, setCambios] = useState<CambioMetodoSolicitud[]>([])
+  const [esAprobador, setEsAprobador] = useState(false)
+  const [cambioTicket, setCambioTicket] = useState<TicketCambioMetodo | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -176,8 +182,10 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
     if (!readOnly) {
       try {
         const puede = await anulacionService.puedeAnular().catch(() => false)
+        setEsAprobador(puede)
         setMisSolicitudes(puede ? [] : await anulacionService.listar(null, 20))
       } catch { /* informativo: conserva lo último cargado */ }
+      try { setCambios(await cambioMetodoService.listar(null, 50)) } catch { /* informativo: conserva lo último cargado */ }
     }
   }, [sesion.id, readOnly])
   useCashRefresh(load, sesion.id)
@@ -243,9 +251,10 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
   }
 
   const vtdPorCobrar = resumen?.vtdPorCobrar.cantidad ?? 0
-  const solicitudesPendientes = misSolicitudes.filter((s) => s.estado === 'SOLICITADA').length
+  const cambiosPropios = esAprobador ? [] : cambios
+  const solicitudesPendientes = misSolicitudes.filter((s) => s.estado === 'SOLICITADA').length + cambiosPropios.filter((c) => c.estado === 'SOLICITADA').length
   const porResolver = vtdPorCobrar + solicitudesPendientes
-  const hayPorResolver = vtdPorCobrar > 0 || (!readOnly && misSolicitudes.length > 0)
+  const hayPorResolver = vtdPorCobrar > 0 || (!readOnly && (misSolicitudes.length > 0 || cambiosPropios.length > 0))
 
   return <div className="turno-pagina">
     <TurnoBand sesion={sesion} isManager={isManager} resumen={resumen} updatedAt={updatedAt} readOnly={readOnly} hints={HINTS} onAccion={(accion: AccionTurno) => setMovimientoOpen(accion)} onCerrarTurno={() => void abrirCierre()} onActualizar={() => void load()} />
@@ -259,6 +268,9 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
           tickets={tickets}
           puedeMoverArqueo={esEncargado && sesion.estado === 'ABIERTA'}
           hints={HINTS}
+          sesionEstado={sesion.estado}
+          solicitudesCambio={cambios}
+          onCambiarMetodo={readOnly ? undefined : setCambioTicket}
           onVerProductos={setDetalleVentaId}
           onReimprimir={setReprintId}
           onVerComprobante={(path) => { void turnoService.comprobanteUrl(path).then((url) => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); else notify('No se pudo abrir el comprobante') }) }}
@@ -274,11 +286,12 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
             <p className="vtd-por-cobrar-info">{resumen.vtdPorCobrar.cantidad} venta{resumen.vtdPorCobrar.cantidad > 1 ? 's' : ''} · Bs {bs(resumen.vtdPorCobrar.totalBs)}</p>
             <small>Informativo · fuera del arqueo</small>
           </section>}
-          {!readOnly && <MisSolicitudesAnulacion solicitudes={misSolicitudes} notify={notify} onChanged={() => void load()} />}
+          {!readOnly && <MisSolicitudesAnulacion solicitudes={misSolicitudes} cambios={cambiosPropios} notify={notify} onChanged={() => void load()} />}
         </div>}
         {featureFlags.supabase && !readOnly && <CajaAlmacenEnEspera compacto />}
       </aside>
     </div>
+    {cambioTicket && <CambioMetodoModal ticket={cambioTicket} notify={notify} onClose={() => setCambioTicket(null)} onSent={() => void load()} />}
     {movimientoOpen && <MovimientoTurnoModal tipo={movimientoOpen} sesionId={sesion.id} onClose={() => setMovimientoOpen(null)} onConfirm={registrarMovimiento} />}
     {closing && <CerrarTurnoModal onClose={() => setClosing(false)} onConfirm={confirmarCierre} entrega={{ sesionId: sesion.id, registrar: registrarEntregaCierre }} />}
     {cierreGerente && <CierreGerenteModal mensaje={cierreGerente.mensaje} contadoBs={denominacionesTotal(cierreGerente.denominaciones)} onClose={() => setCierreGerente(null)} onConfirm={confirmarCierreGerente} />}
@@ -513,6 +526,7 @@ export function SupervisionPanel({ notify, alContar }: { notify: (message: strin
   const [puedeAnular, setPuedeAnular] = useState(false)
   const [anulacionesPendientes, setAnulacionesPendientes] = useState<AnulacionSolicitud[]>([])
   const [anulacionesResueltas, setAnulacionesResueltas] = useState<AnulacionSolicitud[]>([])
+  const [cambiosPendientes, setCambiosPendientes] = useState<CambioMetodoSolicitud[]>([])
 
   const [loadError, setLoadError] = useState('')
   const load = useCallback(async () => {
@@ -525,6 +539,7 @@ export function SupervisionPanel({ notify, alContar }: { notify: (message: strin
         setAnulacionesPendientes(pendientes)
         setAnulacionesResueltas(recientes.filter((s) => s.estado !== 'SOLICITADA'))
       } catch { /* la bandeja conserva lo último cargado */ }
+      try { setCambiosPendientes(await cambioMetodoService.listar('SOLICITADA', 100)) } catch { /* la bandeja conserva lo último cargado */ }
     }
     const abierta = await turnoService.getSesionAbierta()
     setSesion(abierta)
@@ -559,7 +574,7 @@ export function SupervisionPanel({ notify, alContar }: { notify: (message: strin
     } catch (error) { setLoadError(error instanceof Error ? error.message : 'No se pudo actualizar la supervisión') }
   }, [])
   useCashRefresh(load, 'supervision')
-  const totalPendientes = (puedeAnular ? anulacionesPendientes.length : 0) + gastos.length + enRevision.length + faltantes.length + pagosPorVerificar.length
+  const totalPendientes = (puedeAnular ? anulacionesPendientes.length + cambiosPendientes.length : 0) + gastos.length + enRevision.length + faltantes.length + pagosPorVerificar.length
   useEffect(() => { alContar?.(totalPendientes) }, [alContar, totalPendientes])
 
   const resolverGasto = async (id: string, aprobar: boolean, nota?: string): Promise<boolean> => {
@@ -648,6 +663,7 @@ export function SupervisionPanel({ notify, alContar }: { notify: (message: strin
   // Una ficha por bandeja, en orden de prioridad. «Cambios de método» la suma su propio PR agregando un elemento.
   const fichas: FichaAccion[] = [
     ...(puedeAnular ? [{ id: 'anulaciones', href: '#bandeja-anulaciones', etiqueta: 'Anulaciones', linea: `Bs ${bs(sumaBs(anulacionesPendientes.map((s) => s.cobrado)))} a devolver`, cantidad: anulacionesPendientes.length, tono: 'danger' as const, icono: Ban }] : []),
+    ...(puedeAnular ? [{ id: 'cambios-metodo', href: '#bandeja-cambios-metodo', etiqueta: 'Cambios de método', linea: `Bs ${bs(sumaBs(cambiosPendientes.map((c) => c.montoBs)))} · ${verificadosDe(cambiosPendientes).length} verificados`, cantidad: cambiosPendientes.length, tono: 'teal' as const, icono: Repeat }] : []),
     { id: 'gastos', href: '#bandeja-gastos', etiqueta: 'Gastos', linea: `Bs ${bs(sumaBs(gastos.map((g) => g.montoBs)))}`, cantidad: gastos.length, tono: 'warn', icono: ArrowUpRight },
     { id: 'cierres', href: '#bandeja-cierres', etiqueta: 'Cierres', linea: enRevision.length ? enRevision.map((s) => `Turno #${s.id}`).join(' · ') : 'Sin cierres', cantidad: enRevision.length, tono: 'violeta', icono: Check },
     { id: 'pagos', href: '#bandeja-pagos', etiqueta: 'Pagos por verificar', linea: `Bs ${bs(sumaBs(pagosPorVerificar.filter((p) => p.metodo === 'QR').map((p) => p.montoBs)))} en QR`, cantidad: pagosPorVerificar.length, tono: 'info', icono: QrCode },
@@ -662,6 +678,7 @@ export function SupervisionPanel({ notify, alContar }: { notify: (message: strin
     <div className="supervision-columnas">
       <div className="supervision-principal">
         {puedeAnular && <SolicitudesAnulacionBandeja pendientes={anulacionesPendientes} resueltas={anulacionesResueltas} notify={notify} onResolved={() => void load()} />}
+        {puedeAnular && <CambiosMetodoBandeja pendientes={cambiosPendientes} notify={notify} onResolved={() => void load()} />}
         <Bandeja id="bandeja-gastos" clase="bandeja-gastos" marca="#EF9F27" titulo="Gastos por aprobar" subtitulo="Plata que salió del cajón. Si lo rechazas, queda como faltante del cajero." cantidad={gastos.length} tonoChip="warn">
           {gastos.length ? gastos.map((g) => <GastoAprobacionRow key={g.id} gasto={g} onResolver={resolverGasto} onVerComprobante={abrirComprobante} />) : <EstadoVacioBandeja texto="Sin gastos por aprobar." />}
         </Bandeja>

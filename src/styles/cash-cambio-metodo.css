@@ -1,0 +1,81 @@
+/* Caja — cambio de método de pago (modal del cajero, bandeja del gerente, menú de fila). */
+
+.cash-workspace .menu-cambio-metodo { color:#0f766e; }
+.cash-ledger .menu-fila-lista .menu-cambio-metodo svg { width:15px; height:15px; margin-right:8px; }
+.cash-ledger .menu-fila-lista .menu-cambio-metodo[aria-disabled="true"] { opacity:.5; cursor:not-allowed; }
+.menu-cambio-deshabilitado { display:flex; width:100%; }
+.menu-cambio-deshabilitado .caja-tooltip-burbuja { bottom:auto; top:calc(100% + 4px); left:auto; right:0; transform:none; }
+.cambio-pendiente-chip { flex-shrink:0; white-space:nowrap; padding:3px 8px; border-radius:6px; background:#ccfbf1; color:#0f766e; font-size:11px; font-weight:700; }
+
+.cash-dialog .metodo-icono svg { width:14px; height:14px; }
+.cambio-metodo-dialog { width:min(560px, calc(100vw - 32px)); }
+.cambio-metodo-cuerpo { display:grid; gap:16px; }
+.cambio-comparacion { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; }
+.cambio-flecha { color:var(--cash-muted); }
+.cambio-tarjeta { display:grid; gap:6px; padding:12px 14px; border:1px solid var(--cash-line); border-radius:12px; background:#fff; }
+.cambio-tarjeta.destacada { border:2px solid #2563eb; padding:11px 13px; }
+.cambio-tarjeta-etiqueta { font-size:10px; font-weight:700; letter-spacing:.06em; color:var(--cash-muted); }
+.cambio-tarjeta-metodo { display:flex; align-items:center; gap:8px; }
+.cambio-tarjeta-metodo .tachado { text-decoration:line-through; color:var(--cash-danger); }
+.cambio-tarjeta b { font-size:16px; font-variant-numeric:tabular-nums; }
+.cambio-grupo { margin:0; padding:0; border:0; min-width:0; }
+.cambio-grupo legend { padding:0; margin-bottom:8px; font-size:13px; font-weight:600; }
+.cambio-metodos { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.cash-dialog .cambio-metodo-boton { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:8px 10px; border:1px solid var(--cash-line); border-radius:10px; background:#fff; color:var(--cash-ink); font-size:13px; font-weight:600; }
+.cash-dialog .cambio-metodo-boton svg { width:18px; height:18px; }
+.cash-dialog .cambio-metodo-boton[aria-pressed="true"] { border:2px solid #2563eb; background:#eff6ff; color:#1e40af; }
+.cash-dialog .cambio-metodo-boton:disabled { background:#f1f5f9; color:#94a3b8; }
+.cambio-motivos { display:flex; flex-wrap:wrap; gap:8px; }
+.cash-dialog .cambio-motivo { min-height:40px; padding:6px 12px; border:1px solid var(--cash-line); border-radius:999px; background:#fff; color:var(--cash-ink); font-size:13px; }
+.cash-dialog .cambio-motivo[aria-pressed="true"] { background:#142033; border-color:#142033; color:#fff; }
+.cambio-detalle { display:grid; gap:6px; }
+.cambio-detalle label { font-size:13px; font-weight:600; }
+.cambio-detalle textarea { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #cbd9ec; border-radius:10px; font:inherit; resize:vertical; }
+.cambio-detalle small { text-align:right; font-size:11px; color:var(--cash-muted); }
+.cambio-detalle small.corto { color:var(--cash-danger); }
+.cambio-efecto { margin:0; padding:10px 12px; border-radius:10px; background:#dbeafe; color:#1e40af; font-size:12px; line-height:1.5; }
+.cash-dialog .cambio-enviar { flex:1.6; }
+
+.header-icono-circulo { display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#ccfbf1; color:#0f766e; }
+.cash-workspace .header-icono-circulo svg { width:15px; height:15px; }
+.cash-workspace .bandeja-cambios::before { background:#0f766e; }
+.bandeja-cambios .panel-header h3 { color:#0f766e; }
+.cash-workspace .cambio-aprobar-verificados { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:6px 12px; border:1px solid #99f6e4; border-radius:9px; background:#f0fdfa; color:#0f766e; font-size:12px; font-weight:700; }
+.cash-workspace .cambio-aprobar-verificados svg { width:14px; height:14px; }
+.cambio-tabla { display:grid; gap:8px; }
+.cambio-fila { display:grid; grid-template-columns:140px 230px minmax(0,1fr) 96px 200px 180px; align-items:center; gap:12px; padding:12px; border:1px solid var(--cash-line); border-radius:12px; background:#fff; }
+.cambio-celda-ticket { display:grid; min-width:0; }
+.cambio-celda-ticket small, .cambio-celda-banco small { font-size:11px; color:var(--cash-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+.cambio-celda-cambio { display:flex; align-items:center; gap:6px; min-width:0; font-size:13px; }
+.cambio-celda-cambio s { color:var(--cash-muted); }
+.cash-workspace .cambio-celda-cambio > svg { width:14px; height:14px; color:var(--cash-muted); }
+.cambio-celda-motivo { margin:0; min-width:0; font-size:12px; color:var(--cash-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cambio-celda-monto { text-align:right; font-variant-numeric:tabular-nums; }
+.cambio-celda-banco { display:grid; gap:2px; justify-items:start; min-width:0; }
+.cambio-celda-acciones { display:flex; justify-content:flex-end; gap:8px; }
+.cash-workspace .cambio-celda-acciones button { min-height:38px; padding:6px 12px; border:1px solid var(--cash-line); border-radius:9px; background:#fff; color:var(--cash-ink); font-size:13px; font-weight:600; }
+.cash-workspace .cambio-celda-acciones .aprobacion-aprobar { background:#0f766e; border-color:#0f766e; color:#fff; }
+.cash-workspace .cambio-celda-acciones .aprobacion-aprobar svg { width:14px; height:14px; margin-right:4px; }
+.cambio-verificados-lista { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.cambio-verificados-lista li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--cash-line); border-radius:10px; font-size:13px; }
+.cambio-verificados-lista li.hecho { background:var(--cash-ok-bg); color:var(--cash-ok); }
+.cash-dialog .cambio-verificados-lista svg { width:15px; height:15px; }
+.cambio-progreso { margin:12px 0 0; font-size:13px; font-weight:600; }
+
+@media (max-width:1280px) {
+  .cambio-fila { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 96px; grid-template-areas:"ticket cambio monto" "motivo motivo motivo" "banco acciones acciones"; }
+  .cambio-celda-ticket { grid-area:ticket; } .cambio-celda-cambio { grid-area:cambio; } .cambio-celda-monto { grid-area:monto; }
+  .cambio-celda-motivo { grid-area:motivo; } .cambio-celda-banco { grid-area:banco; } .cambio-celda-acciones { grid-area:acciones; }
+}
+@media (max-width:480px) {
+  .cambio-metodo-dialog { width:calc(100vw - 32px); max-height:calc(100dvh - 32px); display:flex; flex-direction:column; }
+  .cambio-metodo-dialog .modal-body { overflow-y:auto; }
+  .cambio-comparacion { grid-template-columns:minmax(0,1fr); }
+  .cambio-flecha { transform:rotate(90deg); justify-self:center; }
+  .cash-dialog .cambio-metodo-boton { flex-direction:column; gap:4px; min-height:56px; font-size:12px; }
+  .cambio-motivos { display:grid; grid-template-columns:1fr 1fr; }
+  .cash-dialog .cambio-motivo { min-height:44px; border-radius:12px; text-align:left; }
+  .cambio-pie { position:sticky; bottom:0; background:#fff; border-top:1px solid var(--cash-line); }
+  .cambio-fila { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"ticket monto" "cambio cambio" "motivo motivo" "banco banco" "acciones acciones"; }
+  .cash-workspace .cambio-celda-acciones button { flex:1; min-height:44px; }
+}

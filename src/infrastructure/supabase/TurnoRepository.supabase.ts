@@ -305,9 +305,9 @@ export async function misTickets(sesionId: string): Promise<TurnoTicket[]> {
   const { data: ventas, error } = await supabase.from('venta').select('id, numero, total, creado_en, cliente_acreedor, saldo_favor_aplicado, cliente(nombre)').in('id', ids).neq('estado', 'ANULADA').order('creado_en', { ascending: false })
   if (error) throw toError(error)
   const rows = (ventas ?? []) as unknown as { id: number; numero: string | null; total: number | string; creado_en: string; cliente_acreedor?: boolean; saldo_favor_aplicado?: number | string; cliente?: { nombre: string } | null }[]
-  const { data: pagos, error: pagosError } = await supabase.from('venta_pago').select('venta_id, metodo, monto, estado_verificacion').in('venta_id', ids)
+  const { data: pagos, error: pagosError } = await supabase.from('venta_pago').select('id, venta_id, metodo, monto, estado_verificacion').in('venta_id', ids)
   if (pagosError) throw toError(pagosError)
-  const pagosRows = (pagos ?? []) as { venta_id: number; metodo: string; monto: number | string; estado_verificacion: string }[]
+  const pagosRows = (pagos ?? []) as { id?: number; venta_id: number; metodo: string; monto: number | string; estado_verificacion: string }[]
   return rows.map((v) => ({
     ventaId: String(v.id),
     numero: v.numero,
@@ -316,7 +316,7 @@ export async function misTickets(sesionId: string): Promise<TurnoTicket[]> {
     saldoFavorAplicadoBs: num(v.saldo_favor_aplicado),
     clienteNombre: v.cliente?.nombre,
     creadoEn: v.creado_en,
-    metodos: [...(num(v.saldo_favor_aplicado) > 0 ? [{ metodo: 'SALDO_FAVOR', montoBs: num(v.saldo_favor_aplicado), estadoVerificacion: 'NO_APLICA' }] : []), ...pagosRows.filter((p) => p.venta_id === v.id).map((p) => ({ metodo: p.metodo, montoBs: num(p.monto), estadoVerificacion: p.estado_verificacion }))],
+    metodos: [...(num(v.saldo_favor_aplicado) > 0 ? [{ metodo: 'SALDO_FAVOR', montoBs: num(v.saldo_favor_aplicado), estadoVerificacion: 'NO_APLICA' }] : []), ...pagosRows.filter((p) => p.venta_id === v.id).map((p) => ({ metodo: p.metodo, montoBs: num(p.monto), estadoVerificacion: p.estado_verificacion, ventaPagoId: p.id == null ? undefined : String(p.id) }))],
   }))
 }
 
