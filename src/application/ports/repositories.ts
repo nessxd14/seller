@@ -1,5 +1,5 @@
 import type { VtdCajaAlmacenInfo } from '../shared/cajaAlmacen'
-import type { AnulacionResultado, AnulacionSolicitud, AnulacionSolicitudEstado, AnulacionSolicitudResultado, BorradorOperacionRecord,BorradorOperacionTipo, CashSessionRecord, CobrarVtdResultado, CustomerRecord, OrderView, QuoteDraft, VentaDirectaRecord, VtdPorCobrar } from '../shared/models'
+import type { AnulacionResultado, AnulacionSolicitud, CambioMetodoEstado, CambioMetodoSolicitud, CambioMetodoSolicitudNueva, CambioMetodoSolicitudResultado, AnulacionSolicitudEstado, AnulacionSolicitudResultado, BorradorOperacionRecord,BorradorOperacionTipo, CashSessionRecord, CobrarVtdResultado, CustomerRecord, OrderView, QuoteDraft, VentaDirectaRecord, VtdPorCobrar } from '../shared/models'
 import type { Product } from '../../types'
 import type { CategoriaPedido } from '../../domain/orders/segmentoPedido'
 
@@ -121,6 +121,17 @@ export interface AnulacionRepository {
   rechazar(solicitudId:string,nota:string):Promise<void>
   /** estado undefined = SOLICITADA; null = todos los estados. */
   listar(estado?:AnulacionSolicitudEstado|null,limite?:number):Promise<AnulacionSolicitud[]>
+}
+
+// Cambio de método de pago: solo pide el cajero; resuelven Ness y el gerente (app_puede_anular).
+export interface CambioMetodoRepository {
+  solicitar(solicitud:CambioMetodoSolicitudNueva):Promise<CambioMetodoSolicitudResultado>
+  /** Solo quien la pidió, mientras esté SOLICITADA. */
+  retirar(solicitudId:string):Promise<void>
+  aprobar(solicitudId:string,nota?:string):Promise<void>
+  rechazar(solicitudId:string,nota:string):Promise<void>
+  /** estado undefined = SOLICITADA; null = todos. Los aprobadores ven todas; los demás solo las suyas. */
+  listar(estado?:CambioMetodoEstado|null,limite?:number):Promise<CambioMetodoSolicitud[]>
 }
 
 // Brief S1 — borrador_operacion: guardado explícito y cross-device, distinto de

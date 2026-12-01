@@ -443,7 +443,7 @@ export interface TurnoTicket {
   numero: string | null
   totalBs: number
   creadoEn: string
-  metodos: { metodo: string; montoBs: number; estadoVerificacion: string }[]
+  metodos: { metodo: string; montoBs: number; estadoVerificacion: string; ventaPagoId?: string }[]
 }
 
 export interface TurnoMovimiento {
