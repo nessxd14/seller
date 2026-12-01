@@ -122,7 +122,7 @@ describe('CashPage — resumen VTA/VTD (Brief Caja VTD)', () => {
     render(<CashSessionProvider><CashPage notify={() => {}} /></CashSessionProvider>)
 
     await waitFor(() => expect(screen.getByText('Mostrador (VTA)')).toBeTruthy())
-    expect(screen.getByText('Ventas directas (VTD)')).toBeTruthy()
+    expect(screen.getByText('Venta directa (VTD)')).toBeTruthy()
     expect(screen.getByText('VTD por cobrar')).toBeTruthy()
     expect(document.body.textContent).toMatch(/3 ventas · Bs\s*450/)
   })
@@ -316,7 +316,7 @@ describe('Supervisión — gastos y cierres separados', () => {
   const abrirSupervision = async (antes?: () => void) => {
     await cargarCaja(gerenteSession)
     antes?.()
-    fireEvent.click(screen.getByRole('button', { name: 'Supervisión' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Supervisión/ }))
     await screen.findByRole('heading', { name: 'Gastos por aprobar' })
   }
 
@@ -374,12 +374,15 @@ describe('Cobros fuera del arqueo — actividad y resumen (Brief Caja VTD obliga
     listarMovimientos.mockResolvedValue([mov({ id: '9' }), mov({ id: '10', fueraDeArqueo: true }), mov({ id: '11', metodo: 'QR' })])
     marcarFuera.mockResolvedValue(undefined)
     await cargarCaja(gerenteSession)
-    await screen.findByText('Sacar del arqueo')
+    // Las acciones de cada fila viven en su menú «⋯».
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Acciones de/ })).toHaveLength(2))
     expect(screen.getAllByText('Fuera del arqueo').length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('button', { name: /Sacar del arqueo|Volver al arqueo/ })).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Sacar del arqueo' }))
+    const menus = () => screen.getAllByRole('button', { name: /^Acciones de/ })
+    menus().forEach((boton) => fireEvent.click(boton))
+    expect(screen.getAllByRole('menuitem', { name: /Sacar del arqueo|Volver al arqueo/ })).toHaveLength(2)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sacar del arqueo' }))
     await waitFor(() => expect(marcarFuera).toHaveBeenCalledWith('9', true))
-    fireEvent.click(screen.getByRole('button', { name: 'Volver al arqueo' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Volver al arqueo' }))
     await waitFor(() => expect(marcarFuera).toHaveBeenCalledWith('10', false))
   })
 
@@ -409,7 +412,7 @@ describe('Cobros fuera del arqueo — actividad y resumen (Brief Caja VTD obliga
 })
 
 describe('Pistas "i" en Caja (Brief Caja VTD obligatorio E)', () => {
-  it('cada título tiene su "i", abre con clic sin alternar el desglose y no muestra cifras', async () => {
+  it('cada título tiene su "i", abre con clic y no muestra cifras', async () => {
     await cargarCaja(cajeroSession, { vtdPorCobrar: { cantidad: 2, totalBs: 300 } })
     for (const nombre of ['Mostrador (VTA)', 'Venta directa (VTD)', 'Pagos y anticipos', 'VTD por cobrar']) {
       expect(screen.getAllByRole('button', { name: `Qué es ${nombre}` }).length).toBeGreaterThan(0)
@@ -417,10 +420,9 @@ describe('Pistas "i" en Caja (Brief Caja VTD obligatorio E)', () => {
     expect(screen.getAllByRole('button', { name: 'Qué es Gasto' }).length).toBe(2)
     expect(screen.getAllByRole('button', { name: 'Qué es Remesa' }).length).toBe(2)
     expect(screen.getAllByRole('button', { name: 'Qué es Inyección' }).length).toBe(2)
-    const fila = screen.getByText('Mostrador (VTA)').closest('details') as HTMLDetailsElement
-    fireEvent.click(within(fila).getByRole('button', { name: 'Qué es Mostrador (VTA)' }))
-    expect(fila.open).toBe(false)
-    expect(within(fila).getByRole('dialog').textContent).toBe('Mostrador (VTA)Lo que cobraste por ventas de tienda. El efectivo va a tu cajón; QR y transferencia van al banco.')
+    const ficha = screen.getByText('Mostrador (VTA)').closest('article') as HTMLElement
+    fireEvent.click(within(ficha).getByRole('button', { name: 'Qué es Mostrador (VTA)' }))
+    expect(within(ficha).getByRole('dialog').textContent).toBe('Mostrador (VTA)Lo que cobraste por ventas de tienda. El efectivo va a tu cajón; QR y transferencia van al banco.')
   })
 
   it('el modal de Remesa usa la explicación como subtítulo', async () => {
@@ -547,8 +549,9 @@ describe('Actividad del turno compacta (una línea por movimiento)', () => {
     await cargarCaja()
     await waitFor(() => expect(filas()).toHaveLength(1))
     const fila = filas()[0] as HTMLElement
-    expect(within(fila).getByRole('button', { name: 'Ver productos' })).toBeTruthy()
-    expect(within(fila).getByRole('button', { name: 'Reimprimir' })).toBeTruthy()
+    fireEvent.click(within(fila).getByRole('button', { name: /^Acciones de/ }))
+    expect(within(fila).getByRole('menuitem', { name: 'Ver productos' })).toBeTruthy()
+    expect(within(fila).getByRole('menuitem', { name: 'Reimprimir' })).toBeTruthy()
     expect(screen.queryByText('Mis tickets')).toBeNull()
   })
 

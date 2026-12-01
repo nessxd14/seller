@@ -9,7 +9,8 @@ import '../styles/caja-almacen.css'
 
 const message = (e: unknown) => e instanceof Error ? e.message : 'No se pudo completar la acción.'
 
-export function CajaAlmacenEnEspera() {
+/** `compacto`: panel de la barra lateral de Caja; con 0 operaciones sigue visible con su contador en verde. */
+export function CajaAlmacenEnEspera({ compacto = false }: { compacto?: boolean } = {}) {
   const almacen = useCajaAlmacen()
   const [ops, setOps] = useState<CajaAlmacenEnEsperaOperacion[]>([])
   const [busy, setBusy] = useState(false)
@@ -60,10 +61,10 @@ export function CajaAlmacenEnEspera() {
   })
   const completarEntrega = (op: CajaAlmacenEnEsperaOperacion) => void run(async () => { await completar(op); await load() })
 
-  if (!ops.length && !error) return null
+  if (!ops.length && !error && !compacto) return null
   const rejOp = rejection?.op
   return <section className="caja-almacen-panel caja-almacen-en-espera" aria-label="Operaciones en espera de Almacén">
-    <header className="caja-almacen-buttons"><strong>Operaciones en espera de Almacén</strong>
+    <header className="caja-almacen-buttons"><strong>Operaciones en espera de Almacén</strong>{compacto && <span className={`caja-chip tono-${ops.length ? 'warn' : 'ok'}`} aria-label={`${ops.length} en espera`}>{ops.length}</span>}
       <button type="button" className="secondary-button" disabled={busy} onClick={actualizar}><RefreshCw size={14} aria-hidden /> Actualizar</button></header>
     {ops.map(op => {
       const paid = !!op.operacion.comprobante

@@ -98,7 +98,7 @@ describe('SolicitudesAnulacionBandeja', () => {
   it('aprobar muestra la línea de devolución antes de confirmar', async () => {
     mocks.aprobar.mockResolvedValue({ ventaId: '5', estado: 'ANULADA', devuelto: 40, fueraDeArqueo: false, reintegroSesionId: '7' })
     render(<SolicitudesAnulacionBandeja pendientes={[solicitud()]} resueltas={[]} notify={() => {}} onResolved={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar anulación' }))
     expect(screen.getByText('Se devolverá Bs 40,00 desde el turno #7 (afecta su arqueo).')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar anulación' }))
     await waitFor(() => expect(mocks.aprobar).toHaveBeenCalledWith('3', undefined))
