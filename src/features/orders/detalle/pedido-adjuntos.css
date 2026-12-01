@@ -1,0 +1,87 @@
+.orders-table.sticky-head .table-head { z-index: 3; }
+.orders-table :is(.table-head, article) > .ped-adjuntos-columna {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  min-width: 0;
+  background: #fff;
+}
+.orders-table .table-head > .ped-adjuntos-columna { color: #1e4db4; background: #eff5ff; border-radius: 8px; }
+.orders-table article:hover > .ped-adjuntos-columna { background: #faf8f4; }
+.orders-table .ped-adjuntos-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: auto;
+  min-height: 34px;
+  padding: 4px 7px;
+  white-space: nowrap;
+  color: #1e4db4;
+  border-color: #b6ccf2;
+}
+.orders-table .ped-adjuntos-fila:hover { background: #eff5ff; }
+.orders-table .ped-adjuntos-fila svg { width: 13px; height: 13px; }
+.ped-adjuntos-cuenta { border-radius: 20px; min-width: 16px; padding: 0 3px; text-align: center; background: #eff5ff; }
+.movil-contenido .orders-table article > .ped-adjuntos-columna { position: relative; order: 6; flex: 1 1 100%; justify-content: flex-end; padding: 0; background: transparent; }
+.movil-contenido .orders-table article > .ped-adjuntos-no-aplica { display: none; }
+.movil-contenido .orders-table .ped-adjuntos-fila { min-height: 44px; }
+
+.modal.commercial-modal.ped-adjunto-modal { width: min(530px, calc(100vw - 28px)); }
+.ped-adjunto-modal .modal-body { display: grid; gap: 13px; }
+.ped-adjunto-panel { margin: 14px 0; padding: 14px; border: 1px solid #e5dfd5; border-radius: 12px; background: #fff; }
+.ped-documentos:has(> .ped-adjunto-panel) > .panel-top-actions { margin-bottom: 0; }
+.ped-documentos > .ped-adjunto-panel { margin-top: 0; }
+.ped-adjunto-cabecera { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.ped-adjunto-panel h3, .ped-adjunto-pendientes h3 { margin: 0; font-size: 14px; }
+.modal.ped-adjunto-modal .modal-actions .ped-adjunto-primario, .modal .ped-adjunto-panel .ped-adjunto-primario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+  box-shadow: none;
+}
+.modal.ped-adjunto-modal .modal-actions .ped-adjunto-primario:disabled { background: #e9edf3; border-color: #e9edf3; color: #526279; opacity: 1; }
+.modal.ped-adjunto-modal .modal-actions .secondary-button { margin-right: 0; padding-inline: 12px; border: 1px solid #e5dfd5; background: #fff; color: #526279; }
+.ped-adjunto-zona {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 18px 10px;
+  border: 1px dashed #9db8ed;
+  border-radius: 12px;
+  background: #eff5ff;
+  color: #142033;
+}
+.ped-adjunto-zona.activa { border-color: #2563eb; box-shadow: inset 0 0 0 1px #2563eb; }
+.ped-adjunto-zona > svg { width: 24px; height: 24px; color: #2563eb; }
+.ped-adjunto-zona strong, .ped-adjunto-zona small, .ped-adjunto-archivo strong, .ped-adjunto-archivo small { display: block; }
+.ped-adjunto-zona small, .ped-adjunto-nota, .ped-adjunto-archivo small { color: #526279; font-size: 12px; }
+.ped-adjunto-zona button { min-height: 44px; }
+.ped-adjunto-nota { margin: 8px 0 0; }
+.ped-adjunto-lista { list-style: none; margin: 0; padding: 0; }
+.ped-adjunto-lista li { display: flex; align-items: center; gap: 9px; padding: 7px 0; border-top: 1px solid #ece7df; }
+.ped-adjunto-lista li:first-child { margin-top: 5px; }
+.ped-adjunto-archivo { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.ped-adjunto-icono { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #eff5ff; color: #1e4db4; }
+.ped-adjunto-icono svg, .ped-adjunto-icono-boton svg, .ped-adjunto-primario svg { width: 16px; height: 16px; flex: none; }
+.ped-adjunto-lista .ped-adjunto-icono-boton { display: grid; place-items: center; flex: none; min-width: 40px; min-height: 40px; padding: 6px; }
+.ped-adjunto-error { margin: 0; font-size: 12px; color: #a0362a; overflow-wrap: anywhere; }
+ul.ped-adjunto-error { padding-left: 18px; }
+.ped-adjunto-error .secondary-button { margin-left: 5px; }
+.ped-adjunto-modal :is(button, input):focus-visible, .ped-adjunto-panel button:focus-visible, .ped-adjuntos-fila:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+
+@media (max-width: 480px) {
+  .modal.ped-adjunto-modal > :is(header, .modal-body, .modal-actions) { padding: 12px; }
+  .ped-adjunto-lista .ped-adjunto-icono-boton { min-width: 44px; min-height: 44px; }
+}
