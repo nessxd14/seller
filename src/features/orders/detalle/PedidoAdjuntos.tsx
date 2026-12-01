@@ -2,16 +2,18 @@ import { Download, FileText, Image, Paperclip, UploadCloud, X } from 'lucide-rea
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Modal } from '../../../components/Modal'
 import type { OrderView } from '../../../application/shared/models'
-import { ADJUNTO_ACCEPT, ADJUNTO_MAX_MB, validarAdjunto, type AdjuntoPendiente, type PedidoAdjunto } from '../../../domain/orders/pedidoAdjuntos'
+import { ADJUNTO_ACCEPT, ADJUNTO_MAX_MB, type AdjuntoPendiente, type PedidoAdjunto } from '../../../domain/orders/pedidoAdjuntos'
 import { pedidoAdjuntosRepository } from '../../../infrastructure/services'
+import { prepararAdjunto } from './prepararAdjunto'
 import './pedido-adjuntos.css'
 
 const numero = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
-const tamano = (bytes: number | null) => bytes === null ? '' : bytes >= 1024 ** 2
-  ? ` · ${numero.format(bytes / 1024 ** 2)} MB`
-  : ` · ${numero.format(Math.max(1, bytes / 1024))} KB`
+const tamano = (bytes: number) => bytes >= 1024 ** 2
+  ? `${numero.format(bytes / 1024 ** 2)} MB`
+  : `${numero.format(Math.max(1, bytes / 1024))} KB`
 const cantidad = (n: number) => `${n} ${n === 1 ? 'archivo' : 'archivos'}`
 const identArchivo = (archivo: File) => JSON.stringify([archivo.name, archivo.lastModified, archivo.size])
+type ArchivoPendiente = AdjuntoPendiente & { clave: string; bytesOriginales: number }
 
 function useAdjuntos(pedidoId: string, revision: number) {
   const [reintento, setReintento] = useState(0)
@@ -29,12 +31,12 @@ function useAdjuntos(pedidoId: string, revision: number) {
   return { archivos: actual?.archivos, error: actual?.error, recargar: () => setReintento((valor) => valor + 1) }
 }
 
-function ArchivoAdjunto({ nombre, tipo, bytes }: { nombre: string; tipo: string | null; bytes: number | null }) {
+function ArchivoAdjunto({ nombre, tipo, bytes, bytesOriginales }: { nombre: string; tipo: string | null; bytes: number | null; bytesOriginales?: number }) {
   const Icono = tipo?.startsWith('image/') ? Image : FileText
   const formato = tipo === 'application/pdf' ? 'PDF' : (tipo?.split('/')[1]?.toUpperCase() ?? 'Archivo')
   return <>
     <span className="ped-adjunto-icono"><Icono aria-hidden /></span>
-    <span className="ped-adjunto-archivo"><strong>{nombre}</strong><small>{formato}{tamano(bytes)}</small></span>
+    <span className="ped-adjunto-archivo"><strong>{nombre}</strong><small>{formato}{bytes !== null && ` · ${tamano(bytes)}`}{bytesOriginales !== undefined && bytesOriginales !== bytes && ` · Antes ${tamano(bytesOriginales)}`}</small></span>
   </>
 }
 
@@ -94,45 +96,54 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
   onGuardados: (cantidad: number) => void
 }) {
   const selector = useRef<HTMLInputElement>(null)
-  const enviando = useRef(false)
-  const [ocupado, setOcupado] = useState(false)
+  const enCurso = useRef(false)
+  const [progreso, setProgreso] = useState<'preparando' | 'guardando' | null>(null)
+  const ocupado = progreso !== null
   const [arrastrando, setArrastrando] = useState(false)
-  const [pendientes, setPendientes] = useState<AdjuntoPendiente[]>([])
+  const [pendientes, setPendientes] = useState<ArchivoPendiente[]>([])
   const [fallas, setFallas] = useState<string[]>([])
   const [revision, setRevision] = useState(0)
 
-  const agregar = (archivos: Iterable<File>) => {
-    if (readOnly || enviando.current) return
-    const existentes = new Set(pendientes.map(({ archivo }) => identArchivo(archivo)))
-    const nuevos: AdjuntoPendiente[] = []
+  const agregar = async (archivos: File[]) => {
+    if (readOnly || enCurso.current || !archivos.length) return
+    enCurso.current = true
+    setProgreso('preparando')
+    setFallas([])
+    const existentes = new Set(pendientes.map(({ clave }) => clave))
+    const nuevos: ArchivoPendiente[] = []
     const errores: string[] = []
-    for (const archivo of archivos) {
-      const validacion = validarAdjunto(archivo)
-      if ('error' in validacion) {
-        errores.push(`${archivo.name} · ${validacion.error}`)
-        continue
+    try {
+      for (const archivo of archivos) {
+        const clave = identArchivo(archivo)
+        if (existentes.has(clave)) continue
+        const resultado = await prepararAdjunto(archivo)
+        if ('error' in resultado) {
+          errores.push(`${archivo.name} · ${resultado.error}`)
+          continue
+        }
+        existentes.add(clave)
+        nuevos.push({ ...resultado, id: crypto.randomUUID(), clave, bytesOriginales: archivo.size })
       }
-      const clave = identArchivo(archivo)
-      if (existentes.has(clave)) continue
-      existentes.add(clave)
-      nuevos.push({ id: crypto.randomUUID(), archivo, tipo: validacion.tipo })
+      setPendientes((actuales) => [...actuales, ...nuevos])
+      setFallas(errores)
+    } finally {
+      enCurso.current = false
+      setProgreso(null)
     }
-    setPendientes((actuales) => [...actuales, ...nuevos])
-    setFallas(errores)
   }
 
   const soltar = (evento: DragEvent<HTMLDivElement>) => {
     evento.preventDefault()
     setArrastrando(false)
-    agregar(evento.dataTransfer.files)
+    void agregar(Array.from(evento.dataTransfer.files))
   }
 
   const guardar = async () => {
-    if (readOnly || enviando.current || !pendientes.length) return
-    enviando.current = true
-    setOcupado(true)
+    if (readOnly || enCurso.current || !pendientes.length) return
+    enCurso.current = true
+    setProgreso('guardando')
     setFallas([])
-    const fallidos: AdjuntoPendiente[] = []
+    const fallidos: ArchivoPendiente[] = []
     for (const pendiente of pendientes) {
       try {
         await pedidoAdjuntosRepository.subir(pedido.id, pendiente)
@@ -142,8 +153,8 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     }
     const guardados = pendientes.length - fallidos.length
     setPendientes(fallidos)
-    enviando.current = false
-    setOcupado(false)
+    enCurso.current = false
+    setProgreso(null)
     if (guardados) onGuardados(guardados)
     if (fallidos.length) {
       setFallas(fallidos.map(({ archivo }) => `${archivo.name} · No se pudo guardar. Vuelve a intentarlo.`))
@@ -153,13 +164,13 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     }
   }
 
-  const cerrar = () => { if (!enviando.current) onClose() }
+  const cerrar = () => { if (!enCurso.current) onClose() }
 
   return <Modal title={readOnly ? 'Documentos de respaldo' : 'Adjuntar documentos'} subtitle={`Pedido ${pedido.number} · ${pedido.customerName}`} className="commercial-modal ped-adjunto-modal" onClose={cerrar} escapeToClose={!ocupado}>
     <div className="modal-body">
       {!readOnly && <>
         <input hidden type="file" ref={selector} accept={ADJUNTO_ACCEPT} multiple aria-label="Archivos de respaldo" onChange={(evento) => {
-          agregar(evento.currentTarget.files ?? [])
+          void agregar(Array.from(evento.currentTarget.files ?? []))
           evento.currentTarget.value = ''
         }} />
         <div className={`ped-adjunto-zona${arrastrando ? ' activa' : ''}`} onDragOver={(evento) => {
@@ -170,15 +181,16 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
           if (!(evento.relatedTarget instanceof Node) || !evento.currentTarget.contains(evento.relatedTarget)) setArrastrando(false)
         }} onDrop={soltar}>
           <UploadCloud aria-hidden />
-          <div><strong>Arrastra tus archivos aquí</strong><small>PDF, imágenes o fotos · Hasta {ADJUNTO_MAX_MB} MB por archivo</small></div>
+          <div><strong>Arrastra tus archivos aquí</strong><small>PDF, imágenes o fotos · Hasta {ADJUNTO_MAX_MB} MB por archivo guardado</small></div>
           <button type="button" className="secondary-button" disabled={ocupado} onClick={() => selector.current?.click()}>Seleccionar archivos</button>
         </div>
       </>}
+      {progreso === 'preparando' && <p className="ped-adjunto-nota" role="status">Preparando archivos…</p>}
       {fallas.length > 0 && <ul className="ped-adjunto-error" role="alert">{fallas.map((falla, indice) => <li key={indice}>{falla}</li>)}</ul>}
       {pendientes.length > 0 && <section className="ped-adjunto-pendientes" aria-label="Archivos por guardar">
         <h3>Por guardar · {cantidad(pendientes.length)}</h3>
-        <ul className="ped-adjunto-lista">{pendientes.map(({ id, archivo, tipo }) => <li key={id}>
-          <ArchivoAdjunto nombre={archivo.name} tipo={tipo} bytes={archivo.size} />
+        <ul className="ped-adjunto-lista">{pendientes.map(({ id, archivo, tipo, bytesOriginales }) => <li key={id}>
+          <ArchivoAdjunto nombre={archivo.name} tipo={tipo} bytes={archivo.size} bytesOriginales={bytesOriginales} />
           <button type="button" className="secondary-button ped-adjunto-icono-boton" aria-label={`Quitar ${archivo.name}`} title={`Quitar ${archivo.name}`} disabled={ocupado} onClick={() => setPendientes((actuales) => actuales.filter((item) => item.id !== id))}><X aria-hidden /></button>
         </li>)}</ul>
       </section>}
@@ -186,7 +198,7 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     </div>
     <footer className="modal-actions">
       <button type="button" className="secondary-button" onClick={cerrar} disabled={ocupado}>{readOnly ? 'Cerrar' : 'Cancelar'}</button>
-      {!readOnly && <button type="button" className="primary-button ped-adjunto-primario" disabled={ocupado || !pendientes.length} onClick={() => void guardar()}>{ocupado ? 'Guardando…' : 'Guardar adjuntos'}</button>}
+      {!readOnly && <button type="button" className="primary-button ped-adjunto-primario" disabled={ocupado || !pendientes.length} onClick={() => void guardar()}>{progreso === 'guardando' ? 'Guardando…' : 'Guardar adjuntos'}</button>}
     </footer>
   </Modal>
 }
