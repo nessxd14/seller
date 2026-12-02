@@ -57,6 +57,13 @@ No se materializa en SQL: el Conciliador combina estos tres datos.
 
 «Hoy» es `America/La_Paz`. `toca_hoy` es verdadero si el cliente tiene saldo confirmado > 0, no hay `proxima_fecha` o ésta es hoy o anterior, y no está gestionado hoy. Un `DESHECHO` cancela la gestión del mismo día. El historial (`hermes.cobro_seguimiento_evento`) es solo de inserción: un trigger bloquea UPDATE y DELETE.
 
+## Casos límite
+
+- Un pedido sin partidas no anuladas cuenta como no pagado: su `comprobante_pago` queda en `espera_pago`, nunca en `falta`.
+- Los pedidos de otras categorías no devuelven fila: la ausencia significa «sin requisitos».
+- «Cobrar hoy»: la última fecha programada no caduca; si pasó y hay deuda, el cliente vuelve a tocar cada día hasta gestionarlo o reprogramar.
+- Las acciones de excepción y cobro exigen `hermes.rol_actual()` (gerente/admin con `hermes_acceso`).
+
 ## Cambios a tener en cuenta
 
 - `hermes.pago.confirmacion_humana` ahora exime a `RECHAZADO`: un rechazo no es una confirmación. El actor queda en `rechazado_por` / `rechazado_en` (columnas nuevas).

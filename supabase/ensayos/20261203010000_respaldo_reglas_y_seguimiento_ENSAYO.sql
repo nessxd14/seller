@@ -22,6 +22,34 @@
 --    pagos de Hermes (public.caja_notificar solo lo usan los eventos de caja-almacén), así que
 --    hermes.rechazar_pago no notifica.
 
+-- Reglas de respaldo compartidas (Seller + Conciliador), excepciones «No se requiere»,
+-- seguimiento de cobro («Cobrar hoy»), revisión de pedido y rechazo de pagos de Hermes.
+-- Requiere 20261201144144_pedido_adjuntos.sql, 20261202000816_pedido_adjuntos_tipo_documento.sql
+-- y 20261202222438_pedido_adjuntos_expediente.sql (aplicadas) y el esquema hermes de producción.
+-- Pendiente de ensayar y aplicar por Ness: no se aplica desde el agente.
+--
+-- Decisiones que conviene revisar antes de aplicar:
+--  · «Despachado» (para «documentos pendientes») es el mismo criterio del Conciliador: el pedido
+--    tiene al menos una partida no anulada con hermes.v_partida_estado.fecha_entrega not null
+--    (la fija hermes.sincronizar_entrega_pedido al entregar) y el pedido no está CANCELADO.
+--    No se materializa aquí: el Conciliador filtra con pedido_respaldo_resumen().pendientes > 0.
+--  · hermes.pago.confirmacion_humana exigía confirmado_por/confirmado_en en todo estado distinto de
+--    PROPUESTO. Un rechazo no es una confirmación, así que RECHAZADO queda exento y el actor se
+--    guarda en rechazado_por/rechazado_en.
+--  · Un pedido sin partidas no anuladas cuenta como no pagado: su comprobante_pago queda en
+--    espera_pago (nunca en falta) hasta que exista una partida y se salde. Un sobrepago cuenta como pagado.
+--  · Los pedidos de categorías fuera de TIENDA/INSTITUCIONAL/CORPORATIVO/MAYOR no devuelven fila:
+--    quien consulte debe leer la ausencia como «sin requisitos».
+--  · «Cobrar hoy»: la última fecha programada no caduca; si pasó y el cliente sigue con deuda,
+--    vuelve a tocar cada día hasta gestionarlo o programar otra fecha.
+--  · Las acciones de excepción y de cobro exigen hermes.rol_actual() (gerente/admin con hermes_acceso),
+--    igual que hermes.confirmar_pago; la lectura también admite los roles de lectura de pedido-adjuntos.
+--  · Antes de aplicar, revisar en la base real los triggers de hermes.pago y public.perfil
+--    (el trigger de auditoría de pagos no compara rechazado_por/rechazado_en).
+--  · TODO: avisar a caja cuando se rechaza un pago de Hermes. No existe un auxiliar de aviso para
+--    pagos de Hermes (public.caja_notificar solo lo usan los eventos de caja-almacén), así que
+--    hermes.rechazar_pago no notifica.
+
 begin;
 
 -- 1. Reglas de requisitos: única fuente de verdad ----------------------------------------------
@@ -570,6 +598,9 @@ begin
   end if;
   perform 1 from hermes.cliente c where c.id = v_pago.cliente_id for update;
   select p.estado::text as estado into v_pago from hermes.pago p where p.id = p_pago_id for update;
+  if not found then
+    raise exception 'Pago % no existe', p_pago_id using errcode = 'P0002';
+  end if;
   if v_pago.estado <> 'PROPUESTO' then
     raise exception 'El pago % está en estado % y no se puede rechazar', p_pago_id, v_pago.estado
       using errcode = 'PT409';
@@ -600,6 +631,9 @@ begin
   end if;
   perform 1 from hermes.cliente c where c.id = v_pago.cliente_id for update;
   select p.estado::text as estado into v_pago from hermes.pago p where p.id = p_pago_id for update;
+  if not found then
+    raise exception 'Pago % no existe', p_pago_id using errcode = 'P0002';
+  end if;
   if v_pago.estado <> 'RECHAZADO' then
     raise exception 'El pago % está en estado % y no se puede reabrir', p_pago_id, v_pago.estado
       using errcode = 'PT409';
