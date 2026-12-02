@@ -21,17 +21,19 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
   const campo = screen.getByLabelText('Archivos de respaldo')
   const tipo = screen.getByRole('combobox', { name: 'Tipo de documento' })
   expect(screen.queryByRole('option', { name: 'Orden de servicios' })).toBeNull()
+  expect(screen.getByRole('option', { name: 'Acta de entrega / Constancia de recepción de entrega' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: /^Constancia de recepción$/ })).toBeNull()
   fireEvent.change(campo, { target: { files: [pdf] } })
   expect((await screen.findByRole('alert')).textContent).toContain('Selecciona el tipo de documento')
 
   fireEvent.change(tipo, { target: { value: 'acta_entrega' } })
   fireEvent.change(campo, { target: { files: [pdf] } })
-  expect(await screen.findByText(/Acta de entrega · PDF/)).toBeTruthy()
+  expect(await screen.findByText(/Constancia de recepción de entrega · PDF/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Añadir otro documento' }))
-  fireEvent.change(tipo, { target: { value: 'constancia_recepcion' } })
+  fireEvent.change(tipo, { target: { value: 'factura' } })
   fireEvent.change(campo, { target: { files: [foto] } })
   expect(await screen.findByText('Documentos por guardar')).toBeTruthy()
-  expect(await screen.findByText(/Constancia de recepción · HEIC/)).toBeTruthy()
+  expect(await screen.findByText(/Factura · HEIC/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
 
   expect((await screen.findByRole('alert')).textContent).toContain('recepcion.heic')
@@ -41,7 +43,7 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
   const intento = repository.subir.mock.calls[1][1]
   expect(repository.subir.mock.calls[0][1].tipoDocumento).toBe('acta_entrega')
   expect(intento.tipo).toBe('image/heic')
-  expect(intento.tipoDocumento).toBe('constancia_recepcion')
+  expect(intento.tipoDocumento).toBe('factura')
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Documentos cargados' }).getAttribute('aria-selected')).toBe('true'))
@@ -49,13 +51,15 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
   expect(repository.subir.mock.lastCall).toEqual(['706', intento])
 })
 
-it('guarda el título institucional y vincula las páginas y la recepción a su solicitud', async () => {
+it('guarda el título institucional, la solicitud y su recepción en un solo grupo', async () => {
   repository.listar.mockResolvedValue([])
   repository.consultarTituloProceso.mockResolvedValue('')
   repository.guardarTituloProceso.mockResolvedValue('Compra de material')
   repository.subir.mockResolvedValue(undefined)
   render(<PedidoAdjuntosDialog pedido={{ id: '706', number: 'PED-706', customerName: 'Cliente de prueba', channel: 'institucional' }} readOnly={false} onClose={vi.fn()} onGuardados={vi.fn()} />)
   const tipo = screen.getByLabelText('Tipo de documento')
+  expect(screen.getByRole('option', { name: 'Solicitud de pago / Recepción de solicitud de pago' })).toBeTruthy()
+  expect(screen.queryByRole('option', { name: /^Constancia de recepción de la solicitud$/ })).toBeNull()
   fireEvent.change(tipo, { target: { value: 'solicitud_pago' } })
   expect((screen.getByRole('button', { name: 'Seleccionar archivos' }) as HTMLButtonElement).disabled).toBe(true)
   const titulo = screen.getByLabelText(/Título del proceso de compra/) as HTMLInputElement
@@ -66,17 +70,39 @@ it('guarda el título institucional y vincula las páginas y la recepción a su 
   const campo = screen.getByLabelText('Archivos de respaldo')
   fireEvent.change(campo, { target: { files: [foto('carta-1.heic'), foto('carta-2.heic')] } })
   await screen.findByText('carta-2.heic')
-  fireEvent.click(screen.getByRole('button', { name: 'Añadir otro documento' }))
-  fireEvent.change(tipo, { target: { value: 'recepcion_solicitud' } })
-  const opcion = (screen.getByRole('option', { name: 'Solicitud A' }) as HTMLOptionElement).value
-  fireEvent.change(screen.getByLabelText('Solicitud de pago asociada'), { target: { value: opcion } })
   fireEvent.change(campo, { target: { files: [foto('recibido.heic')] } })
   await screen.findByText('recibido.heic')
   fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
   await waitFor(() => expect(repository.subir).toHaveBeenCalledTimes(3))
   expect(repository.guardarTituloProceso).toHaveBeenCalledWith('706', 'Compra de material')
-  expect(repository.subir.mock.calls.map(([, item]) => [item.tipoDocumento, item.documentoId, item.solicitudId])).toEqual([
-    ['solicitud_pago', opcion, undefined], ['solicitud_pago', opcion, undefined],
-    ['recepcion_solicitud', expect.any(String), opcion],
+  const documentos = repository.subir.mock.calls.map(([, item]) => item)
+  expect(documentos.every((item) => item.tipoDocumento === 'solicitud_pago')).toBe(true)
+  expect(new Set(documentos.map((item) => item.documentoId)).size).toBe(1)
+})
+
+it('muestra la recepción anterior dentro de su solicitud y permite ampliar el grupo original', async () => {
+  const datos = { tipo: 'image/heic', bytes: 2, creadoEn: '2026-12-02T15:00:00Z' }
+  repository.listar.mockResolvedValue([
+    { ...datos, ruta: '706/recepcion', nombre: 'recibido.heic', tipoDocumento: 'recepcion_solicitud', documentoId: 'recepcion-id', solicitudId: 'solicitud-id' },
+    { ...datos, ruta: '706/carta', nombre: 'carta.heic', tipoDocumento: 'solicitud_pago', documentoId: 'solicitud-id', referencia: 'Solicitud A' },
+    { ...datos, ruta: '706/constancia', nombre: 'entrega.heic', tipoDocumento: 'constancia_recepcion', documentoId: 'entrega-id', referencia: 'Constancia A' },
   ])
+  repository.consultarTituloProceso.mockResolvedValue('Compra de material')
+  repository.subir.mockResolvedValue(undefined)
+  render(<PedidoAdjuntosDialog pedido={{ id: '706', number: 'PED-706', customerName: 'Cliente de prueba', channel: 'institucional' }} readOnly={false} onClose={vi.fn()} onGuardados={vi.fn()} />)
+  fireEvent.click(screen.getByRole('tab', { name: 'Documentos cargados' }))
+  fireEvent.click(await screen.findByText('Solicitud A', { exact: true }))
+  const grupo = screen.getByText('Solicitud A', { exact: true }).closest('details')!
+  expect(grupo.textContent).toContain('2 archivos')
+  expect(grupo.textContent).toContain('carta.heic')
+  expect(grupo.textContent).toContain('recibido.heic')
+  expect(screen.getAllByText('recibido.heic')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Añadir archivos a Constancia A' }))
+  expect((screen.getByLabelText('Tipo de documento') as HTMLSelectElement).value).toBe('acta_entrega')
+  fireEvent.change(screen.getByLabelText('Archivos de respaldo'), { target: { files: [new File(['prueba'], 'pagina.heic')] } })
+  await screen.findByText('pagina.heic')
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
+  await waitFor(() => expect(repository.subir).toHaveBeenCalledWith('706', expect.objectContaining({
+    tipoDocumento: 'constancia_recepcion', documentoId: 'entrega-id', referencia: 'Constancia A',
+  })))
 })
