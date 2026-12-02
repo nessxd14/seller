@@ -1,4 +1,4 @@
-import { esTipoDocumentoPedido, type PedidoAdjunto, type PedidoAdjuntosRepository } from '../../domain/orders/pedidoAdjuntos'
+import { esTipoDocumentoPedido, type EstadoRequisitoRespaldo, type EstadoRespaldo, type PedidoAdjunto, type PedidoAdjuntosRepository } from '../../domain/orders/pedidoAdjuntos'
 import { porLotes } from './paginacion'
 import { supabase } from './supabaseClient'
 
@@ -8,6 +8,13 @@ type FilaAdjunto = Pick<PedidoAdjunto, 'ruta' | 'nombre' | 'tipo' | 'bytes'> & {
   creado_en: string; tipo_documento: string | null; documento_id: string | null; referencia: string | null; solicitud_id: string | null
 }
 type ConteoAdjunto = { pedido_id: string; cantidad: number }
+type FilaRequisito = {
+  requisito: string; etiqueta: string; obligatorio: boolean; opcional: boolean; estado: EstadoRequisitoRespaldo
+  documentos: number; excepcion_motivo: string | null; excepcion_por: string | null; pagado: boolean
+}
+type FilaResumen = {
+  total: number; cumplidos: number; completo: boolean; falta_obligatorio: boolean; pendientes: number; espera_pago: boolean
+}
 
 export const pedidoAdjuntosSupabase: PedidoAdjuntosRepository = {
   async contar(ids) {
@@ -73,5 +80,27 @@ export const pedidoAdjuntosSupabase: PedidoAdjuntosRepository = {
     const { data, error } = await supabase.rpc('pedido_adjuntos_guardar_proceso', { p_pedido_id: pedidoId, p_titulo: titulo })
     if (error) throw error
     return typeof data === 'string' ? data : ''
+  },
+  async consultarEstadoRespaldo(pedidoId) {
+    const ids = [pedidoId]
+    const [requisitos, resumen] = await Promise.all([
+      supabase.rpc('pedido_respaldo_estado', { p_pedido_ids: ids }),
+      supabase.rpc('pedido_respaldo_resumen', { p_pedido_ids: ids }),
+    ])
+    if (requisitos.error) throw requisitos.error
+    if (resumen.error) throw resumen.error
+    const [fila] = (resumen.data ?? []) as FilaResumen[]
+    if (!fila) throw new Error('El pedido no tiene resumen de respaldo.')
+    return {
+      requisitos: ((requisitos.data ?? []) as FilaRequisito[]).map((r) => ({
+        requisito: r.requisito, etiqueta: r.etiqueta, obligatorio: r.obligatorio, opcional: r.opcional,
+        estado: r.estado, documentos: r.documentos, pagado: r.pagado,
+        excepcionMotivo: r.excepcion_motivo, excepcionPor: r.excepcion_por,
+      })),
+      resumen: {
+        total: fila.total, cumplidos: fila.cumplidos, completo: fila.completo,
+        faltaObligatorio: fila.falta_obligatorio, pendientes: fila.pendientes, esperaPago: fila.espera_pago,
+      },
+    } satisfies EstadoRespaldo
   },
 }

@@ -53,6 +53,35 @@ export interface AdjuntoPendiente extends DatosDocumentoPedido {
   tipoDocumento?: TipoDocumentoPedido
 }
 
+// Estado del respaldo según las reglas del servidor (pedido_respaldo_estado / pedido_respaldo_resumen).
+export type EstadoRequisitoRespaldo = 'cargado' | 'falta' | 'espera_pago' | 'no_requerido' | 'opcional_vacio'
+
+export interface RequisitoRespaldo {
+  requisito: string
+  etiqueta: string
+  obligatorio: boolean
+  opcional: boolean
+  estado: EstadoRequisitoRespaldo
+  documentos: number
+  excepcionMotivo: string | null
+  excepcionPor: string | null
+  pagado: boolean
+}
+
+export interface ResumenRespaldo {
+  total: number
+  cumplidos: number
+  completo: boolean
+  faltaObligatorio: boolean
+  pendientes: number
+  esperaPago: boolean
+}
+
+export interface EstadoRespaldo {
+  requisitos: RequisitoRespaldo[]
+  resumen: ResumenRespaldo
+}
+
 export interface PedidoAdjuntosRepository {
   contar(ids: readonly string[]): Promise<Record<string, number>>
   listar(pedidoId: string): Promise<PedidoAdjunto[]>
@@ -60,6 +89,8 @@ export interface PedidoAdjuntosRepository {
   descargar(ruta: string): Promise<Blob>
   consultarTituloProceso(pedidoId: string): Promise<string>
   guardarTituloProceso(pedidoId: string, titulo: string): Promise<string>
+  // El canal solo lo usa la implementación mock; Supabase lo resuelve con la categoría del pedido.
+  consultarEstadoRespaldo(pedidoId: string, canal: SalesChannel): Promise<EstadoRespaldo>
 }
 
 export const admiteAdjuntos = (canal: SalesChannel) =>
