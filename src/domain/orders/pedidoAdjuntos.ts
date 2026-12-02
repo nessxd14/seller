@@ -1,17 +1,36 @@
 import type { SalesChannel } from '../common/types'
 
+export const tiposDocumentoPedido = {
+  orden_compra: 'Orden de compra',
+  contrato: 'Contrato',
+  acta_entrega: 'Acta de entrega',
+  constancia_recepcion: 'Constancia de recepción',
+  factura: 'Factura',
+  voucher_pago: 'Voucher de pago',
+  foto_cheque: 'Foto del cheque',
+} as const
+
+export type TipoDocumentoPedido = keyof typeof tiposDocumentoPedido
+
+export const esTipoDocumentoPedido = (valor: unknown): valor is TipoDocumentoPedido =>
+  typeof valor === 'string' && Object.hasOwn(tiposDocumentoPedido, valor)
+
+export const requiereTipoDocumentoPedido = (canal: SalesChannel) => canal === 'institucional' || canal === 'corporativo'
+
 export interface PedidoAdjunto {
   ruta: string
   nombre: string
   tipo: string | null
   bytes: number | null
   creadoEn: string
+  tipoDocumento: TipoDocumentoPedido | null
 }
 
 export interface AdjuntoPendiente {
   id: string
   archivo: File
   tipo: string
+  tipoDocumento?: TipoDocumentoPedido
 }
 
 export interface PedidoAdjuntosRepository {
@@ -22,7 +41,7 @@ export interface PedidoAdjuntosRepository {
 }
 
 export const admiteAdjuntos = (canal: SalesChannel) =>
-  canal === 'institucional' || canal === 'corporativo' || canal === 'retail'
+  requiereTipoDocumentoPedido(canal) || canal === 'retail'
 
 // Debe coincidir con file_size_limit y allowed_mime_types del bucket pedido-adjuntos.
 export const ADJUNTO_MAX_MB = 10

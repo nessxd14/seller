@@ -37,7 +37,7 @@ import { DetallePedidoModal } from './detalle/DetallePedidoModal'
 import { Chip, type ChipTone } from './detalle/Chip'
 import { EditarPedidoView } from './edicion/EditarPedidoView'
 import { priceForOrderChannel } from './edicion/canal'
-import { admiteAdjuntos } from '../../domain/orders/pedidoAdjuntos'
+import { admiteAdjuntos, requiereTipoDocumentoPedido } from '../../domain/orders/pedidoAdjuntos'
 import { PedidoAdjuntosDialog, PedidoAdjuntosPanel } from './detalle/PedidoAdjuntos'
 
 type SortKey = 'number' | 'customerName' | 'channel' | 'status' | 'total' | 'createdAt'
@@ -409,7 +409,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     {(orderBalance?.aplicadoPedido ?? 0) > 0 && <div className="credit-payment-summary"><strong>Saldo a favor aplicado: Bs {orderBalance!.aplicadoPedido.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span>Pendiente sin pagos en revisión: Bs {orderBalance!.pedidoPendiente.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>}
     <h3>Anticipos</h3>{advances.length ? <div className="timeline">{advances.map((advance) => <div key={advance.id}><HandCoins /><span><strong>{formatMoney(money(advance.amountCents))} · {advance.method ? (metodoPagoLabel[advance.method] ?? advance.method) : '—'}</strong><small>{new Date(advance.at).toLocaleString('es-BO')}</small></span></div>)}</div> : <FeatureState type="empty" text="Sin anticipos registrados" />}{featureFlags.supabase && !sessionId && <p className="mock-note">Caja cerrada — abrí la caja para poder registrar un anticipo.</p>}
   </> : null
-  const respaldoNode = selected && admiteAdjuntos(selected.channel) ? <PedidoAdjuntosPanel key={selected.id} pedidoId={selected.id} revision={revisionAdjuntos} onAdjuntar={readOnly ? undefined : () => setPedidoAdjuntos(selected)} /> : null
+  const respaldoNode = selected && admiteAdjuntos(selected.channel) ? <PedidoAdjuntosPanel key={selected.id} pedidoId={selected.id} revision={revisionAdjuntos} mostrarTipo={requiereTipoDocumentoPedido(selected.channel)} onAdjuntar={readOnly ? undefined : () => setPedidoAdjuntos(selected)} /> : null
   const documentosNode = selected ? <>
     <div className="panel-top-actions"><button className="secondary-button" onClick={()=>setOrderDoc(selected)}><FileDown /> Pedido A4</button><button className="secondary-button" disabled={selected.status === 'cancelled' || !selected.lines.some((line) => !lineaInactiva(line.lineStatus))} title="Registro manual de cantidades y firmas de esta entrega" onClick={()=>setDeliveryNote(selected)}><FileDown /> Nota de entrega A4</button></div>
     {respaldoNode}
