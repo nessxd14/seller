@@ -6,11 +6,13 @@ import { PGlite } from '@electric-sql/pglite'
 const db = new PGlite()
 const migracion = await readFile(new URL('../migrations/20261201144144_pedido_adjuntos.sql', import.meta.url), 'utf8')
 const ensayo = await readFile(new URL('../ensayos/20261201144144_pedido_adjuntos_ENSAYO.sql', import.meta.url), 'utf8')
+const migracionTipo = await readFile(new URL('../migrations/20261202000816_pedido_adjuntos_tipo_documento.sql', import.meta.url), 'utf8')
+const ensayoTipo = await readFile(new URL('../ensayos/20261202000816_pedido_adjuntos_tipo_documento_ENSAYO.sql', import.meta.url), 'utf8')
 const consulta = async (sql, parametros) => (await db.query(sql, parametros)).rows
 const archivo = '00112233-4455-4789-abcd-112233445566'
-const insertar = (ruta) => db.query(`
+const insertar = (ruta, tipoDocumento) => db.query(`
   insert into storage.objects (bucket_id, name, metadata, user_metadata)
-  values ('pedido-adjuntos', $1, '{"mimetype":"application/pdf","size":71}', '{"nombre":"Recepción firmada.pdf"}')`, [ruta])
+  values ('pedido-adjuntos', $1, '{"mimetype":"application/pdf","size":71}', $2::jsonb)`, [ruta, JSON.stringify({nombre:'Recepción firmada.pdf',tipo_documento:tipoDocumento})])
 const rol = (valor) => consulta("select set_config('seller_test.rol', $1, false)", [valor])
 
 try {
@@ -41,6 +43,10 @@ try {
   await db.exec('rollback')
   assert.equal((await consulta("select count(*)::int as n from storage.buckets where id = 'pedido-adjuntos'"))[0].n, 0)
   await db.exec(migracion)
+  await assert.rejects(db.exec(ensayoTipo), /ENSAYO tipo-documento OK/)
+  await db.exec('rollback')
+  assert.equal((await consulta("select to_regprocedure('public.pedido_adjuntos_listar_documentos(bigint,text)') as firma"))[0].firma, null)
+  await db.exec(migracionTipo)
   const [bucket] = await consulta("select * from storage.buckets where id = 'pedido-adjuntos'")
   assert.equal(bucket.public, false)
   assert.equal(Number(bucket.file_size_limit), 10 * 1024 ** 2)
@@ -49,7 +55,9 @@ try {
 
   await db.exec('set role authenticated')
   await rol('vendedor')
-  for (const id of [1, 3, 10]) await insertar(`${id}/${archivo}`)
+  await insertar(`1/${archivo}`, 'acta_entrega')
+  await insertar(`3/${archivo}`)
+  await insertar(`10/${archivo}`, 'orden_servicios')
   for (const ruta of [`2/${archivo}`, `99/${archivo}`, `1/otra/${archivo}`, `100000000000000000001/${archivo}`, 'invalido']) {
     await assert.rejects(insertar(ruta), {code:'42501'})
   }
@@ -63,15 +71,20 @@ try {
 
   await rol('auditor')
   assert.equal((await consulta('select nombre from public.pedido_adjuntos_listar(1)'))[0].nombre, 'Recepción firmada.pdf')
+  assert.equal((await consulta('select tipo_documento from public.pedido_adjuntos_listar_documentos(1)'))[0].tipo_documento, 'acta_entrega')
+  assert.equal((await consulta('select tipo_documento from public.pedido_adjuntos_listar_documentos(3)'))[0].tipo_documento, null)
+  assert.equal((await consulta('select tipo_documento from public.pedido_adjuntos_listar_documentos(10)'))[0].tipo_documento, null)
   await assert.rejects(insertar('1/00000000-0000-4000-8000-000000000000'), {code:'42501'})
   for (const perfil of ['', 'cajero', 'reponedor']) {
     await rol(perfil)
     assert.equal((await consulta('select * from public.pedido_adjuntos_listar(1)')).length, 0)
+    assert.equal((await consulta('select * from public.pedido_adjuntos_listar_documentos(1)')).length, 0)
     assert.equal((await consulta('select * from public.pedido_adjuntos_conteos(array[1,3]::bigint[])')).length, 0)
   }
   await db.exec('set role anon')
   assert.equal((await consulta('select * from storage.objects')).length, 0)
   await assert.rejects(db.exec('select * from public.pedido_adjuntos_listar(1)'), {code:'42501'})
+  await assert.rejects(db.exec('select * from public.pedido_adjuntos_listar_documentos(1)'), {code:'42501'})
   await assert.rejects(insertar(`1/${archivo}`), {code:'42501'})
 
   await db.exec('set role authenticated')
@@ -84,12 +97,15 @@ try {
   const segunda = await consulta('select * from public.pedido_adjuntos_listar(1, $1)', [primera.at(-1).ruta])
   assert.equal(primera.length, 100)
   assert.deepEqual(segunda.map(({ ruta }) => ruta), [`1/${archivo}`])
+  const primeraTipada = await consulta('select ruta, tipo_documento from public.pedido_adjuntos_listar_documentos(1)')
+  assert.deepEqual(primeraTipada, primera.map(({ ruta }) => ({ ruta, tipo_documento: null })))
+  assert.deepEqual(await consulta('select ruta, tipo_documento from public.pedido_adjuntos_listar_documentos(1, $1)', [primeraTipada.at(-1).ruta]), [{ ruta: `1/${archivo}`, tipo_documento: 'acta_entrega' }])
   const conteos = await consulta('select * from public.pedido_adjuntos_conteos(array[1,2,3,10,1]::bigint[]) order by pedido_id')
   assert.deepEqual(conteos, [{pedido_id:'1', cantidad:101}, {pedido_id:'10', cantidad:1}, {pedido_id:'3', cantidad:1}])
   assert.equal((await consulta('select * from public.pedido_adjuntos_listar(2)')).length, 0)
   await db.exec('delete from public.pedido where id=2')
   assert.equal((await consulta('select * from public.pedido where id=2')).length, 0)
-  console.log('Pedido adjuntos OK. Ensayo revertido, permisos por rol y canal, protección de respaldo y paginación.')
+  console.log('Pedido adjuntos OK. Ensayos revertidos, tipos documentales, permisos, protección de respaldo y paginación.')
 } finally {
   await db.close()
 }

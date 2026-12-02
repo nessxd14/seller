@@ -1,10 +1,10 @@
-import type { PedidoAdjunto, PedidoAdjuntosRepository } from '../../domain/orders/pedidoAdjuntos'
+import { esTipoDocumentoPedido, type PedidoAdjunto, type PedidoAdjuntosRepository } from '../../domain/orders/pedidoAdjuntos'
 import { porLotes } from './paginacion'
 import { supabase } from './supabaseClient'
 
 const bucket = () => supabase.storage.from('pedido-adjuntos')
 const TAMANO_PAGINA = 100
-type FilaAdjunto = Omit<PedidoAdjunto, 'creadoEn'> & { creado_en: string }
+type FilaAdjunto = Omit<PedidoAdjunto, 'creadoEn' | 'tipoDocumento'> & { creado_en: string; tipo_documento: string | null }
 type ConteoAdjunto = { pedido_id: string; cantidad: number }
 
 export const pedidoAdjuntosSupabase: PedidoAdjuntosRepository = {
@@ -21,24 +21,27 @@ export const pedidoAdjuntosSupabase: PedidoAdjuntosRepository = {
     const archivos: PedidoAdjunto[] = []
     let cursor = ''
     for (;;) {
-      const { data, error } = await supabase.rpc('pedido_adjuntos_listar', {
+      const { data, error } = await supabase.rpc('pedido_adjuntos_listar_documentos', {
         p_pedido_id: pedidoId, p_despues_de: cursor,
       })
       if (error) throw error
       const filas = (data ?? []) as FilaAdjunto[]
-      archivos.push(...filas.map(({ creado_en, ...fila }) => ({ ...fila, creadoEn: creado_en })))
+      archivos.push(...filas.map(({ creado_en, tipo_documento, ...fila }) => ({
+        ...fila, creadoEn: creado_en, tipoDocumento: esTipoDocumentoPedido(tipo_documento) ? tipo_documento : null,
+      })))
       if (filas.length < TAMANO_PAGINA) break
       cursor = filas[filas.length - 1].ruta
     }
     return archivos.sort((a, b) => b.creadoEn.localeCompare(a.creadoEn))
   },
 
-  async subir(pedidoId, { id, archivo, tipo }) {
+  async subir(pedidoId, { id, archivo, tipo, tipoDocumento }) {
     const ruta = `${pedidoId}/${id}`
     const storage = bucket()
     const contenido = archivo.type === tipo ? archivo : archivo.slice(0, archivo.size, tipo)
     const { error } = await storage.upload(ruta, contenido, {
-      cacheControl: '0', upsert: false, metadata: { nombre: archivo.name },
+      cacheControl: '0', upsert: false,
+      metadata: { nombre: archivo.name, ...(tipoDocumento ? { tipo_documento: tipoDocumento } : {}) },
     })
     if (error) {
       // Si se perdió la respuesta de una carga, el mismo UUID identifica el objeto ya guardado.

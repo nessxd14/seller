@@ -31,6 +31,11 @@
 
 .modal.commercial-modal.ped-adjunto-modal { width: min(530px, calc(100vw - 28px)); }
 .ped-adjunto-modal .modal-body { display: grid; gap: 13px; }
+.ped-adjunto-tipo { display: grid; gap: 5px; min-width: 0; }
+.ped-adjunto-tipo label { color: #142033; font-size: 14px; font-weight: 700; }
+.ped-adjunto-tipo select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #aac1eb; border-radius: 9px; background: #fff; color: #142033; }
+.ped-adjunto-tipo select[aria-invalid="true"] { border-color: #a0362a; }
+.ped-adjunto-tipo .ped-adjunto-nota { margin: 0; }
 .ped-adjunto-panel { margin: 14px 0; padding: 14px; border: 1px solid #e5dfd5; border-radius: 12px; background: #fff; }
 .ped-documentos:has(> .ped-adjunto-panel) > .panel-top-actions { margin-bottom: 0; }
 .ped-documentos > .ped-adjunto-panel { margin-top: 0; }
@@ -84,4 +89,5 @@ ul.ped-adjunto-error { padding-left: 18px; }
 @media (max-width: 480px) {
   .modal.ped-adjunto-modal > :is(header, .modal-body, .modal-actions) { padding: 12px; }
   .ped-adjunto-lista .ped-adjunto-icono-boton { min-width: 44px; min-height: 44px; }
+  .ped-adjunto-tipo select { font-size: 16px; }
 }
