@@ -8,11 +8,13 @@ const migracion = await readFile(new URL('../migrations/20261201144144_pedido_ad
 const ensayo = await readFile(new URL('../ensayos/20261201144144_pedido_adjuntos_ENSAYO.sql', import.meta.url), 'utf8')
 const migracionTipo = await readFile(new URL('../migrations/20261202000816_pedido_adjuntos_tipo_documento.sql', import.meta.url), 'utf8')
 const ensayoTipo = await readFile(new URL('../ensayos/20261202000816_pedido_adjuntos_tipo_documento_ENSAYO.sql', import.meta.url), 'utf8')
+const migracionExpediente = await readFile(new URL('../migrations/20261202222438_pedido_adjuntos_expediente.sql', import.meta.url), 'utf8')
+const ensayoExpediente = await readFile(new URL('../ensayos/20261202222438_pedido_adjuntos_expediente_ENSAYO.sql', import.meta.url), 'utf8')
 const consulta = async (sql, parametros) => (await db.query(sql, parametros)).rows
 const archivo = '00112233-4455-4789-abcd-112233445566'
-const insertar = (ruta, tipoDocumento) => db.query(`
+const insertar = (ruta, tipoDocumento, datos = {}) => db.query(`
   insert into storage.objects (bucket_id, name, metadata, user_metadata)
-  values ('pedido-adjuntos', $1, '{"mimetype":"application/pdf","size":71}', $2::jsonb)`, [ruta, JSON.stringify({nombre:'Recepción firmada.pdf',tipo_documento:tipoDocumento})])
+  values ('pedido-adjuntos', $1, '{"mimetype":"application/pdf","size":71}', $2::jsonb)`, [ruta, JSON.stringify({nombre:'Recepción firmada.pdf',tipo_documento:tipoDocumento,...datos})])
 const rol = (valor) => consulta("select set_config('seller_test.rol', $1, false)", [valor])
 
 try {
@@ -105,7 +107,46 @@ try {
   assert.equal((await consulta('select * from public.pedido_adjuntos_listar(2)')).length, 0)
   await db.exec('delete from public.pedido where id=2')
   assert.equal((await consulta('select * from public.pedido where id=2')).length, 0)
-  console.log('Pedido adjuntos OK. Ensayos revertidos, tipos documentales, permisos, protección de respaldo y paginación.')
+  await db.exec('reset role')
+  await assert.rejects(db.exec(ensayoExpediente), /ENSAYO expediente OK/)
+  await db.exec('rollback')
+  assert.equal((await consulta("select to_regclass('seller_adjuntos.proceso_compra') as tabla"))[0].tabla, null)
+  await db.exec(migracionExpediente)
+  await db.exec("insert into public.pedido values (21,'INSTITUCIONAL','ABIERTO'), (22,'MAYOR','ABIERTO'), (23,'CORPORATIVO','ABIERTO'), (24,'INSTITUCIONAL','ABIERTO')")
+  await db.exec('set role authenticated')
+  await rol('vendedor')
+  const grupo = '0d31a1a0-5e7b-4f31-8fb8-9f86be42526a'
+  const recepcion = '4f55d784-f74b-4eb3-b649-21edb6d4baab'
+  const ruta = (pedido, secuencia) => `${pedido}/00000000-0000-4000-8000-${String(secuencia).padStart(12,'0')}`
+  await assert.rejects(insertar(ruta(21, 1), 'solicitud_pago', {documento_id:grupo}), {code:'42501'})
+  await assert.rejects(db.exec("select public.pedido_adjuntos_guardar_proceso(21, '')"), {code:'42501'})
+  await assert.rejects(db.exec("select public.pedido_adjuntos_guardar_proceso(22, 'Prueba')"), {code:'42501'})
+  await db.exec("select public.pedido_adjuntos_guardar_proceso(21, 'Adquisición de material')")
+  assert.equal((await consulta('select public.pedido_adjuntos_titulo_proceso(21) as titulo'))[0].titulo, 'Adquisición de material')
+  await insertar(ruta(21, 1), 'solicitud_pago', {documento_id:grupo,referencia:'Solicitud A'})
+  await insertar(ruta(21, 2), 'solicitud_pago', {documento_id:grupo,referencia:'Solicitud A'})
+  await insertar(ruta(21, 3), 'recepcion_solicitud', {documento_id:recepcion,solicitud_id:grupo})
+  await assert.rejects(insertar(ruta(24, 3), 'recepcion_solicitud', {documento_id:recepcion,solicitud_id:grupo}), {code:'42501'})
+  await assert.rejects(insertar(ruta(21, 4), 'comprobante_sigep', {documento_id:recepcion}), {code:'42501'})
+  await insertar(ruta(21, 4), 'comprobante_sigep', {documento_id:'80378cc8-99c2-4050-bab7-a51852c4252e'})
+  await assert.rejects(insertar(ruta(22, 1), 'orden_compra', {documento_id:grupo}), {code:'42501'})
+  await insertar(ruta(22, 2), 'acta_entrega', {documento_id:grupo})
+  await assert.rejects(insertar(ruta(23, 1), 'comprobante_sigep', {documento_id:grupo}), {code:'42501'})
+  await insertar(ruta(23, 2), 'comprobante_pago', {documento_id:grupo})
+  assert.equal((await consulta('select * from public.pedido_adjuntos_conteos(array[22]::bigint[])'))[0].cantidad, 1)
+  const documentos = await consulta('select * from public.pedido_adjuntos_listar_respaldo(21)')
+  assert.equal(documentos[0].referencia, 'Solicitud A')
+  assert.equal(documentos[0].documento_id, documentos[1].documento_id)
+  assert.equal(documentos[2].solicitud_id, grupo)
+  await rol('auditor')
+  assert.equal((await consulta('select public.pedido_adjuntos_titulo_proceso(21) as titulo'))[0].titulo, 'Adquisición de material')
+  await assert.rejects(db.exec("select public.pedido_adjuntos_guardar_proceso(21, 'No autorizado')"), {code:'42501'})
+  await rol('cajero')
+  assert.equal((await consulta('select * from public.pedido_adjuntos_listar_respaldo(21)')).length, 0)
+  assert.equal((await consulta('select public.pedido_adjuntos_titulo_proceso(21) as titulo'))[0].titulo, null)
+  await db.exec('set role anon')
+  await assert.rejects(db.exec('select * from public.pedido_adjuntos_listar_respaldo(21)'), {code:'42501'})
+  console.log('Pedido adjuntos OK. Ensayos revertidos, expediente, canales, permisos y paginación.')
 } finally {
   await db.close()
 }

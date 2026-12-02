@@ -8,6 +8,10 @@ export const tiposDocumentoPedido = {
   factura: 'Factura',
   voucher_pago: 'Voucher de pago',
   foto_cheque: 'Foto del cheque',
+  solicitud_pago: 'Solicitud de pago',
+  recepcion_solicitud: 'Constancia de recepción de la solicitud',
+  comprobante_sigep: 'Comprobante de pago SIGEP',
+  comprobante_pago: 'Comprobante de otro medio de pago',
 } as const
 
 export type TipoDocumentoPedido = keyof typeof tiposDocumentoPedido
@@ -15,9 +19,25 @@ export type TipoDocumentoPedido = keyof typeof tiposDocumentoPedido
 export const esTipoDocumentoPedido = (valor: unknown): valor is TipoDocumentoPedido =>
   typeof valor === 'string' && Object.hasOwn(tiposDocumentoPedido, valor)
 
-export const requiereTipoDocumentoPedido = (canal: SalesChannel) => canal === 'institucional' || canal === 'corporativo'
+export const requiereTipoDocumentoPedido = (canal: SalesChannel) => canal !== 'retail'
+export const tieneProcesoCompra = (canal: SalesChannel) => canal === 'institucional' || canal === 'corporativo'
+export const pagosPedido: readonly TipoDocumentoPedido[] = ['voucher_pago', 'foto_cheque', 'comprobante_sigep', 'comprobante_pago']
 
-export interface PedidoAdjunto {
+export function admiteTipoDocumento(canal: SalesChannel, tipo: TipoDocumentoPedido): boolean {
+  if (canal === 'retail') return false
+  if (canal === 'mayoreo') return tipo === 'acta_entrega' || (tipo !== 'comprobante_sigep' && pagosPedido.includes(tipo))
+  if (tipo === 'comprobante_sigep') return canal === 'institucional'
+  if (tipo === 'comprobante_pago') return canal === 'corporativo'
+  return true
+}
+
+interface DatosDocumentoPedido {
+  documentoId?: string | null
+  referencia?: string | null
+  solicitudId?: string | null
+}
+
+export interface PedidoAdjunto extends DatosDocumentoPedido {
   ruta: string
   nombre: string
   tipo: string | null
@@ -26,7 +46,7 @@ export interface PedidoAdjunto {
   tipoDocumento: TipoDocumentoPedido | null
 }
 
-export interface AdjuntoPendiente {
+export interface AdjuntoPendiente extends DatosDocumentoPedido {
   id: string
   archivo: File
   tipo: string
@@ -38,10 +58,12 @@ export interface PedidoAdjuntosRepository {
   listar(pedidoId: string): Promise<PedidoAdjunto[]>
   subir(pedidoId: string, pendiente: AdjuntoPendiente): Promise<void>
   descargar(ruta: string): Promise<Blob>
+  consultarTituloProceso(pedidoId: string): Promise<string>
+  guardarTituloProceso(pedidoId: string, titulo: string): Promise<string>
 }
 
 export const admiteAdjuntos = (canal: SalesChannel) =>
-  requiereTipoDocumentoPedido(canal) || canal === 'retail'
+  canal === 'institucional' || canal === 'corporativo' || canal === 'mayoreo' || canal === 'retail'
 
 // Debe coincidir con file_size_limit y allowed_mime_types del bucket pedido-adjuntos.
 export const ADJUNTO_MAX_MB = 10
