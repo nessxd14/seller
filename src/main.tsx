@@ -54,6 +54,7 @@ import './styles/pos-pedidos-cobros.css'
 import './styles/pos-cobro-trazabilidad.css'
 import './styles/pos-carrito-ligero.css'
 import './styles/pos-carrito-compacto.css'
+import './styles/pos-indicador-stock.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
