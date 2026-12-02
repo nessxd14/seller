@@ -11,10 +11,10 @@ export const pedidoAdjuntosMock: PedidoAdjuntosRepository = {
   async listar(id) {
     return archivosDelPedido(id).reverse().map(({ datos }) => datos)
   },
-  async subir(pedidoId, { id, archivo, tipo, tipoDocumento, documentoId, referencia, solicitudId }) {
+  async subir(pedidoId, { id, archivo, tipo, tipoDocumento, documentoId, referencia }) {
     const ruta = `${pedidoId}/${id}`
     if (!adjuntos.has(ruta)) {
-      const datos = { ruta, nombre: archivo.name, tipo, bytes: archivo.size, creadoEn: new Date().toISOString(), tipoDocumento: tipoDocumento ?? null, documentoId, referencia, solicitudId }
+      const datos = { ruta, nombre: archivo.name, tipo, bytes: archivo.size, creadoEn: new Date().toISOString(), tipoDocumento: tipoDocumento ?? null, documentoId, referencia }
       adjuntos.set(ruta, { datos, archivo })
     }
   },

@@ -3,12 +3,12 @@ import type { SalesChannel } from '../common/types'
 export const tiposDocumentoPedido = {
   orden_compra: 'Orden de compra',
   contrato: 'Contrato',
-  acta_entrega: 'Acta de entrega',
+  acta_entrega: 'Acta de entrega / Constancia de recepción de entrega',
   constancia_recepcion: 'Constancia de recepción',
   factura: 'Factura',
   voucher_pago: 'Voucher de pago',
   foto_cheque: 'Foto del cheque',
-  solicitud_pago: 'Solicitud de pago',
+  solicitud_pago: 'Solicitud de pago / Recepción de solicitud de pago',
   recepcion_solicitud: 'Constancia de recepción de la solicitud',
   comprobante_sigep: 'Comprobante de pago SIGEP',
   comprobante_pago: 'Comprobante de otro medio de pago',
@@ -18,6 +18,12 @@ export type TipoDocumentoPedido = keyof typeof tiposDocumentoPedido
 
 export const esTipoDocumentoPedido = (valor: unknown): valor is TipoDocumentoPedido =>
   typeof valor === 'string' && Object.hasOwn(tiposDocumentoPedido, valor)
+
+export function tipoDocumentoUnificado(tipo: TipoDocumentoPedido): TipoDocumentoPedido {
+  if (tipo === 'constancia_recepcion') return 'acta_entrega'
+  if (tipo === 'recepcion_solicitud') return 'solicitud_pago'
+  return tipo
+}
 
 export const requiereTipoDocumentoPedido = (canal: SalesChannel) => canal !== 'retail'
 export const tieneProcesoCompra = (canal: SalesChannel) => canal === 'institucional' || canal === 'corporativo'
@@ -34,7 +40,6 @@ export function admiteTipoDocumento(canal: SalesChannel, tipo: TipoDocumentoPedi
 interface DatosDocumentoPedido {
   documentoId?: string | null
   referencia?: string | null
-  solicitudId?: string | null
 }
 
 export interface PedidoAdjunto extends DatosDocumentoPedido {
@@ -44,6 +49,7 @@ export interface PedidoAdjunto extends DatosDocumentoPedido {
   bytes: number | null
   creadoEn: string
   tipoDocumento: TipoDocumentoPedido | null
+  solicitudId?: string | null
 }
 
 export interface AdjuntoPendiente extends DatosDocumentoPedido {
