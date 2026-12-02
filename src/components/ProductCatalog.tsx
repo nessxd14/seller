@@ -8,9 +8,11 @@ import { productRepository, listBrands, getStockBySucursalBatch, listFrecuentes 
 import { featureFlags } from '../config/featureFlags'
 import { catalogoLocal } from '../infrastructure/supabase/CatalogoLocal.supabase'
 import type { Product } from '../types'
+import type { CSSProperties } from 'react'
 import { ProductInfoPopover } from './ProductInfoPopover'
 import { isLineUnpriced } from '../domain/sales/priceCheck'
 import { agruparPorFamilia, esGrupoSinFamilia } from '../domain/catalog/agruparPorFamilia'
+import { ESTADOS_STOCK, ESTADO_STOCK_CONFIG, estadoStock, type EstadoStock } from '../domain/sales/stockIndicator'
 import { isExactProductCode, matchesProductQuery } from '../domain/catalog/productSearch'
 
 const money = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -38,7 +40,10 @@ const DEBOUNCE_BUSQUEDA_RED_MS = 300
 const STOCK_VIGENCIA_MS = 30_000
 const STOCK_DEBOUNCE_MS = 250
 
-interface StockEnCache { tienda: number; almacen: number; leidoEn: number }
+// Las cantidades "vendible" son lo que el cajero puede vender de verdad (el indicador usa esas).
+interface StockEnCache { tienda: number; almacen: number; tiendaVendible: number; almacenVendible: number; leidoEn: number }
+const MAX_DELAY_ENTRADA_MS = 400
+const DELAY_ENTRADA_PASO_MS = 50
 
 export function ProductCatalog({ search, category, setCategory }: { search: string; category: string; setCategory: (value: string) => void }) {
   const { channel, cart, addProduct, updateQuantity, removeItem, mode } = usePos()
@@ -115,7 +120,7 @@ export function ProductCatalog({ search, category, setCategory }: { search: stri
           if (!montadoRef.current) return
           const leidoEn = Date.now()
           const siguiente = new Map(stockCacheRef.current)
-          stock.forEach((entry, id) => siguiente.set(id, { tienda: entry.tienda, almacen: entry.almacen, leidoEn }))
+          stock.forEach((entry, id) => siguiente.set(id, { tienda: entry.tienda, almacen: entry.almacen, tiendaVendible: entry.tiendaVendible, almacenVendible: entry.almacenVendible, leidoEn }))
           stockCacheRef.current = siguiente
           setStockByProduct(siguiente)
         })
@@ -141,11 +146,28 @@ export function ProductCatalog({ search, category, setCategory }: { search: stri
   const sourceItems = category === 'Frecuentes' ? frecuentes : featureFlags.supabase ? remoteProducts : products
   const needsClientTextFilter = category === 'Frecuentes' || !featureFlags.supabase
   const filtered = sourceItems.filter((product) => matchesBrand(product) && (!needsClientTextFilter || matchesQuery(product)))
+
+  // Indicador de stock: solo informa, nunca bloquea. Sin dato (cargando o producto sin entrada)
+  // no hay estado: tarjeta neutra, nunca se pinta rojo por falta de datos.
+  const [estadoFiltro, setEstadoFiltro] = useState<EstadoStock | null>(null)
+  const stockVendible = (product: Product): { tienda: number; almacen: number } | null => {
+    if (!featureFlags.supabase) return { tienda: product.stockTienda, almacen: product.stockAlmacen }
+    const entrada = stockByProduct.get(product.id)
+    return entrada ? { tienda: entrada.tiendaVendible, almacen: entrada.almacenVendible } : null
+  }
+  const estadoDe = (product: Product): EstadoStock | null => {
+    const stock = stockVendible(product)
+    return stock ? estadoStock(stock.tienda, stock.almacen) : null
+  }
+  const stockCargando = filtered.some((product) => stockVendible(product) === null)
+  const conteos = Object.fromEntries(ESTADOS_STOCK.map((e) => [e, 0])) as Record<EstadoStock, number>
+  filtered.forEach((product) => { const e = estadoDe(product); if (e) conteos[e] += 1 })
+  const visibles = estadoFiltro ? filtered.filter((product) => estadoDe(product) === estadoFiltro) : filtered
   // Brief S2 — item 3: agrupar por familia cuando hay una búsqueda activa (el caso "goma
   // eva" es justamente eso: escribís y las variantes de un mismo artículo aparecen
   // dispersas). Sin búsqueda (catálogo completo) agrupar no aporta — la mayoría de los
   // 1518 productos activos no tiene familia_id, así que un solo balde "Otros" no dice nada.
-  const grupos = query ? agruparPorFamilia(filtered) : [{ key: '__todo__', nombre: '', productos: filtered }]
+  const grupos = query ? agruparPorFamilia(visibles) : [{ key: '__todo__', nombre: '', productos: visibles }]
   const quitarDelCarrito = (item: { id: number; cantidad: number }) => { if (item.cantidad <= 1) removeItem(item.id); else updateQuantity(item.id, item.cantidad - 1) }
   // Dato de producción (Ness, 2026-08-18): de 1.518 productos activos, solo 472 tienen
   // familia_id — los 1.046 restantes ("sin familia") son la MAYORÍA, no la excepción. La
@@ -169,8 +191,12 @@ export function ProductCatalog({ search, category, setCategory }: { search: stri
           {brandOptions.sinMarca > 0 && <option value={SIN_MARCA}>Sin marca</option>}
         </select>
       )}</div>
-    <div className="section-heading"><div><p>Catálogo de productos</p><span>{filtered.length} productos disponibles</span></div><small>Precios en Bs</small></div>
-    {featureFlags.supabase && category !== 'Frecuentes' && searchStatus === 'loading' && !remoteProducts.length ? <div className="empty-products" role="status"><LoaderCircle className="spin" /><h3>Buscando productos…</h3></div> : featureFlags.supabase && category !== 'Frecuentes' && searchStatus === 'error' ? <div className="empty-products" role="alert"><PackageOpen /><h3>No se pudo cargar el catálogo</h3><button className="secondary-button" onClick={() => setSearchRetry((n) => n + 1)}>Reintentar</button></div> : filtered.length ? grupos.map((grupo) => {
+    <div className="estado-filtros" role="group" aria-label="Filtrar por estado de stock">{ESTADOS_STOCK.map((e) => {
+      const cfg = ESTADO_STOCK_CONFIG[e]
+      return <button key={e} type="button" className={`estado-chip ${estadoFiltro === e ? 'active' : ''}`} style={{ '--estado-rgb': cfg.rgb } as CSSProperties} aria-pressed={estadoFiltro === e} disabled={stockCargando} onClick={() => setEstadoFiltro(estadoFiltro === e ? null : e)}><i aria-hidden="true" />{cfg.etiqueta} <b>{stockCargando ? '—' : conteos[e]}</b></button>
+    })}</div>
+    <div className="section-heading"><div><p>Catálogo de productos</p><span>{visibles.length} productos disponibles</span></div><small>Precios en Bs</small></div>
+    {featureFlags.supabase && category !== 'Frecuentes' && searchStatus === 'loading' && !remoteProducts.length ? <div className="empty-products" role="status"><LoaderCircle className="spin" /><h3>Buscando productos…</h3></div> : featureFlags.supabase && category !== 'Frecuentes' && searchStatus === 'error' ? <div className="empty-products" role="alert"><PackageOpen /><h3>No se pudo cargar el catálogo</h3><button className="secondary-button" onClick={() => setSearchRetry((n) => n + 1)}>Reintentar</button></div> : visibles.length ? grupos.map((grupo) => {
       const sinFamilia = esGrupoSinFamilia(grupo.key)
       if (sinFamilia && !mostrarSinFamilia && grupo.productos.length > 8 && !grupo.productos.some((product) => isExactProductCode(product, query))) {
         return <button key={grupo.key} type="button" className="catalog-sin-familia-toggle" onClick={() => setMostrarSinFamilia(true)}>
@@ -180,16 +206,19 @@ export function ProductCatalog({ search, category, setCategory }: { search: stri
       return <div key={grupo.key}>
       {!sinFamilia && grupo.nombre && <h4 className="catalog-familia-header">{grupo.nombre}</h4>}
       {sinFamilia && <h4 className="catalog-familia-header catalog-familia-header-neutro">Otros productos (sin familia asignada) · {grupo.productos.length}</h4>}
-      <div className="product-grid" aria-busy={featureFlags.supabase && category !== 'Frecuentes' && searchStatus === 'loading'}>{grupo.productos.map((product) => {
+      <div className="product-grid" aria-busy={featureFlags.supabase && category !== 'Frecuentes' && searchStatus === 'loading'}>{grupo.productos.map((product, indice) => {
+        const estado = estadoDe(product)
+        const stock = stockVendible(product)
+        const cfg = estado ? ESTADO_STOCK_CONFIG[estado] : null
         const enCarrito = cart.find((item) => item.id === product.id && !item.isCustomItem)
-        return <article className="product-card" key={product.id}>
+        return <article className="product-card" key={product.id} data-estado={estado ?? undefined} style={{ '--estado-rgb': cfg?.rgb, '--entra-delay': `${Math.min(indice * DELAY_ENTRADA_PASO_MS, MAX_DELAY_ENTRADA_MS)}ms` } as CSSProperties}>
+          {cfg && <div className="estado-glow" aria-hidden="true" />}
+          {cfg && <span className="estado-pill" style={{ color: cfg.texto }}><i aria-hidden="true" />{cfg.etiqueta}</span>}
           <ProductVisual type={product.imagen} color={product.color} imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} expandable name={product.nombre} />
-          <div className="product-info"><div className="stock-pill"><span /> {
-            mode === 'ventaDirecta'
-              // Venta directa sale de Almacén Central: ese es el número que importa (solo informativo).
-              ? `${featureFlags.supabase ? (stockByProduct.get(product.id)?.almacen ?? '—') : product.stockAlmacen} en almacén`
-              : `${featureFlags.supabase ? (stockByProduct.get(product.id)?.tienda ?? '—') : product.stockTienda} en tienda`
-          }</div><ProductInfoPopover product={product} /><h3 title={product.nombre}>{product.nombre}</h3><p>{product.descripcion}</p><small>SKU {product.sku}</small><div className="product-bottom"><div><span>Precio</span><strong>Bs {money(getPrice(product, channel))}{
+          <div className="product-info"><div className="stock-line">
+            <span className={`stock-dot ${stock && stock.tienda > 0 ? 'on' : ''}`}><i aria-hidden="true" />Tienda <b className={stock && stock.tienda > 0 ? '' : 'zero'}>{stock ? Math.max(stock.tienda, 0) : '—'}</b></span>
+            <span className={`stock-dot ${stock && stock.almacen > 0 ? 'on' : ''}`}><i aria-hidden="true" />Almacén <b className={stock && stock.almacen > 0 ? '' : 'zero'}>{stock ? Math.max(stock.almacen, 0) : '—'}</b></span>
+          </div><ProductInfoPopover product={product} /><h3 title={product.nombre}>{product.nombre}</h3><p>{product.descripcion}</p><small>SKU {product.sku}</small><div className="product-bottom"><div><span>Precio</span><strong>Bs {money(getPrice(product, channel))}{
             // TAREA A/three-state badges: "heredado" only means something when there's a real
             // (non-zero) price being inherited from retail — if retail itself is 0/NULL there's
             // nothing to inherit, so this shows "sin precio" instead of the misleading "heredado".
@@ -203,6 +232,6 @@ export function ProductCatalog({ search, category, setCategory }: { search: stri
         </article>
       })}</div>
     </div>
-    }) : <div className="empty-products"><PackageOpen /><h3>No encontramos productos</h3><p>Prueba con otro nombre, código o categoría.</p></div>}
+    }) : estadoFiltro ? <div className="empty-products" role="status"><PackageOpen /><h3>Ningún producto en «{ESTADO_STOCK_CONFIG[estadoFiltro].etiqueta}» en esta búsqueda</h3><button className="secondary-button" onClick={() => setEstadoFiltro(null)}>Quitar filtro</button></div> : <div className="empty-products"><PackageOpen /><h3>No encontramos productos</h3><p>Prueba con otro nombre, código o categoría.</p></div>}
   </>
 }
