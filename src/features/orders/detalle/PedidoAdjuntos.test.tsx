@@ -1,15 +1,25 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { EstadoRespaldo } from '../../../domain/orders/pedidoAdjuntos'
 import { PedidoAdjuntosDialog } from './PedidoAdjuntos'
 
-const repository = vi.hoisted(() => ({ listar: vi.fn(), subir: vi.fn(), consultarTituloProceso: vi.fn(), guardarTituloProceso: vi.fn() }))
+const repository = vi.hoisted(() => ({ listar: vi.fn(), subir: vi.fn(), consultarTituloProceso: vi.fn(), guardarTituloProceso: vi.fn(), consultarEstadoRespaldo: vi.fn() }))
 vi.mock('../../../infrastructure/services', () => ({ pedidoAdjuntosRepository: repository }))
 
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
+const requisito = (datos: Partial<EstadoRespaldo['requisitos'][number]> & Pick<EstadoRespaldo['requisitos'][number], 'requisito' | 'etiqueta' | 'estado'>): EstadoRespaldo['requisitos'][number] => ({
+  obligatorio: false, opcional: false, documentos: 0, excepcionMotivo: null, excepcionPor: null, pagado: false, ...datos,
+})
+const estadoVacio: EstadoRespaldo = {
+  requisitos: [],
+  resumen: { total: 0, cumplidos: 0, completo: true, faltaObligatorio: false, pendientes: 0, esperaPago: false },
+}
+
 it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un fallo parcial', async () => {
   repository.listar.mockResolvedValue([])
+  repository.consultarEstadoRespaldo.mockResolvedValue(estadoVacio)
   repository.consultarTituloProceso.mockResolvedValue('')
   repository.subir.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Conexión interrumpida')).mockResolvedValueOnce(undefined)
   const onGuardados = vi.fn()
@@ -53,6 +63,7 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
 
 it('guarda el título institucional, la solicitud y su recepción en un solo grupo', async () => {
   repository.listar.mockResolvedValue([])
+  repository.consultarEstadoRespaldo.mockResolvedValue(estadoVacio)
   repository.consultarTituloProceso.mockResolvedValue('')
   repository.guardarTituloProceso.mockResolvedValue('Compra de material')
   repository.subir.mockResolvedValue(undefined)
@@ -82,6 +93,7 @@ it('guarda el título institucional, la solicitud y su recepción en un solo gru
 
 it('muestra la recepción anterior dentro de su solicitud y permite ampliar el grupo original', async () => {
   const datos = { tipo: 'image/heic', bytes: 2, creadoEn: '2026-12-02T15:00:00Z' }
+  repository.consultarEstadoRespaldo.mockResolvedValue(estadoVacio)
   repository.listar.mockResolvedValue([
     { ...datos, ruta: '706/recepcion', nombre: 'recibido.heic', tipoDocumento: 'recepcion_solicitud', documentoId: 'recepcion-id', solicitudId: 'solicitud-id' },
     { ...datos, ruta: '706/carta', nombre: 'carta.heic', tipoDocumento: 'solicitud_pago', documentoId: 'solicitud-id', referencia: 'Solicitud A' },
@@ -106,3 +118,44 @@ it('muestra la recepción anterior dentro de su solicitud y permite ampliar el g
     tipoDocumento: 'constancia_recepcion', documentoId: 'entrega-id', referencia: 'Constancia A',
   })))
 })
+
+it('muestra el estado del respaldo que calcula el servidor y lo refresca tras guardar', async () => {
+  const parcial: EstadoRespaldo = {
+    requisitos: [
+      requisito({ requisito: 'orden_compra', etiqueta: 'Orden de compra', estado: 'cargado', obligatorio: true, documentos: 1 }),
+      requisito({ requisito: 'contrato', etiqueta: 'Contrato', estado: 'opcional_vacio', opcional: true }),
+      requisito({ requisito: 'factura', etiqueta: 'Factura', estado: 'no_requerido', excepcionMotivo: 'La emite la alcaldía' }),
+      requisito({ requisito: 'solicitud_pago', etiqueta: 'Solicitud de pago', estado: 'falta' }),
+      requisito({ requisito: 'comprobante_pago', etiqueta: 'Comprobante del medio de pago', estado: 'espera_pago' }),
+    ],
+    resumen: { total: 3, cumplidos: 1, completo: false, faltaObligatorio: false, pendientes: 1, esperaPago: true },
+  }
+  const completo: EstadoRespaldo = { ...parcial, resumen: { ...parcial.resumen, completo: true, cumplidos: 3 } }
+  repository.listar.mockResolvedValue([])
+  repository.consultarTituloProceso.mockResolvedValue('')
+  repository.subir.mockResolvedValue(undefined)
+  repository.consultarEstadoRespaldo.mockResolvedValueOnce(parcial).mockResolvedValue(completo)
+  render(<PedidoAdjuntosDialog pedido={{ id: '706', number: 'PED-706', customerName: 'Cliente de prueba', channel: 'corporativo' }} readOnly={false} onClose={vi.fn()} onGuardados={vi.fn()} />)
+
+  fireEvent.change(screen.getByLabelText('Tipo de documento'), { target: { value: 'acta_entrega' } })
+  fireEvent.change(screen.getByLabelText('Archivos de respaldo'), { target: { files: [new File(['contenido de prueba'], 'acta.pdf', { type: 'application/pdf' })] } })
+  await screen.findByText('acta.pdf')
+  fireEvent.click(screen.getByRole('tab', { name: 'Documentos cargados' }))
+
+  expect(await screen.findByText(/Por completar/)).toBeTruthy()
+  expect(repository.consultarEstadoRespaldo).toHaveBeenCalledWith('706', 'corporativo')
+  expect(screen.getByText('Obligatorio')).toBeTruthy()
+  const fila = (etiqueta: string) => screen.getByText(etiqueta).closest('li')!
+  expect(fila('Orden de compra').textContent).toContain('Cargado')
+  expect(fila('Contrato').textContent).toContain('Opcional')
+  expect(fila('Factura').textContent).toContain('No requerido · La emite la alcaldía')
+  expect(fila('Solicitud de pago').textContent).toContain('Pendiente')
+  expect(fila('Comprobante del medio de pago').textContent).toContain('Llega con el pago')
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Adjuntar Documentos' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
+  await waitFor(() => expect(repository.subir).toHaveBeenCalledTimes(1))
+  expect(await screen.findByText(/Completo/)).toBeTruthy()
+  expect(repository.consultarEstadoRespaldo.mock.calls.length).toBeGreaterThanOrEqual(2)
+})
+

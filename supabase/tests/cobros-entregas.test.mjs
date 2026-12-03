@@ -12,6 +12,7 @@ import { prepararIncidenciasHistoricas, testIncidenciasResolucion } from './inci
 import { testCobroPedidos } from './cobro-pedidos.test.mjs'
 import { testTrazabilidadCobros } from './trazabilidad-cobros.test.mjs'
 import { testComisionesCobro } from './comisiones-cobro.test.mjs'
+import { testRespaldoReglas } from './respaldo-reglas.test.mjs'
 const backup=JSON.parse(await fs.readFile(new URL('./schema.fixture.json',import.meta.url),'utf8'))
 const meta=backup.metadata[0].metadata
 let db
@@ -154,4 +155,5 @@ await testIncidenciasResolucion(db, claims)
 await testCobroPedidos(db, claims)
 await testTrazabilidadCobros(db, claims)
 await testComisionesCobro(db, claims)
+await testRespaldoReglas(db, claims)
 await db.close()

@@ -2,7 +2,7 @@ import { Camera, Download, FileText, Image, Paperclip, Plus, UploadCloud, X } fr
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { Modal } from '../../../components/Modal'
 import type { OrderView } from '../../../application/shared/models'
-import { ADJUNTO_ACCEPT, ADJUNTO_MAX_MB, admiteTipoDocumento, esTipoDocumentoPedido, pagosPedido, requiereTipoDocumentoPedido, tieneProcesoCompra, tipoDocumentoUnificado, tiposDocumentoPedido, type AdjuntoPendiente, type PedidoAdjunto, type TipoDocumentoPedido } from '../../../domain/orders/pedidoAdjuntos'
+import { ADJUNTO_ACCEPT, ADJUNTO_MAX_MB, admiteTipoDocumento, esTipoDocumentoPedido, requiereTipoDocumentoPedido, tieneProcesoCompra, tipoDocumentoUnificado, tiposDocumentoPedido, type AdjuntoPendiente, type EstadoRespaldo, type PedidoAdjunto, type RequisitoRespaldo, type TipoDocumentoPedido } from '../../../domain/orders/pedidoAdjuntos'
 import { pedidoAdjuntosRepository } from '../../../infrastructure/services'
 import { useEsCelular } from '../../../mobile/useEsCelular'
 import { CapturaAdjunto } from './CapturaAdjunto'
@@ -62,19 +62,37 @@ function agruparGuardados(archivos: PedidoAdjunto[]): GrupoGuardado[] {
   return [...grupos.values()]
 }
 
-function RequisitosRespaldo({ canal, grupos, titulo }: { canal: Canal; grupos: GrupoGuardado[]; titulo: string }) {
-  const tiene = (tipo: TipoDocumentoPedido) => grupos.some((doc) => doc.tipo === tipo)
-  const requisitos: [string, boolean][] = []
-  if (canal === 'institucional') requisitos.push(['Título del proceso de compra', !!titulo])
-  if (tieneProcesoCompra(canal)) requisitos.push(['Orden de compra', tiene('orden_compra')])
-  requisitos.push([tiposDocumentoPedido.acta_entrega, tiene('acta_entrega') || tiene('constancia_recepcion')])
-  if (tieneProcesoCompra(canal)) requisitos.push(
-    ['Factura', tiene('factura')], [tiposDocumentoPedido.solicitud_pago, tiene('solicitud_pago')],
-  )
-  requisitos.push([canal === 'institucional' ? 'Cheque, voucher o comprobante SIGEP' : 'Comprobante del medio de pago', pagosPedido.some((tipo) => admiteTipoDocumento(canal, tipo) && tiene(tipo))])
+const textoRequisito = (requisito: RequisitoRespaldo) => ({
+  cargado: 'Cargado',
+  falta: 'Pendiente',
+  espera_pago: 'Llega con el pago',
+  no_requerido: `No requerido · ${requisito.excepcionMotivo ?? ''}`,
+  opcional_vacio: 'Opcional',
+})[requisito.estado]
+
+// Las reglas viven en el servidor (pedido_respaldo_estado): aquí solo se muestran.
+function RequisitosRespaldo({ pedidoId, canal, revision }: { pedidoId: string; canal: Canal; revision: number }) {
+  const clave = `${pedidoId}:${canal}:${revision}`
+  const [resultado, setResultado] = useState<{ clave: string; estado?: EstadoRespaldo }>()
+  useEffect(() => {
+    let vigente = true
+    void pedidoAdjuntosRepository.consultarEstadoRespaldo(pedidoId, canal).then(
+      (estado) => { if (vigente) setResultado({ clave, estado }) },
+      () => { if (vigente) setResultado({ clave }) },
+    )
+    return () => { vigente = false }
+  }, [pedidoId, canal, clave])
+  // Mientras se recarga tras un cambio se conserva lo último mostrado.
+  const actual = resultado
+  if (!actual) return <p className="ped-adjunto-nota" role="status">Consultando respaldo…</p>
+  if (!actual.estado) return <p className="ped-adjunto-nota" role="alert">No se pudo consultar el estado del respaldo.</p>
+  const { requisitos, resumen } = actual.estado
   return <details className="ped-adjunto-requisitos">
-    <summary><strong>Respaldo para Conciliador</strong><span>{requisitos.every(([, listo]) => listo) ? 'Completo' : 'Por completar'}</span></summary>
-    <ul>{requisitos.map(([etiqueta, listo]) => <li key={etiqueta}><span>{etiqueta}</span><small>{listo ? 'Cargado' : 'Pendiente'}</small></li>)}</ul>
+    <summary><strong>Respaldo para Conciliador</strong><span>{resumen.completo ? 'Completo' : 'Por completar'}{resumen.total > 0 && ` · ${resumen.cumplidos} de ${resumen.total}`}</span></summary>
+    <ul>{requisitos.map((requisito) => <li key={requisito.requisito} className={requisito.estado === 'no_requerido' ? 'ped-requisito-no-requerido' : undefined}>
+      <span>{requisito.etiqueta}{requisito.obligatorio && <em className="ped-requisito-obligatorio">Obligatorio</em>}</span>
+      <small>{textoRequisito(requisito)}</small>
+    </li>)}</ul>
   </details>
 }
 
@@ -107,9 +125,9 @@ function ArchivoAdjunto({ nombre, tipo, bytes, bytesOriginales, tipoDocumento, m
   </>
 }
 
-function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = '' }: {
+function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = '', pedidoId, revision = 0 }: {
   consulta: ReturnType<typeof useAdjuntos>; mostrarTipo: boolean; onAnexar?: (grupo: GrupoGuardado) => void
-  canal?: Canal; titulo?: string
+  canal?: Canal; titulo?: string; pedidoId?: string; revision?: number
 }) {
   const { archivos, error, recargar } = consulta
   const [descargando, setDescargando] = useState<string>()
@@ -148,7 +166,7 @@ function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = ''
   </div>
   return <>
     {titulo && <p className="ped-adjunto-nota">Proceso de compra · {titulo}</p>}
-    {canal && requiereTipoDocumentoPedido(canal) && <RequisitosRespaldo canal={canal} grupos={grupos} titulo={titulo} />}
+    {canal && pedidoId && requiereTipoDocumentoPedido(canal) && <RequisitosRespaldo pedidoId={pedidoId} canal={canal} revision={revision} />}
     {!archivos.length && <p className="ped-adjunto-nota">Este pedido aún no tiene archivos adjuntos.</p>}
     <ul className="ped-adjunto-documentos">{grupos.map((grupo) => <li key={grupo.id}>{card(grupo)}</li>)}</ul>
     {descargando && <p className="ped-adjunto-nota" role="status">Descargando…</p>}
@@ -270,11 +288,13 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     const fallidos: GrupoPendiente[] = []
     const errores: string[] = []
     let total = 0
+    let tituloCambiado = false
     try {
       if (cambioTitulo) {
         const valor = await pedidoAdjuntosRepository.guardarTituloProceso(pedido.id, titulo)
         setTituloGuardado(valor)
         setTituloEditado(undefined)
+        tituloCambiado = true
       }
       for (const documento of gruposPendientes) {
         const archivos: ArchivoPendiente[] = []
@@ -296,10 +316,8 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
       setGrupo(nuevoGrupo())
       setFallas(errores)
       setGuardadosAhora(total)
-      if (total) {
-        setRevision((valor) => valor + 1)
-        onGuardados(total)
-      }
+      if (total || tituloCambiado) setRevision((valor) => valor + 1)
+      if (total) onGuardados(total)
       if (!fallidos.length) setPestana('cargados')
     } catch {
       setFallas(['No se pudo guardar el título del proceso de compra. Vuelve a intentarlo.'])
@@ -397,7 +415,7 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     </div>}
     {pestana === 'cargados' && <div className="modal-body" role={readOnly ? undefined : 'tabpanel'} id={`${id}-cargados`} aria-labelledby={readOnly ? undefined : `${id}-tab-cargados`}>
       {!!guardadosAhora && <p className="ped-adjunto-nota" role="status">Guardados · {cantidad(guardadosAhora)}</p>}
-      <AdjuntosGuardados consulta={consulta} mostrarTipo={requiereTipo} canal={pedido.channel} titulo={tituloGuardado}
+      <AdjuntosGuardados consulta={consulta} mostrarTipo={requiereTipo} canal={pedido.channel} titulo={tituloGuardado} pedidoId={pedido.id} revision={revision}
         onAnexar={readOnly || ocupado ? undefined : (doc) => editar({ ...doc, archivos: [] })} />
     </div>}
     {pestana === 'adjuntar' && !readOnly && <footer className="modal-actions ped-adjunto-pie">

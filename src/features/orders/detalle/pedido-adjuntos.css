@@ -143,6 +143,9 @@ ul.ped-adjunto-error { padding-left: 18px; }
 .ped-adjunto-requisitos summary span { color: #1e4db4; font-size: 12px; }
 .ped-adjunto-requisitos li { padding: 6px 0; border-top: 1px solid #dce5f1; font-size: 12px; }
 .ped-adjunto-requisitos li small { flex: none; color: #526279; }
+.ped-adjunto-requisitos li.ped-requisito-no-requerido { color: #526279; font-style: italic; }
+.ped-adjunto-requisitos li.ped-requisito-no-requerido small { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.ped-requisito-obligatorio { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #e4ecfb; color: #1e4db4; font-size: 11px; font-style: normal; font-weight: 600; }
 .ped-adjunto-doc-cabecera { align-items: flex-start; }
 .ped-adjunto-doc-cabecera details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ped-adjunto-doc-cabecera summary { padding-top: 3px; font-size: 13px; }
