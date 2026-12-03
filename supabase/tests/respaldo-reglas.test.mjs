@@ -10,6 +10,8 @@ export async function testRespaldoReglas(db, claims) {
  const gerente = '00000000-0000-0000-0000-000000000004'
  const migracion = await leer('../migrations/20261203010000_respaldo_reglas_y_seguimiento.sql')
  const ensayo = await leer('../ensayos/20261203010000_respaldo_reglas_y_seguimiento_ENSAYO.sql')
+ const migracionUnificada = await leer('../migrations/20261203120000_respaldo_reglas_acta_solicitud_unificadas.sql')
+ const ensayoUnificado = await leer('../ensayos/20261203120000_respaldo_reglas_acta_solicitud_unificadas_ENSAYO.sql')
 
  // El arnés solo tenía lo mínimo de Storage: se completa lo que usan las migraciones de adjuntos.
  await db.exec(`
@@ -40,6 +42,18 @@ export async function testRespaldoReglas(db, claims) {
  assert.equal((await db.query("select count(*)::int n from information_schema.columns where table_schema='hermes' and table_name='pago' and column_name='rechazado_por'")).rows[0].n, 0)
 
  await db.exec(migracion)
+
+ // Segunda migración (acta y solicitud unificadas, #179): su ensayo corre sobre la primera ya aplicada.
+ await assert.rejects(db.exec(ensayoUnificado), (error) => {
+  assert.match(error.message, /ENSAYO respaldo-unificado OK/, error.message)
+  assert.doesNotMatch(error.message, /FAIL ·/, error.message)
+  if (process.env.RESPALDO_VERBOSE) console.log(error.message)
+  return true
+ })
+ await db.exec('rollback')
+ assert.equal((await db.query("select count(*)::int n from seller_adjuntos.respaldo_reglas('INSTITUCIONAL')")).rows[0].n, 9)
+ await db.exec(migracionUnificada)
+ assert.equal((await db.query("select count(*)::int n from seller_adjuntos.respaldo_reglas('INSTITUCIONAL')")).rows[0].n, 7)
  await db.exec("insert into public.perfil(id,nombre,rol,activo,hermes_acceso,email) values('00000000-0000-0000-0000-000000000004','Gerente de prueba','gerente',true,true,'gerente@test.invalid') on conflict (id) do nothing")
  const [pedido] = (await db.query("insert into public.pedido(categoria) values('INSTITUCIONAL') returning id")).rows
  const [pedidoTienda] = (await db.query("insert into public.pedido(categoria) values('TIENDA') returning id")).rows
@@ -47,11 +61,11 @@ export async function testRespaldoReglas(db, claims) {
  await db.exec('set role authenticated')
  await claims(gerente)
  const estado = async (ids) => (await db.query('select * from public.pedido_respaldo_estado($1::bigint[])', [ids])).rows
- assert.equal((await estado([pedido.id])).length, 9)
+ assert.equal((await estado([pedido.id])).length, 7)
  assert.equal((await estado([pedidoTienda.id])).length, 0)
  const [resumen] = (await db.query('select * from public.pedido_respaldo_resumen($1::bigint[])', [[pedido.id]])).rows
  assert.deepEqual({ ...resumen }, {
-  pedido_id: pedido.id, total: 8, cumplidos: 0, completo: false, falta_obligatorio: true, pendientes: 7, espera_pago: true,
+  pedido_id: pedido.id, total: 6, cumplidos: 0, completo: false, falta_obligatorio: true, pendientes: 5, espera_pago: true,
  })
  assert.equal((await db.query('select * from public.pedido_respaldo_resumen($1::bigint[])', [[pedidoTienda.id]])).rows[0].completo, true)
  await assert.rejects(estado(Array.from({ length: 201 }, (_, i) => i + 1)), { code: '22023' })

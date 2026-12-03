@@ -1,7 +1,9 @@
 # Respaldo: reglas compartidas, excepciones y seguimiento de cobro (2026-12-02)
 
-Migración: `supabase/migrations/20261203010000_respaldo_reglas_y_seguimiento.sql`
-(ensayo: `supabase/ensayos/20261203010000_respaldo_reglas_y_seguimiento_ENSAYO.sql`).
+Migraciones:
+
+1. `supabase/migrations/20261203010000_respaldo_reglas_y_seguimiento.sql` (ensayo `…_ENSAYO.sql`).
+2. `supabase/migrations/20261203120000_respaldo_reglas_acta_solicitud_unificadas.sql` (ensayo `…_ENSAYO.sql`): adapta las reglas a #179, donde la constancia de recepción va dentro del acta y la recepción de la solicitud dentro de la solicitud.
 Es el respaldo de base de datos del rediseño del Conciliador. Seller y Conciliador leen las mismas reglas.
 
 ## Reglas de requisitos
@@ -13,8 +15,8 @@ La fuente única es `seller_adjuntos.respaldo_reglas(categoria)`. Las claves son
 | `titulo` | obligatorio | opcional | — |
 | `orden_compra` | obligatorio | obligatorio | — |
 | `contrato` | opcional | opcional | — |
-| `acta_entrega` | requerido | requerido | requerido |
-| `constancia_recepcion`, `factura`, `solicitud_pago`, `recepcion_solicitud` | requerido | requerido | — |
+| `acta_entrega` (acepta también archivos antiguos `constancia_recepcion`) | requerido | requerido | requerido |
+| `factura`, `solicitud_pago` | requerido | requerido | — |
 | `comprobante_pago` | `voucher_pago`, `foto_cheque`, `comprobante_sigep` | `voucher_pago`, `foto_cheque`, `comprobante_pago` | igual que CORPORATIVO |
 
 `TIENDA` no tiene requisitos. Los opcionales no cuentan en el total.
@@ -41,7 +43,7 @@ La fuente única es `seller_adjuntos.respaldo_reglas(categoria)`. Las claves son
 - `espera_pago`: falta `comprobante_pago` y el pedido aún no está pagado. No cuenta como faltante para «documentos pendientes», pero sí en el total.
 - `pagado`: hay al menos una partida no anulada (`estado not in ('ANULADA','CANCELADA')`) y la suma de `pendiente` es 0 (o menos).
 - `documentos`: documentos distintos (por `documento_id`; los archivos antiguos van por ruta).
-- `recepcion_solicitud` está cargado solo si hay solicitudes y todas tienen su recepción.
+- Los archivos antiguos `recepcion_solicitud` ya no cuentan como requisito (la recepción va dentro de la solicitud). Las excepciones previas sobre `constancia_recepcion` / `recepcion_solicitud` quedan sin efecto y no se borran.
 
 ## «Documentos pendientes» (despachado)
 

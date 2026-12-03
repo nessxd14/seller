@@ -12,17 +12,15 @@ function reglasLocales(canal: SalesChannel): Regla[] {
   const pago: Regla = canal === 'institucional'
     ? ['comprobante_pago', 'Cheque, voucher o comprobante SIGEP', 'requerido', ['voucher_pago', 'foto_cheque', 'comprobante_sigep']]
     : ['comprobante_pago', 'Comprobante del medio de pago', 'requerido', ['voucher_pago', 'foto_cheque', 'comprobante_pago']]
-  const acta: Regla = ['acta_entrega', 'Acta de entrega firmada', 'requerido', ['acta_entrega']]
+  const acta: Regla = ['acta_entrega', 'Acta de entrega / Constancia de recepción de entrega', 'requerido', ['acta_entrega', 'constancia_recepcion']]
   if (canal === 'mayoreo') return [acta, pago]
   return [
     ['titulo', 'Título del proceso de compra', canal === 'institucional' ? 'obligatorio' : 'opcional', []],
     ['orden_compra', 'Orden de compra', 'obligatorio', ['orden_compra']],
     ['contrato', 'Contrato', 'opcional', ['contrato']],
     acta,
-    ['constancia_recepcion', 'Constancia de recepción de la entrega', 'requerido', ['constancia_recepcion']],
     ['factura', 'Factura', 'requerido', ['factura']],
-    ['solicitud_pago', 'Solicitud de pago', 'requerido', ['solicitud_pago']],
-    ['recepcion_solicitud', 'Recepción de la solicitud', 'requerido', ['recepcion_solicitud']],
+    ['solicitud_pago', 'Solicitud de pago / Recepción de solicitud de pago', 'requerido', ['solicitud_pago']],
     pago,
   ]
 }
@@ -30,11 +28,9 @@ function reglasLocales(canal: SalesChannel): Regla[] {
 function estadoLocal(canal: SalesChannel, archivos: PedidoAdjunto[], titulo: string): EstadoRespaldo {
   const documentos = (tipos: readonly TipoDocumentoPedido[]) => new Set(
     archivos.filter((a) => a.tipoDocumento && tipos.includes(a.tipoDocumento)).map((a) => a.documentoId || a.ruta))
-  const solicitudes = documentos(['solicitud_pago'])
-  const recibidas = new Set(archivos.filter((a) => a.tipoDocumento === 'recepcion_solicitud' && a.solicitudId).map((a) => a.solicitudId))
   const requisitos = reglasLocales(canal).map(([requisito, etiqueta, nivel, tipos]): RequisitoRespaldo => {
     const docs = requisito === 'titulo' ? (titulo.trim() ? 1 : 0) : documentos(tipos).size
-    const cumple = requisito === 'recepcion_solicitud' ? solicitudes.size > 0 && [...solicitudes].every((id) => recibidas.has(id)) : docs > 0
+    const cumple = docs > 0
     const estado: EstadoRequisitoRespaldo = cumple ? 'cargado' : nivel === 'opcional' ? 'opcional_vacio' : requisito === 'comprobante_pago' ? 'espera_pago' : 'falta'
     return { requisito, etiqueta, obligatorio: nivel === 'obligatorio', opcional: nivel === 'opcional', estado, documentos: docs, excepcionMotivo: null, excepcionPor: null, pagado: false }
   })
