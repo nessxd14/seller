@@ -45,7 +45,7 @@ export const pedidoAdjuntosSupabase: PedidoAdjuntosRepository = {
     return archivos.sort((a, b) => b.creadoEn.localeCompare(a.creadoEn))
   },
 
-  async subir(pedidoId, { id, archivo, tipo, tipoDocumento, documentoId, referencia, solicitudId }) {
+  async subir(pedidoId, { id, archivo, tipo, tipoDocumento, documentoId, referencia }) {
     const ruta = `${pedidoId}/${id}`
     const storage = bucket()
     const contenido = archivo.type === tipo ? archivo : archivo.slice(0, archivo.size, tipo)
@@ -56,7 +56,6 @@ export const pedidoAdjuntosSupabase: PedidoAdjuntosRepository = {
         ...(tipoDocumento && { tipo_documento: tipoDocumento }),
         ...(documentoId && { documento_id: documentoId }),
         ...(referencia && { referencia }),
-        ...(solicitudId && { solicitud_id: solicitudId }),
       },
     })
     if (error) {

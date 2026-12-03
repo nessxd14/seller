@@ -151,8 +151,6 @@ ul.ped-adjunto-error { padding-left: 18px; }
 .ped-adjunto-doc-cabecera summary { padding-top: 3px; font-size: 13px; }
 .ped-adjunto-doc-cabecera summary small { display: block; color: #526279; }
 .ped-adjunto-doc-cabecera .secondary-button { min-height: 44px; flex: none; }
-.ped-adjunto-anexo { display: grid; gap: 4px; margin: 4px 0 2px 5px; padding: 5px 6px; border-left: 2px solid #b6ccf2; font-size: 12px; }
-.ped-adjunto-anexo > button { justify-self: start; min-height: 44px; }
 .ped-adjunto-video { width: 100%; max-height: 48dvh; background: #14243c; border-radius: 12px; object-fit: contain; }
 .ped-adjunto-fotos { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .ped-adjunto-fotos li { display: grid; justify-items: center; gap: 4px; }
