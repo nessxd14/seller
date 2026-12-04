@@ -29,6 +29,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false, side =
     })
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTopmost() || event.defaultPrevented) return
+      if (event.target instanceof Element && globalThis.CSS?.supports('selector(select:open)') && event.target.closest('select')?.matches(':open')) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()

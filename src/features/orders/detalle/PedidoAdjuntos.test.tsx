@@ -11,7 +11,9 @@ afterEach(() => { cleanup(); vi.resetAllMocks() })
 it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un fallo parcial', async () => {
   repository.listar.mockResolvedValue([])
   repository.consultarTituloProceso.mockResolvedValue('')
-  repository.subir.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Conexión interrumpida')).mockResolvedValueOnce(undefined)
+  let confirmarPrimero = () => {}
+  const primeraSubida = new Promise<void>((resolve) => { confirmarPrimero = resolve })
+  repository.subir.mockReturnValueOnce(primeraSubida).mockRejectedValueOnce(new Error('Conexión interrumpida')).mockResolvedValueOnce(undefined)
   const onGuardados = vi.fn()
   const onClose = vi.fn()
   render(<PedidoAdjuntosDialog pedido={{ id: '706', number: 'PED-706', customerName: 'Cliente de prueba', channel: 'corporativo' }} readOnly={false} onClose={onClose} onGuardados={onGuardados} />)
@@ -36,6 +38,10 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
   expect(await screen.findByText(/Factura · HEIC/)).toBeTruthy()
   expect(screen.getByText('2 archivos por guardar')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
+  const avance = screen.getByRole('progressbar', { name: 'Archivos procesados' }) as HTMLProgressElement
+  expect(avance.max).toBe(2)
+  expect(avance.value).toBe(0)
+  confirmarPrimero()
 
   expect((await screen.findByRole('alert')).textContent).toContain('recepcion.heic')
   expect(screen.queryByText('orden.pdf')).toBeNull()
