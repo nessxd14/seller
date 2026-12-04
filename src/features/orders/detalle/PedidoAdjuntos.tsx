@@ -1,4 +1,4 @@
-import { Camera, Download, FileText, Image, Paperclip, Plus, UploadCloud, X } from 'lucide-react'
+import { Camera, ChevronDown, CircleCheck, Clock3, Download, FileText, FolderCheck, FolderOpen, Image, Inbox, Info, ListChecks, LoaderCircle, Paperclip, Plus, Save, TriangleAlert, Upload, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { Modal } from '../../../components/Modal'
 import type { OrderView } from '../../../application/shared/models'
@@ -14,6 +14,7 @@ const tamano = (bytes: number) => bytes >= 1024 ** 2
   ? `${numero.format(bytes / 1024 ** 2)} MB`
   : `${numero.format(Math.max(1, bytes / 1024))} KB`
 const cantidad = (n: number) => `${n} ${n === 1 ? 'archivo' : 'archivos'}`
+const cantidadDocumentos = (n: number) => `${n} ${n === 1 ? 'documento' : 'documentos'}`
 const identArchivo = (archivo: File) => JSON.stringify([archivo.name, archivo.lastModified, archivo.size])
 type ArchivoPendiente = AdjuntoPendiente & { clave: string; bytesOriginales: number }
 type Documento = {
@@ -24,6 +25,7 @@ type Documento = {
 type GrupoPendiente = Documento & { archivos: ArchivoPendiente[] }
 type GrupoGuardado = Documento & { archivos: PedidoAdjunto[]; agrupado: boolean }
 type Canal = OrderView['channel']
+const canales: Record<Canal, string> = { mayoreo: 'Mayoreo', institucional: 'Institucional', corporativo: 'Corporativo' }
 const gruposDocumento = [
   { nombre: 'Origen del pedido', tipos: ['orden_compra', 'contrato'] },
   { nombre: 'Entrega', tipos: ['acta_entrega'] },
@@ -63,6 +65,7 @@ function agruparGuardados(archivos: PedidoAdjunto[]): GrupoGuardado[] {
 }
 
 function RequisitosRespaldo({ canal, grupos, titulo }: { canal: Canal; grupos: GrupoGuardado[]; titulo: string }) {
+  const celular = useEsCelular()
   const tiene = (tipo: TipoDocumentoPedido) => grupos.some((doc) => doc.tipo === tipo)
   const requisitos: [string, boolean][] = []
   if (canal === 'institucional') requisitos.push(['Título del proceso de compra', !!titulo])
@@ -72,9 +75,13 @@ function RequisitosRespaldo({ canal, grupos, titulo }: { canal: Canal; grupos: G
     ['Factura', tiene('factura')], [tiposDocumentoPedido.solicitud_pago, tiene('solicitud_pago')],
   )
   requisitos.push([canal === 'institucional' ? 'Cheque, voucher o comprobante SIGEP' : 'Comprobante del medio de pago', pagosPedido.some((tipo) => admiteTipoDocumento(canal, tipo) && tiene(tipo))])
-  return <details className="ped-adjunto-requisitos">
-    <summary><strong>Respaldo para Conciliador</strong><span>{requisitos.every(([, listo]) => listo) ? 'Completo' : 'Por completar'}</span></summary>
-    <ul>{requisitos.map(([etiqueta, listo]) => <li key={etiqueta}><span>{etiqueta}</span><small>{listo ? 'Cargado' : 'Pendiente'}</small></li>)}</ul>
+  const completo = requisitos.every(([, listo]) => listo)
+  return <details className="ped-adjunto-requisitos" open={!celular}>
+    <summary><strong><ListChecks aria-hidden />Respaldo para Conciliador</strong><span className="ped-adjunto-estado" data-completo={completo}>{completo ? 'Completo' : 'Por completar'}</span><ChevronDown aria-hidden /></summary>
+    <ul>{requisitos.map(([etiqueta, listo]) => {
+      const Estado = listo ? CircleCheck : Clock3
+      return <li key={etiqueta}><Estado aria-hidden className={listo ? 'ped-adjunto-listo' : 'ped-adjunto-espera'} /><span>{etiqueta}<small>{listo ? 'Cargado' : 'Pendiente'}</small></span></li>
+    })}</ul>
   </details>
 }
 
@@ -102,7 +109,7 @@ function ArchivoAdjunto({ nombre, tipo, bytes, bytesOriginales, tipoDocumento, m
   const formato = tipo === 'application/pdf' ? 'PDF' : (tipo?.split('/')[1]?.toUpperCase() ?? 'Archivo')
   const clasificacion = tipoDocumento ? tiposDocumentoPedido[tipoDocumento] : mostrarTipo ? 'Sin clasificar' : ''
   return <>
-    <span className="ped-adjunto-icono"><Icono aria-hidden /></span>
+    <span className="ped-adjunto-icono" data-pdf={tipo === 'application/pdf' || undefined}><Icono aria-hidden /></span>
     <span className="ped-adjunto-archivo"><strong>{nombre}</strong><small>{clasificacion && `${clasificacion} · `}{formato}{bytes !== null && ` · ${tamano(bytes)}`}{bytesOriginales !== undefined && bytesOriginales !== bytes && ` · Antes ${tamano(bytesOriginales)}`}</small></span>
   </>
 }
@@ -143,16 +150,23 @@ function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = ''
       <button type="button" className="secondary-button ped-adjunto-icono-boton" aria-label={`Descargar ${archivo.nombre}`} title={`Descargar ${archivo.nombre}`} disabled={!!descargando} onClick={() => void descargar(archivo)}><Download aria-hidden /></button>
   </li>)}</ul>
   const card = (grupo: GrupoGuardado) => <div className="ped-adjunto-doc-cabecera">
-    <details><summary><strong>{nombreDocumento(grupo)}</strong><small>{grupo.referencia && grupo.tipo && `${tiposDocumentoPedido[tipoDocumentoUnificado(grupo.tipo)]} · `}{cantidad(grupo.archivos.length)}</small></summary>{listaArchivos(grupo)}</details>
+    <details><summary><span className="ped-adjunto-icono"><FileText aria-hidden /></span><span><strong>{nombreDocumento(grupo)}</strong><small>{grupo.referencia && grupo.tipo && `${tiposDocumentoPedido[tipoDocumentoUnificado(grupo.tipo)]} · `}{cantidad(grupo.archivos.length)}</small></span></summary>{listaArchivos(grupo)}</details>
     {grupo.agrupado && grupo.tipo !== 'recepcion_solicitud' && onAnexar && (!canal || !grupo.tipo || admiteTipoDocumento(canal, grupo.tipo)) && <button className="secondary-button" type="button" onClick={() => onAnexar(grupo)} aria-label={`Añadir archivos a ${nombreDocumento(grupo)}`}><Plus aria-hidden /> Añadir</button>}
   </div>
+  const respaldoVisible = canal && requiereTipoDocumentoPedido(canal)
   return <>
     {titulo && <p className="ped-adjunto-nota">Proceso de compra · {titulo}</p>}
-    {canal && requiereTipoDocumentoPedido(canal) && <RequisitosRespaldo canal={canal} grupos={grupos} titulo={titulo} />}
-    {!archivos.length && <p className="ped-adjunto-nota">Este pedido aún no tiene archivos adjuntos.</p>}
-    <ul className="ped-adjunto-documentos">{grupos.map((grupo) => <li key={grupo.id}>{card(grupo)}</li>)}</ul>
-    {descargando && <p className="ped-adjunto-nota" role="status">Descargando…</p>}
-    {errorDescarga && <p className="ped-adjunto-error" role="alert">{errorDescarga}</p>}
+    <div className={respaldoVisible ? 'ped-adjunto-biblioteca' : undefined}>
+      <div>
+        {respaldoVisible && <h3>Archivos del pedido</h3>}
+        {archivos.length
+          ? <ul className="ped-adjunto-documentos">{grupos.map((grupo) => <li key={grupo.id}>{card(grupo)}</li>)}</ul>
+          : <p className="ped-adjunto-nota">Este pedido aún no tiene archivos adjuntos.</p>}
+        {descargando && <p className="ped-adjunto-nota" role="status">Descargando…</p>}
+        {errorDescarga && <p className="ped-adjunto-error" role="alert">{errorDescarga}</p>}
+      </div>
+      {respaldoVisible && <RequisitosRespaldo canal={canal} grupos={grupos} titulo={titulo} />}
+    </div>
   </>
 }
 
@@ -179,6 +193,7 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
   const selector = useRef<HTMLInputElement>(null)
   const camaraNativa = useRef<HTMLInputElement>(null)
   const campoTipo = useRef<HTMLSelectElement>(null)
+  const tabCargados = useRef<HTMLButtonElement>(null)
   const enCurso = useRef(false)
   const id = useId()
   const [pestana, setPestana] = useState<'adjuntar' | 'cargados'>(readOnly ? 'cargados' : 'adjuntar')
@@ -187,7 +202,7 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
   const [grupo, setGrupo] = useState(() => nuevoGrupo())
   const [cola, setCola] = useState<GrupoPendiente[]>([])
   const [fallas, setFallas] = useState<string[]>([])
-  const [guardadosAhora, setGuardadosAhora] = useState(0)
+  const [ultimoGuardado, setUltimoGuardado] = useState<{ archivos: number; parcial: boolean }>()
   const [revision, setRevision] = useState(0)
   const [camara, setCamara] = useState(false)
   const [tituloGuardado, setTituloGuardado] = useState<string>()
@@ -267,6 +282,7 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     enCurso.current = true
     setProgreso('guardando')
     setFallas([])
+    setUltimoGuardado(undefined)
     const fallidos: GrupoPendiente[] = []
     const errores: string[] = []
     let total = 0
@@ -295,12 +311,15 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
       setCola(fallidos)
       setGrupo(nuevoGrupo())
       setFallas(errores)
-      setGuardadosAhora(total)
       if (total) {
+        setUltimoGuardado({ archivos: total, parcial: fallidos.length > 0 })
         setRevision((valor) => valor + 1)
         onGuardados(total)
       }
-      if (!fallidos.length) setPestana('cargados')
+      if (!fallidos.length) {
+        setPestana('cargados')
+        requestAnimationFrame(() => tabCargados.current?.focus({ preventScroll: true }))
+      }
     } catch {
       setFallas(['No se pudo guardar el título del proceso de compra. Vuelve a intentarlo.'])
     } finally {
@@ -315,94 +334,122 @@ export function PedidoAdjuntosDialog({ pedido, readOnly, onClose, onGuardados }:
     void agregar(Array.from(evento.dataTransfer.files))
   }
   const opciones = gruposDocumento.map(({ nombre, tipos }) => ({ nombre, tipos: tipos.filter((tipo) => admiteTipoDocumento(pedido.channel, tipo)) }))
-  const cantCola = cola.length
+  const archivosPendientes = gruposPendientes.reduce((total, doc) => total + doc.archivos.length, 0)
+  const estado = progreso === 'preparando' ? 'Preparando archivos…'
+    : progreso === 'guardando' ? archivosPendientes ? `Guardando ${cantidad(archivosPendientes)}…` : 'Guardando el título…'
+    : archivosPendientes ? `${cantidad(archivosPendientes)} por guardar` : cambioTitulo ? 'Título por guardar' : 'Selecciona los archivos del pedido'
+  const IconoEstado = ocupado ? LoaderCircle : archivosPendientes ? Inbox : Info
 
-  return <Modal title="Documentos del pedido" subtitle={`${pedido.number} · ${pedido.customerName}`} className="commercial-modal ped-adjunto-modal" onClose={() => { if (!enCurso.current) onClose() }} escapeToClose={!ocupado && !camara}>
+  return <Modal title="Documentos del pedido" subtitle={<>
+    <span className="ped-adjunto-cabecera-icono"><FolderOpen aria-hidden /></span>
+    <span>{pedido.number} · {pedido.customerName}</span>
+    <span className="ped-adjunto-canal">{canales[pedido.channel]}</span>
+  </>} className="commercial-modal ped-adjunto-modal ped-adjunto-bandeja" onClose={() => { if (!enCurso.current) onClose() }} escapeToClose={!ocupado && !camara}>
     {!readOnly && <div className="ped-adjunto-tabs" role="tablist" aria-label="Documentos del pedido" onKeyDown={(evento) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(evento.key)) return
+      if (ocupado || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(evento.key)) return
       evento.preventDefault()
       const siguiente = evento.key === 'Home' ? 'adjuntar' : evento.key === 'End' ? 'cargados' : pestana === 'cargados' ? 'adjuntar' : 'cargados'
       setPestana(siguiente)
       document.getElementById(`${id}-tab-${siguiente}`)?.focus()
     }}>
-      <button type="button" role="tab" id={`${id}-tab-adjuntar`} aria-controls={`${id}-adjuntar`} aria-selected={pestana === 'adjuntar'} onClick={() => setPestana('adjuntar')}><Paperclip aria-hidden />Adjuntar Documentos</button>
-      <button type="button" role="tab" id={`${id}-tab-cargados`} aria-controls={`${id}-cargados`} aria-selected={pestana === 'cargados'} onClick={() => setPestana('cargados')}>Documentos cargados</button>
+      <button type="button" role="tab" id={`${id}-tab-adjuntar`} aria-controls={`${id}-adjuntar`} aria-selected={pestana === 'adjuntar'} disabled={ocupado} onClick={() => setPestana('adjuntar')}><Paperclip aria-hidden /><span>Adjuntar Documentos</span></button>
+      <button type="button" role="tab" ref={tabCargados} id={`${id}-tab-cargados`} aria-controls={`${id}-cargados`} aria-selected={pestana === 'cargados'} disabled={ocupado} onClick={() => setPestana('cargados')}><FolderCheck aria-hidden /><span>Documentos cargados</span>{consulta.archivos && <span className="ped-adjunto-contador" aria-hidden>{guardados.length}</span>}</button>
     </div>}
-    {pestana === 'adjuntar' && !readOnly && <div className="modal-body" role="tabpanel" id={`${id}-adjuntar`} aria-labelledby={`${id}-tab-adjuntar`}>
-      {tieneProceso && <div className="ped-adjunto-tipo">
-        <label htmlFor={`${id}-proceso`}>Título del proceso de compra <small>{institucional ? '(obligatorio)' : '(opcional)'}</small></label>
-        <input id={`${id}-proceso`} maxLength={160} disabled={ocupado || tituloGuardado === undefined} required={institucional} value={tituloEditado ?? tituloGuardado ?? ''} onChange={(evento) => setTituloEditado(evento.currentTarget.value)} />
-        {tituloRequerido && <p className="ped-adjunto-error" role="alert">Ingresa el título del proceso de compra.</p>}
-        {errorTitulo && <div role="alert">No se pudo consultar el proceso de compra. <button type="button" className="secondary-button" onClick={() => setIntentosTitulo((n) => n + 1)}>Reintentar</button></div>}
-      </div>}
-      <div className="ped-adjunto-campos">
-        {requiereTipo && <div className="ped-adjunto-tipo">
-          <label htmlFor={`${id}-tipo`}>Tipo de documento</label>
-          <select id={`${id}-tipo`} ref={campoTipo} value={tipoVisible ?? ''} required disabled={ocupado || !!grupo.archivos.length || ampliando} onChange={(evento) => {
-            const tipo = evento.currentTarget.value
-            setGrupo((actual) => ({ ...actual, tipo: esTipoDocumentoPedido(tipo) ? tipo : undefined }))
-            setFallas([])
-          }}>
-            <option value="">Seleccionar tipo de documento</option>
-            {opciones.filter(({ tipos }) => tipos.length).map(({ nombre, tipos }) => <optgroup key={nombre} label={nombre}>
-              {tipos.map((tipo) => <option key={tipo} value={tipo}>{tiposDocumentoPedido[tipo]}</option>)}
-            </optgroup>)}
-          </select>
+    {pestana === 'adjuntar' && !readOnly && <div className="modal-body ped-adjunto-estacion" role="tabpanel" id={`${id}-adjuntar`} aria-labelledby={`${id}-tab-adjuntar`}>
+      <div className="ped-adjunto-formulario">
+        {tieneProceso && <div className="ped-adjunto-tipo">
+          <label htmlFor={`${id}-proceso`}>Título del proceso de compra <small>{institucional ? '(obligatorio)' : '(opcional)'}</small></label>
+          <input id={`${id}-proceso`} maxLength={160} disabled={ocupado || tituloGuardado === undefined} required={institucional} value={tituloEditado ?? tituloGuardado ?? ''} onChange={(evento) => setTituloEditado(evento.currentTarget.value)} />
+          {tituloRequerido && <p className="ped-adjunto-error" role="alert">Ingresa el título del proceso de compra.</p>}
+          {errorTitulo && <div role="alert">No se pudo consultar el proceso de compra. <button type="button" className="secondary-button" onClick={() => setIntentosTitulo((n) => n + 1)}>Reintentar</button></div>}
         </div>}
-        <div className="ped-adjunto-tipo">
-          <label htmlFor={`${id}-referencia`}>Nombre o referencia <small>(opcional)</small></label>
-          <input id={`${id}-referencia`} maxLength={100} disabled={ocupado || ampliando} value={grupo.referencia} onChange={(evento) => {
-            const referencia = evento.currentTarget.value
-            setGrupo((actual) => ({ ...actual, referencia }))
-          }} />
+        <div className="ped-adjunto-campos">
+          {requiereTipo && <div className="ped-adjunto-tipo">
+            <label htmlFor={`${id}-tipo`}>Tipo de documento</label>
+            <select id={`${id}-tipo`} ref={campoTipo} value={tipoVisible ?? ''} required disabled={ocupado || !!grupo.archivos.length || ampliando} onChange={(evento) => {
+              const tipo = evento.currentTarget.value
+              setGrupo((actual) => ({ ...actual, tipo: esTipoDocumentoPedido(tipo) ? tipo : undefined }))
+              setFallas([])
+            }}>
+              <option value="">Seleccionar tipo de documento</option>
+              {opciones.filter(({ tipos }) => tipos.length).map(({ nombre, tipos }) => <optgroup key={nombre} label={nombre}>
+                {tipos.map((tipo) => <option key={tipo} value={tipo}>{tiposDocumentoPedido[tipo]}</option>)}
+              </optgroup>)}
+            </select>
+          </div>}
+          <div className="ped-adjunto-tipo">
+            <label htmlFor={`${id}-referencia`}>Nombre o referencia <small>(opcional)</small></label>
+            <input id={`${id}-referencia`} maxLength={100} disabled={ocupado || ampliando} value={grupo.referencia} onChange={(evento) => {
+              const referencia = evento.currentTarget.value
+              setGrupo((actual) => ({ ...actual, referencia }))
+            }} />
+          </div>
         </div>
+        <p className="ped-adjunto-nota">{esperaTitulo ? 'Ingresa el título del proceso de compra para adjuntar la solicitud.'
+          : (tipoVisible && ayudaDocumento[tipoVisible]) || 'Elige las fotos o el PDF que pertenezcan al mismo documento.'}</p>
+        <input hidden type="file" ref={selector} accept={ADJUNTO_ACCEPT} multiple aria-label="Archivos de respaldo" onChange={(evento) => {
+          void agregar(Array.from(evento.currentTarget.files ?? []))
+          evento.currentTarget.value = ''
+        }} />
+        {celular && <input hidden type="file" ref={camaraNativa} accept="image/*" capture="environment" aria-label="Cámara del teléfono" onChange={(evento) => {
+          void agregar(Array.from(evento.currentTarget.files ?? []))
+          evento.currentTarget.value = ''
+        }} />}
+        <div className={`ped-adjunto-zona${arrastrando ? ' activa' : ''}${celular ? ' ped-adjunto-zona-movil' : ''}`} onDragOver={(evento) => {
+          evento.preventDefault()
+          evento.dataTransfer.dropEffect = puedeAdjuntar ? 'copy' : 'none'
+          if (puedeAdjuntar) setArrastrando(true)
+        }} onDragLeave={(evento) => {
+          if (!(evento.relatedTarget instanceof Node) || !evento.currentTarget.contains(evento.relatedTarget)) setArrastrando(false)
+        }} onDrop={soltar}>
+          <div className="ped-adjunto-zona-intro">
+            <div className="ped-adjunto-zona-grafico" aria-hidden><span><Image /></span><span><FileText /></span><span><Upload /></span></div>
+            <div><strong>{celular ? 'Adjunta fotos o PDF' : arrastrando ? 'Suelta tus archivos aquí' : 'Arrastra tus archivos aquí'}</strong>
+              <small>{celular ? `Hasta ${ADJUNTO_MAX_MB} MB por archivo guardado` : `PDF, imágenes o fotos · Hasta ${ADJUNTO_MAX_MB} MB por archivo guardado`}</small></div>
+          </div>
+          {celular && <button type="button" className="secondary-button ped-adjunto-camara-abrir" disabled={!puedeAdjuntar} onClick={() => setCamara(true)}><Camera aria-hidden />Tomar foto</button>}
+          <button type="button" className="secondary-button ped-adjunto-elegir" disabled={!puedeAdjuntar} onClick={() => selector.current?.click()}><FolderOpen aria-hidden />{celular ? 'Elegir archivos' : 'Seleccionar archivos'}</button>
+        </div>
+        {!!fallas.length && <div className="ped-adjunto-fallas" role="alert"><TriangleAlert aria-hidden /><ul className="ped-adjunto-error">{fallas.map((falla, indice) => <li key={indice}>{falla}</li>)}</ul></div>}
       </div>
-      <p className="ped-adjunto-nota">{esperaTitulo ? 'Ingresa el título del proceso de compra para adjuntar la solicitud.'
-        : (tipoVisible && ayudaDocumento[tipoVisible]) || 'Elige las fotos o el PDF que pertenezcan al mismo documento.'}</p>
-      <input hidden type="file" ref={selector} accept={ADJUNTO_ACCEPT} multiple aria-label="Archivos de respaldo" onChange={(evento) => {
-        void agregar(Array.from(evento.currentTarget.files ?? []))
-        evento.currentTarget.value = ''
-      }} />
-      {celular && <input hidden type="file" ref={camaraNativa} accept="image/*" capture="environment" aria-label="Cámara del teléfono" onChange={(evento) => {
-        void agregar(Array.from(evento.currentTarget.files ?? []))
-        evento.currentTarget.value = ''
-      }} />}
-      <div className={`ped-adjunto-zona${arrastrando ? ' activa' : ''}${celular ? ' ped-adjunto-zona-movil' : ''}`} onDragOver={(evento) => {
-        evento.preventDefault()
-        evento.dataTransfer.dropEffect = puedeAdjuntar ? 'copy' : 'none'
-        if (puedeAdjuntar) setArrastrando(true)
-      }} onDragLeave={(evento) => {
-        if (!(evento.relatedTarget instanceof Node) || !evento.currentTarget.contains(evento.relatedTarget)) setArrastrando(false)
-      }} onDrop={soltar}>
-        {!celular && <><UploadCloud aria-hidden /><div><strong>Arrastra tus archivos aquí</strong><small>PDF, imágenes o fotos · Hasta {ADJUNTO_MAX_MB} MB por archivo guardado</small></div></>}
-        {celular && <button type="button" className="secondary-button ped-adjunto-camara-abrir" disabled={!puedeAdjuntar} onClick={() => setCamara(true)}><Camera aria-hidden />Tomar foto</button>}
-        <button type="button" className="secondary-button" disabled={!puedeAdjuntar} onClick={() => selector.current?.click()}>{celular ? 'Elegir archivos' : 'Seleccionar archivos'}</button>
-      </div>
-      {progreso === 'preparando' && <p className="ped-adjunto-nota" role="status">Preparando archivos…</p>}
-      {!!fallas.length && <ul className="ped-adjunto-error" role="alert">{fallas.map((falla, indice) => <li key={indice}>{falla}</li>)}</ul>}
-      {!!grupo.archivos.length && <section aria-label="Archivos de este documento">
-        <h3>Archivos de este documento</h3>
-        <ul className="ped-adjunto-lista">{grupo.archivos.map(({ id, archivo, tipo, bytesOriginales }) => <li key={id}>
-          <ArchivoAdjunto nombre={archivo.name} tipo={tipo} bytes={archivo.size} bytesOriginales={bytesOriginales} tipoDocumento={tipoVisible} />
-          <button type="button" className="secondary-button ped-adjunto-icono-boton" aria-label={`Quitar ${archivo.name}`} disabled={ocupado} onClick={() => setGrupo((actual) => ({ ...actual, archivos: actual.archivos.filter((item) => item.id !== id) }))}><X aria-hidden /></button>
-        </li>)}</ul>
-      </section>}
-      {!!cantCola && <section aria-label="Documentos por guardar" className="ped-adjunto-cola">
-        <h3>Documentos por guardar</h3>
-        <ul className="ped-adjunto-lista">{cola.map((doc, indice) => <li key={doc.archivos[0].id}>
-          <span className="ped-adjunto-archivo"><strong>{nombreDocumento(doc)}</strong><small>{cantidad(doc.archivos.length)}</small></span>
-          <button type="button" className="secondary-button" aria-label={`Quitar documento ${nombreDocumento(doc)}`} disabled={ocupado} onClick={() => setCola((actual) => actual.filter((_, i) => i !== indice))}>Quitar</button>
-        </li>)}</ul>
-      </section>}
+      <section className="ped-adjunto-bandeja-cola" aria-labelledby={`${id}-por-guardar`}>
+        <div className="ped-adjunto-cola-cabecera">
+          <span className="ped-adjunto-icono"><Inbox aria-hidden /></span>
+          <h3 id={`${id}-por-guardar`}>Por guardar</h3>
+          <span className="ped-adjunto-contador">{cantidadDocumentos(gruposPendientes.length)}</span>
+        </div>
+        {!archivosPendientes && <div className="ped-adjunto-cola-vacia"><FileText aria-hidden /><strong>La bandeja está vacía</strong><p>Los archivos que agregues aparecerán aquí.</p></div>}
+        {!!grupo.archivos.length && <section className="ped-adjunto-cola" aria-label="Archivos de este documento">
+          <div className="ped-adjunto-cola-subtitulo"><h4>Documento en edición</h4><small>{cantidad(grupo.archivos.length)}</small></div>
+          <ul className="ped-adjunto-lista">{grupo.archivos.map(({ id, archivo, tipo, bytesOriginales }) => <li key={id}>
+            <ArchivoAdjunto nombre={archivo.name} tipo={tipo} bytes={archivo.size} bytesOriginales={bytesOriginales} tipoDocumento={tipoVisible} />
+            <button type="button" className="secondary-button ped-adjunto-icono-boton" aria-label={`Quitar ${archivo.name}`} title="Quitar archivo" disabled={ocupado} onClick={() => setGrupo((actual) => ({ ...actual, archivos: actual.archivos.filter((item) => item.id !== id) }))}><X aria-hidden /></button>
+          </li>)}</ul>
+        </section>}
+        {!!cola.length && <section aria-label="Documentos por guardar" className="ped-adjunto-cola">
+          <div className="ped-adjunto-cola-subtitulo"><h4>En cola</h4><small>{cantidadDocumentos(cola.length)}</small></div>
+          <ul className="ped-adjunto-lista">{cola.map((doc, indice) => <li key={doc.archivos[0].id}>
+            <span className="ped-adjunto-icono"><FileText aria-hidden /></span>
+            <span className="ped-adjunto-archivo"><strong>{nombreDocumento(doc)}</strong><small>{cantidad(doc.archivos.length)}</small></span>
+            <button type="button" className="secondary-button ped-adjunto-icono-boton" aria-label={`Quitar documento ${nombreDocumento(doc)}`} title="Quitar documento" disabled={ocupado} onClick={() => setCola((actual) => actual.filter((_, i) => i !== indice))}><X aria-hidden /></button>
+          </li>)}</ul>
+        </section>}
+      </section>
     </div>}
-    {pestana === 'cargados' && <div className="modal-body" role={readOnly ? undefined : 'tabpanel'} id={`${id}-cargados`} aria-labelledby={readOnly ? undefined : `${id}-tab-cargados`}>
-      {!!guardadosAhora && <p className="ped-adjunto-nota" role="status">Guardados · {cantidad(guardadosAhora)}</p>}
+    {pestana === 'cargados' && <div className="modal-body ped-adjunto-cargados" role={readOnly ? undefined : 'tabpanel'} id={`${id}-cargados`} aria-labelledby={readOnly ? undefined : `${id}-tab-cargados`}>
+      {ultimoGuardado && <div className="ped-adjunto-aviso" data-parcial={ultimoGuardado.parcial} role="status">
+        <span>{ultimoGuardado.parcial ? <TriangleAlert aria-hidden /> : <CircleCheck aria-hidden />}</span>
+        <div><strong>{ultimoGuardado.parcial ? 'Carga parcial' : 'Carga guardada'}</strong>
+          <p>{ultimoGuardado.archivos === 1 ? 'Se guardó 1 archivo.' : `Se guardaron ${cantidad(ultimoGuardado.archivos)}.`}{ultimoGuardado.parcial && ' Los archivos pendientes siguen en la bandeja.'}</p></div>
+      </div>}
       <AdjuntosGuardados consulta={consulta} mostrarTipo={requiereTipo} canal={pedido.channel} titulo={tituloGuardado}
         onAnexar={readOnly || ocupado ? undefined : (doc) => editar({ ...doc, archivos: [] })} />
     </div>}
-    {pestana === 'adjuntar' && !readOnly && <footer className="modal-actions ped-adjunto-pie">
+    {pestana === 'adjuntar' && !readOnly && <footer className="modal-actions ped-adjunto-pie" data-ocupado={ocupado}>
+      <div className="ped-adjunto-pie-estado" role="status"><IconoEstado aria-hidden />{estado}</div>
+      {!celular && <button type="button" className="secondary-button" disabled={ocupado} onClick={onClose}>Cerrar</button>}
       <button type="button" className="secondary-button" disabled={ocupado || !grupo.archivos.length} onClick={() => { editar(nuevoGrupo()); requestAnimationFrame(() => campoTipo.current?.focus()) }}><Plus aria-hidden />Añadir otro documento</button>
-      <button type="button" className="primary-button ped-adjunto-primario" disabled={!puedeGuardar} onClick={() => void guardar()}>{progreso === 'guardando' ? 'Guardando…' : 'Guardar todo'}</button>
+      <button type="button" className="primary-button ped-adjunto-primario" disabled={!puedeGuardar} onClick={() => void guardar()}><Save aria-hidden />{progreso === 'guardando' ? 'Guardando…' : 'Guardar todo'}</button>
     </footer>}
     {camara && <CapturaAdjunto titulo={nombreDocumento(grupo)} onClose={() => setCamara(false)}
       onFotos={(fotos) => { setCamara(false); void agregar(fotos) }}

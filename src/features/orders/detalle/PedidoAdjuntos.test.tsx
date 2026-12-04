@@ -32,8 +32,9 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
   fireEvent.click(screen.getByRole('button', { name: 'Añadir otro documento' }))
   fireEvent.change(tipo, { target: { value: 'factura' } })
   fireEvent.change(campo, { target: { files: [foto] } })
-  expect(await screen.findByText('Documentos por guardar')).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'Documentos por guardar' })).toBeTruthy()
   expect(await screen.findByText(/Factura · HEIC/)).toBeTruthy()
+  expect(screen.getByText('2 archivos por guardar')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
 
   expect((await screen.findByRole('alert')).textContent).toContain('recepcion.heic')
@@ -45,10 +46,15 @@ it('guarda el tipo de cada archivo y conserva su clasificación al reintentar un
   expect(intento.tipo).toBe('image/heic')
   expect(intento.tipoDocumento).toBe('factura')
 
+  fireEvent.click(screen.getByRole('tab', { name: 'Documentos cargados' }))
+  expect(screen.getByText('Carga parcial')).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: 'Adjuntar Documentos' }))
+  expect(screen.getByText('1 archivo por guardar')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar todo' }))
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Documentos cargados' }).getAttribute('aria-selected')).toBe('true'))
   expect(repository.subir).toHaveBeenCalledTimes(3)
   expect(repository.subir.mock.lastCall).toEqual(['706', intento])
+  expect(screen.getByText('Carga guardada')).toBeTruthy()
 })
 
 it('guarda el título institucional, la solicitud y su recepción en un solo grupo', async () => {
