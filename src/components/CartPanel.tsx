@@ -636,7 +636,12 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       <button className="draft-button" disabled={!cart.length} onClick={openDraft}><FileText /> Crear cotización</button>{fixLinesButton}<button data-pos-action="pay" className="pay-button" disabled={!cart.length || (channel === 'mayoreo' && (unpricedLine || insufficientOrigin))} onClick={() => channel === 'mayoreo' ? setPaymentOpen(true) : setAnticipoOpen(true)}><HandCoins /> {channel === 'mayoreo' ? 'Cobrar' : 'Registrar anticipo'} <kbd>F9</kbd></button></>}
       {(puedeGuardarBorrador || (mode === 'venta' && (channel === 'retail' || hasDocuments))) && <div className="cart-secondary-row">
         {mode === 'venta' && (channel === 'retail' || hasDocuments) && <>
-          <button type="button" data-pos-action="suspend" onClick={suspend} disabled={warehouseLocked || !cart.length || hasDocuments}>Suspender <kbd>F8</kbd></button>
+          <button type="button" data-pos-action="suspend" disabled={warehouseLocked || !cart.length || hasDocuments}
+            title={puedeGuardarBorrador && !warehousePaid ? 'Suspender · Mayús + clic para guardar borrador' : undefined}
+            onClick={(event) => {
+              if (event.shiftKey && puedeGuardarBorrador && !warehousePaid) setGuardarBorradorOpen(true)
+              else suspend()
+            }}>Suspender <kbd>F8</kbd></button>
           <button type="button" onClick={() => setTicketOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>Ticket previo</button>
           <button type="button" aria-label="Revisar venta" onClick={() => setReviewOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>Revisar</button>
         </>}

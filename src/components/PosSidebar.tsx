@@ -5,17 +5,22 @@ import { useCashSession } from '../context/CashSessionContext'
 import { turnoService } from '../infrastructure/services'
 import { featureFlags } from '../config/featureFlags'
 
-const nav = [
-  ['Venta', ShoppingBag], ['Suspendidas', PauseCircle],
-  // Brief S1: guardado explícito cross-device (borrador_operacion) — pestaña propia,
-  // distinta de Suspendidas (localStorage, solo retail).
-  ['Borradores', Save],
-  ['Cotizaciones', FileText], ['Pedidos', ClipboardList],
-  // Brief VTD, B2: pestaña propia dentro de Ventas — un VTD es una `venta`, no un
-  // `pedido`, y el selector Retail/Wholesale de Pedidos no la va a mostrar.
-  ['Venta Directa', Warehouse],
-  ['Clientes', Users], ['Pagos', Receipt], ['Productos', LayoutGrid],
-  ['Inventario', Boxes], ['Traslados', ArrowLeftRight], ['Caja', WalletCards], ['Reportes', BarChart3], ['Comisiones', Percent], ['Configuración', Settings],
+const navigation = [
+  {
+    label: 'Ventas',
+    items: [
+      ['Venta', ShoppingBag], ['Suspendidas', PauseCircle], ['Borradores', Save],
+      ['Cotizaciones', FileText], ['Pedidos', ClipboardList], ['Venta Directa', Warehouse],
+      ['Clientes', Users], ['Pagos', Receipt],
+    ],
+  },
+  {
+    label: 'Operaciones',
+    items: [
+      ['Productos', LayoutGrid], ['Inventario', Boxes], ['Traslados', ArrowLeftRight],
+      ['Caja', WalletCards], ['Reportes', BarChart3], ['Comisiones', Percent], ['Configuración', Settings],
+    ],
+  },
 ] as const
 
 // Brief Caja-1 B2: el pie ya no es texto fijo — refleja el turno real ("Caja Tienda ·
@@ -41,8 +46,19 @@ export function PosSidebar({ active = 'Venta', onNavigate = () => undefined }: {
   const { sessionId } = useCashSession()
   const turnoLabel = useTurnoFooterLabel(sessionId)
   return <aside className="sidebar">
-    <div className="brand"><div className="brand-mark"><PackageSearch /></div><div><strong>{empresa.razonSocial}</strong><span>{empresa.ciudad}</span></div></div>
-    <nav aria-label="Navegación principal">{nav.map(([name, Icon]) => <button key={name} onClick={() => onNavigate(name)} className={name === active ? 'active' : ''} title={name}><Icon /><span>{name}</span>{name === 'Pedidos' && <b>3</b>}</button>)}</nav>
+    <div className="brand">
+      <div className="brand-mark" aria-hidden="true"><PackageSearch /></div>
+      <div><strong>Seller</strong><span>{[empresa.razonSocial, empresa.ciudad].filter(Boolean).join(' · ')}</span></div>
+    </div>
+    <nav aria-label="Navegación principal">
+      {navigation.map(({ label, items }) => <div className="seller-nav-group" key={label} role="group" aria-label={label}>
+        <span className="seller-nav-label" aria-hidden="true">{label}</span>
+        {items.map(([name, Icon]) => <button
+          key={name} type="button" onClick={() => onNavigate(name)} className={name === active ? 'active' : ''}
+          aria-current={name === active ? 'page' : undefined} aria-label={name} title={name}
+        ><Icon aria-hidden="true" /><span>{name}</span></button>)}
+      </div>)}
+    </nav>
     <div className="sidebar-footer"><span className={`status-dot ${sessionId ? '' : 'status-dot-off'}`} /><div><strong>Sucursal Central</strong><small>{turnoLabel}</small></div></div>
   </aside>
 }

@@ -21,7 +21,7 @@ const motivoTabs: { id: TransferMotivo; label: string; note: string; icon: typeo
 export function SalesChannelTabs() {
   const { channel, setChannel, mode, trasladoMotivo, setTrasladoMotivo } = usePos()
   if (mode === 'traslado') {
-    return <div className="channel-wrap"><span className="eyebrow">MOTIVO DEL TRASLADO</span><div className="channel-tabs">{motivoTabs.map(({ id, label, note, icon: Icon }) => <button key={id} className={trasladoMotivo === id ? 'active' : ''} onClick={() => setTrasladoMotivo(id)}><Icon /><span><strong>{label}</strong><small>{note}</small></span></button>)}</div></div>
+    return <div className="channel-wrap"><span className="eyebrow">MOTIVO DEL TRASLADO</span><div className="channel-tabs" role="group" aria-label="Motivo del traslado">{motivoTabs.map(({ id, label, note, icon: Icon }) => <button type="button" key={id} aria-pressed={trasladoMotivo === id} className={trasladoMotivo === id ? 'active' : ''} onClick={() => setTrasladoMotivo(id)}><Icon /><span><strong>{label}</strong><small>{note}</small></span></button>)}</div></div>
   }
-  return <div className="channel-wrap"><span className="eyebrow">CANAL COMERCIAL</span><div className="channel-tabs">{tabs.map(({ id, label, note, icon: Icon }) => <button key={id} className={channel === id ? 'active' : ''} onClick={() => setChannel(id)}><Icon /><span><strong>{label}</strong><small>{note}</small></span></button>)}</div></div>
+  return <div className="channel-wrap"><span className="eyebrow">CANAL COMERCIAL</span><div className="channel-tabs" role="group" aria-label="Canal comercial">{tabs.map(({ id, label, note, icon: Icon }) => <button type="button" key={id} aria-pressed={channel === id} className={channel === id ? 'active' : ''} onClick={() => setChannel(id)}><Icon /><span><strong>{label}</strong><small>{note}</small></span></button>)}</div></div>
 }
