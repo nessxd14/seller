@@ -47,7 +47,7 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
   const [to, setTo] = useState(hoyLocal())
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [summary, setSummary] = useState<ReportSummary | null>(null)
+  const [resultadoResumen, setResultadoResumen] = useState<{ dates: ReportDateRange; summary: ReportSummary } | null>(null)
 
   const [ventas, setVentas] = useState<{ items: VentaRow[]; total: number }>({ items: [], total: 0 })
   const [productos, setProductos] = useState<{ items: ProductoVendidoRow[]; total: number }>({ items: [], total: 0 })
@@ -57,6 +57,9 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
   const [valuacion, setValuacion] = useState<{ items: ValuacionRow[]; total: number }>({ items: [], total: 0 })
 
   const dates: ReportDateRange = useMemo(() => ({ from, to }), [from, to])
+  const tienePeriodo = DATE_RANGED.includes(kind)
+  const rangoInvalido = tienePeriodo && (!from || !to || from > to)
+  const summary = resultadoResumen?.dates.from === from && resultadoResumen.dates.to === to ? resultadoResumen.summary : null
   const pageRequest = useMemo(() => ({ page, pageSize: PAGE_SIZE }), [page])
 
   // Every setState call below happens inside a .then()/.finally() callback, never
@@ -66,17 +69,26 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
   useEffect(() => { void Promise.resolve().then(() => setPage(1)) }, [kind, from, to])
 
   useEffect(() => {
-    void Promise.resolve().then(() => setStatus('loading'))
-    const load = kind === 'ventas' ? reportsService.getVentas({ dates, page: pageRequest }).then((result) => setVentas(result))
-      : kind === 'productos' ? reportsService.getProductosVendidos({ dates, page: pageRequest }).then((result) => setProductos(result))
-      : kind === 'caja' ? reportsService.getCaja({ dates, page: pageRequest }).then((result) => setCaja(result))
-      : kind === 'cotizaciones' ? reportsService.getCotizaciones({ dates, page: pageRequest }).then((result) => setCotizaciones(result))
-      : kind === 'reorden' ? reportsService.getReorden({ page: pageRequest }).then((result) => setReorden(result))
-      : reportsService.getValuacion({ page: pageRequest }).then((result) => setValuacion(result))
-    load.then(() => setStatus('ready')).catch(() => setStatus('error'))
-  }, [kind, dates, pageRequest])
+    if (rangoInvalido) return
+    let vigente = true
+    void Promise.resolve().then(() => { if (vigente) setStatus('loading') })
+    const load = kind === 'ventas' ? reportsService.getVentas({ dates, page: pageRequest }).then((result) => { if (vigente) setVentas(result) })
+      : kind === 'productos' ? reportsService.getProductosVendidos({ dates, page: pageRequest }).then((result) => { if (vigente) setProductos(result) })
+      : kind === 'caja' ? reportsService.getCaja({ dates, page: pageRequest }).then((result) => { if (vigente) setCaja(result) })
+      : kind === 'cotizaciones' ? reportsService.getCotizaciones({ dates, page: pageRequest }).then((result) => { if (vigente) setCotizaciones(result) })
+      : kind === 'reorden' ? reportsService.getReorden({ page: pageRequest }).then((result) => { if (vigente) setReorden(result) })
+      : reportsService.getValuacion({ page: pageRequest }).then((result) => { if (vigente) setValuacion(result) })
+    load.then(() => { if (vigente) setStatus('ready') }).catch(() => { if (vigente) setStatus('error') })
+    return () => { vigente = false }
+  }, [kind, dates, pageRequest, rangoInvalido])
 
-  useEffect(() => { void reportsService.getSummary(dates).then(setSummary).catch(() => setSummary(null)) }, [dates])
+  useEffect(() => {
+    if (!tienePeriodo || rangoInvalido) return
+    let vigente = true
+    void reportsService.getSummary(dates).then((result) => { if (vigente) setResultadoResumen({ dates, summary: result }) })
+      .catch(() => { if (vigente) setResultadoResumen(null) })
+    return () => { vigente = false }
+  }, [dates, tienePeriodo, rangoInvalido])
 
   // Brief S3 Parte A: /ventas/:id — a diferencia de Pedidos/Cotizaciones no hay un
   // "selected" con los datos ya cargados (el reporte no trae líneas), así que el modal
@@ -129,28 +141,28 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
   const totalPages = Math.max(1, Math.ceil(currentTotal / PAGE_SIZE))
   const hasRows = kind === 'ventas' ? ventas.items.length : kind === 'productos' ? productos.items.length : kind === 'caja' ? caja.items.length : kind === 'cotizaciones' ? cotizaciones.items.length : kind === 'reorden' ? reorden.items.length : valuacion.items.length
 
-  return <FeatureShell eyebrow="ANALÍTICA" title="Reportes" subtitle="Ventas, productos, caja, cotizaciones e inventario"
-    action={<button className="secondary-button" onClick={exportCsv} disabled={!hasRows}><Download size={14} /> Exportar CSV</button>}>
-    <div className="feature-toolbar reports-toolbar">
-      <select value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
-        {(Object.keys(REPORT_LABELS) as ReportKind[]).map((key) => <option key={key} value={key}>{REPORT_LABELS[key]}</option>)}
-      </select>
-      {DATE_RANGED.includes(kind) && <>
-        <label className="reports-date-label">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="reports-date-label">Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-      </>}
+  return <FeatureShell className="reports-workspace" eyebrow="ANALÍTICA" title="Reportes" subtitle="Ventas, productos, caja, cotizaciones e inventario"
+    action={<button className="secondary-button" onClick={exportCsv} disabled={!hasRows || rangoInvalido || status !== 'ready'}><Download size={14} /> Exportar CSV</button>}>
+    <div className="reportes-vistas" role="group" aria-label="Tipo de reporte">
+      {(Object.keys(REPORT_LABELS) as ReportKind[]).map((key) => <button
+        key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)}
+      >{REPORT_LABELS[key]}</button>)}
     </div>
+    {tienePeriodo && <div className="feature-toolbar reports-toolbar">
+      <label className="reports-date-label">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+      <label className="reports-date-label">Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+    </div>}
 
-    <div className="reports-stat-tiles">
+    {tienePeriodo && !rangoInvalido && <div className="reports-stat-tiles" aria-label="Resumen del período">
       <div><span>Total vendido</span><strong>{summary ? bs(summary.totalVendidoCents) : '—'}</strong></div>
       <div><span>Operaciones</span><strong>{summary ? summary.operaciones : '—'}</strong></div>
       <div><span>Ticket promedio</span><strong>{summary ? bs(summary.ticketPromedioCents) : '—'}</strong></div>
       <div><span>Diferencia de caja</span><strong>{summary ? bs(summary.diferenciaCajaCents) : '—'}</strong></div>
-    </div>
+    </div>}
 
     {kind === 'reorden' && <div className="reports-banner">Los mínimos de stock (stock_min) aún no están cargados — los indicadores de reorden pueden no ser confiables hasta entonces.</div>}
 
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando reporte" /> : status === 'error' ? <FeatureState type="error" text="No se pudo cargar el reporte" /> : !hasRows ? <FeatureState type="empty" text="No hay datos para el período seleccionado" /> : <>
+    {rangoInvalido ? <p className="line-stock-error" role="alert">Selecciona una fecha de inicio y una de fin en orden cronológico.</p> : status === 'loading' ? <FeatureState type="skeleton" text="Cargando reporte" /> : status === 'error' ? <FeatureState type="error" text="No se pudo cargar el reporte" /> : !hasRows ? <FeatureState type="empty" text="No hay datos para el período seleccionado" /> : <>
       {kind === 'ventas' && <div className="feature-table reports-table reports-table-ventas"><div className="table-head"><span>N°</span><span>Fecha</span><span>Vendedor</span><span>Cliente</span><span>Subtotal</span><span>Descuento</span><span>Total</span><span>Métodos</span></div>
         {/* Brief Caja-1 B1: numero (VTA-2026-NNNNN / VTD-2026-NNNNN) en vez del id crudo
             — fallback "#id" solo para ventas anteriores a la numeración (numero null). */}

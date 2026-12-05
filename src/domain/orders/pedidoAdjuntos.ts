@@ -68,6 +68,24 @@ export interface PedidoAdjuntosRepository {
   guardarTituloProceso(pedidoId: string, titulo: string): Promise<string>
 }
 
+export function requisitosRespaldoPedido(canal: SalesChannel, archivos: readonly PedidoAdjunto[], titulo: string | null) {
+  if (!requiereTipoDocumentoPedido(canal)) return []
+  const tipos = new Set(archivos.flatMap(({ tipoDocumento }) => tipoDocumento ? [tipoDocumentoUnificado(tipoDocumento)] : []))
+  const requisitos: { etiqueta: string; listo: boolean | null }[] = []
+  if (canal === 'institucional') requisitos.push({ etiqueta: 'Título del proceso de compra', listo: titulo === null ? null : Boolean(titulo.trim()) })
+  if (tieneProcesoCompra(canal)) requisitos.push({ etiqueta: tiposDocumentoPedido.orden_compra, listo: tipos.has('orden_compra') })
+  requisitos.push({ etiqueta: tiposDocumentoPedido.acta_entrega, listo: tipos.has('acta_entrega') })
+  if (tieneProcesoCompra(canal)) requisitos.push(
+    { etiqueta: tiposDocumentoPedido.factura, listo: tipos.has('factura') },
+    { etiqueta: tiposDocumentoPedido.solicitud_pago, listo: tipos.has('solicitud_pago') },
+  )
+  requisitos.push({
+    etiqueta: canal === 'institucional' ? 'Cheque, voucher o comprobante SIGEP' : 'Comprobante del medio de pago',
+    listo: pagosPedido.some((tipo) => admiteTipoDocumento(canal, tipo) && tipos.has(tipo)),
+  })
+  return requisitos
+}
+
 export const admiteAdjuntos = (canal: SalesChannel) =>
   canal === 'institucional' || canal === 'corporativo' || canal === 'mayoreo' || canal === 'retail'
 

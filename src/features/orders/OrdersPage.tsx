@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackageCheck, PackagePlus, Paperclip, Pencil, Trash2, Truck, XCircle, RotateCcw, ArrowUpDown, FileDown } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackageCheck, PackagePlus, Paperclip, Pencil, Trash2, Truck, XCircle, RotateCcw, ArrowUpDown, FileDown, PanelRightOpen } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OrderView, OrderWorkflowStatus, WorkflowLine } from '../../application/shared/models'
 import { authSessionProvider, cashService, orderService, pedidoAdjuntosRepository, pedidoEdicionService, productRepository, sensitiveOperations } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
@@ -39,6 +39,7 @@ import { EditarPedidoView } from './edicion/EditarPedidoView'
 import { priceForOrderChannel } from './edicion/canal'
 import { admiteAdjuntos, requiereTipoDocumentoPedido } from '../../domain/orders/pedidoAdjuntos'
 import { PedidoAdjuntosDialog, PedidoAdjuntosPanel } from './detalle/PedidoAdjuntos'
+import { PedidoResumenModal } from './detalle/PedidoResumenModal'
 
 type SortKey = 'number' | 'customerName' | 'channel' | 'status' | 'total' | 'createdAt'
 type SortDir = 'asc' | 'desc'
@@ -99,6 +100,8 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   const [sortKey, setSortKey] = useState<SortKey>('number')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [pedidoParaResumen, setPedidoResumen] = useState<OrderView | null>(null)
+  const solicitudLista = useRef(0)
   const [selected, setSelected] = useState<OrderView | null>(null)
   const [pedidoAdjuntos, setPedidoAdjuntos] = useState<OrderView | null>(null)
   const [conteosAdjuntos, setConteosAdjuntos] = useState<Record<string, number>>({})
@@ -145,12 +148,14 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   // restaurado de sessionStorage), se carga la lista completa una vez además, en paralelo,
   // porque en ese caso ninguna carga en curso trae el universo completo para contar.
   const cargarPedidos = (seg: SegmentoPedido) => {
+    const solicitud = ++solicitudLista.current
     setStatus('loading')
     return orderService.list({ categorias: categoriasDeSegmento(seg) }).then((items) => {
+      if (solicitud !== solicitudLista.current) return
       setOrders(items)
       setStatus('ready')
       if (seg === 'todos') setConteosSegmento(contarPorSegmento(items))
-    }).catch(() => setStatus('error'))
+    }).catch(() => { if (solicitud === solicitudLista.current) setStatus('error') })
   }
   useEffect(() => {
     const update = () => { void cargarPedidos(segmento); if (selected) void orderService.getById(selected.id).then(setSelected) }
@@ -160,6 +165,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   }, [segmento, selected?.id])
   const load = () => cargarPedidos(segmento)
   const cambiarSegmento = (seg: SegmentoPedido) => {
+    if (seg === segmento) return
     setSegmento(seg)
     sessionStorage.setItem(SEGMENTO_PEDIDO_KEY, seg)
     void cargarPedidos(seg)
@@ -416,6 +422,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   </> : null
   const cargandoDetalleNuevo = usarEdicion && !!selected && detalleEstado !== 'error' && !(detalleNuevo && detalleNuevo.pedido.id === Number(selected.id))
   const recargarDetalleNuevo = async () => { if (selected) { await cargarDetalleNuevo(Number(selected.id)); void load(); refreshCobros() } }
+  const pedidoResumen = pedidoParaResumen && (orders.find(({ id }) => id === pedidoParaResumen.id) ?? pedidoParaResumen)
   const conAvisos = orders.filter((order) => (resumenes.get(Number(order.id))?.avisos.length ?? 0) > 0).length
   // Edición: /pedidos/:id/editar es una pantalla completa dentro del módulo, no un modal.
   if (usarEdicion && route.kind === 'pedidoEditar') {
@@ -430,11 +437,12 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   return <FeatureShell className="orders-page" eyebrow="OPERACIONES" title="Pedidos" subtitle={featureFlags.supabase ? "Pedidos confirmados desde el POS — despacho y estado se gestionan en el WMS" : "Reserva, preparación y despacho simulado"}>
     {/* Brief P1: filtro de presentación por pedido.categoria — se compone con los filtros
         de abajo (estado/canal/búsqueda), no los reemplaza. */}
-    <div className="pedidos-segmento-tabs">
+    <div className="pedidos-segmento-tabs" role="group" aria-label="Canal de pedidos">
       {(['todos', 'retail', 'wholesale'] as SegmentoPedido[]).map((seg) => (
         <button
           key={seg}
           type="button"
+          aria-pressed={segmento === seg}
           className={segmento === seg ? 'active' : ''}
           onClick={() => cambiarSegmento(seg)}
         >
@@ -443,8 +451,8 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
       ))}
     </div>
     <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por pedido o cliente...">
-      <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}><option value="all">Todos los estados</option>{['draft','confirmed','awaiting_stock','reserved','preparing','ready','dispatched','delivered','cancelled'].map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}</select>
-      <select value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}><option value="all">Todos los canales</option>{Object.entries(channelNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+      <select aria-label="Filtrar por estado" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}><option value="all">Todos los estados</option>{['draft','confirmed','awaiting_stock','reserved','preparing','ready','dispatched','delivered','cancelled'].map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}</select>
+      <select aria-label="Filtrar por canal comercial" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}><option value="all">Todos los canales</option>{Object.entries(channelNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
       <select aria-label="Filtrar por cobro" value={paymentFilter} onChange={e => setPaymentFilter(e.target.value as typeof paymentFilter)}><option value="all">Todos los cobros</option>{(['pagado', 'parcial', 'por_verificar', 'pendiente', 'revisar', 'cancelado', 'sin_partida', 'sin_pendiente', 'no_aplica', 'no_disponible'] as EstadoCobroPedido[]).map(value => <option key={value} value={value}>{etiquetasCobro[value]}</option>)}</select>
     </FeatureToolbar>
     {usarEdicion && <>
@@ -455,7 +463,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     </>}
     <div className="order-payment-legend"><span><CheckCircle2 size={14} />Pagado = partidas saldadas con importes confirmados.</span><button type="button" onClick={refreshCobros}>Actualizar cobros</button>{cobrosActualizados && <small>Consultado {cobrosActualizados.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</small>}</div>
     {status === 'loading' ? <FeatureState type="skeleton" text="Cargando pedidos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filtered.some(({ order }) => paymentFilter === 'all' || cobros?.get(order.id)?.estado === paymentFilter) ? <FeatureState type={orders.length ? 'no-results' : 'empty'} text={paymentFilter !== 'all' && !cobros ? 'Consultando cobros…' : 'No hay pedidos con estos filtros'} /> : <div className={`feature-table orders-table sticky-head${usarEdicion ? " orders-table-edicion" : ""}`}>
-      <div className="table-head"><SortTh label="Nº" sortkey="number" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Cliente" sortkey="customerName" activeKey={sortKey} onToggle={toggleSort} /><span>Asunto</span><SortTh label="Canal" sortkey="channel" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Estado" sortkey="status" activeKey={sortKey} onToggle={toggleSort} /><span>Cobro</span>{usarEdicion && <><span>Surtido</span><span>Avisos de almacén</span></>}<SortTh label="Total" sortkey="total" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Fecha" sortkey="createdAt" activeKey={sortKey} onToggle={toggleSort} /><span className="ped-adjuntos-columna">Adjuntos</span></div>
+      <div className="table-head"><SortTh label="Nº" sortkey="number" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Cliente" sortkey="customerName" activeKey={sortKey} onToggle={toggleSort} /><span>Asunto</span><SortTh label="Canal" sortkey="channel" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Estado" sortkey="status" activeKey={sortKey} onToggle={toggleSort} /><span>Cobro</span>{usarEdicion && <><span>Surtido</span><span>Avisos de almacén</span></>}<SortTh label="Total" sortkey="total" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Fecha" sortkey="createdAt" activeKey={sortKey} onToggle={toggleSort} /><span className="ped-adjuntos-columna">Acciones</span></div>
       {filtered.filter(({ order }) => paymentFilter === 'all' || cobros?.get(order.id)?.estado === paymentFilter).map(({ order, total }) => {
         // Nota del usuario (no es parte del brief original): resaltar pedidos anulados
         // (opacos, con X) y editados — más de una versión guardada — (amarillo, con lápiz)
@@ -487,14 +495,31 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
           })()}
           <strong>{formatMoney(money(total))}</strong>
           <span>{new Date(order.createdAt).toLocaleDateString('es-BO')}</span>
-          <span className={`ped-adjuntos-columna${admiteAdjuntos(order.channel) ? '' : ' ped-adjuntos-no-aplica'}`}>
-            {admiteAdjuntos(order.channel) ? <button type="button" className="secondary-button ped-adjuntos-fila" aria-label={`${readOnly ? 'Ver' : 'Adjuntar'} documentos del pedido ${order.number}${adjuntos ? ` (${adjuntos})` : ''}`} onClick={() => setPedidoAdjuntos(order)}>
-              <Paperclip aria-hidden /> {readOnly ? 'Ver adjuntos' : 'Adjuntar'}{adjuntos > 0 && <span className="ped-adjuntos-cuenta">{adjuntos}</span>}
-            </button> : '—'}
+          <span className="ped-adjuntos-columna pedido-fila-acciones">
+            <button type="button" className="secondary-button ped-adjuntos-fila pedido-resumen-abrir"
+              aria-label={`Resumen rápido del pedido ${order.number}`} title="Resumen rápido" onClick={() => setPedidoResumen(order)}>
+              <PanelRightOpen aria-hidden />
+            </button>
+            {admiteAdjuntos(order.channel) ? <button type="button" className="secondary-button ped-adjuntos-fila" aria-label={`${readOnly ? 'Ver' : 'Adjuntar'} documentos del pedido ${order.number}${adjuntos ? ` (${adjuntos})` : ''}`} title={readOnly ? 'Ver adjuntos' : 'Adjuntar documentos'} onClick={() => setPedidoAdjuntos(order)}>
+              <Paperclip aria-hidden /><span className="pedido-adjuntos-texto">{readOnly ? 'Ver adjuntos' : 'Adjuntar'}</span>{adjuntos > 0 && <span className="ped-adjuntos-cuenta">{adjuntos}</span>}
+            </button> : null}
           </span>
         </article>
       })}
     </div>}
+    {pedidoResumen && <PedidoResumenModal
+      key={pedidoResumen.id}
+      pedido={pedidoResumen}
+      total={orderTotal(pedidoResumen)}
+      canal={channelNames[pedidoResumen.channel] ?? 'Retail'}
+      cobro={getCobro(pedidoResumen.id)}
+      resumen={resumenes.get(Number(pedidoResumen.id))}
+      revision={revisionAdjuntos}
+      onClose={() => setPedidoResumen(null)}
+      onAbrir={() => { setPedidoResumen(null); navigate(pedidoPath(pedidoResumen.id)) }}
+      onAdjuntar={admiteAdjuntos(pedidoResumen.channel) ? () => setPedidoAdjuntos(pedidoResumen) : undefined}
+      readOnly={readOnly}
+    />}
     {selectedLoading && <Modal title="Cargando pedido" onClose={() => navigate('/')}><FeatureState type="skeleton" text="Cargando pedido" /></Modal>}
     {usarEdicion && selected && detalleNuevo && detalleNuevo.pedido.id === Number(selected.id) && <DetallePedidoModal order={selected} detalle={detalleNuevo} notify={notify} onRecargar={recargarDetalleNuevo} onClose={() => navigate('/')} onImprimir={() => setOrderDoc(selected)} pagos={pagosNode} documentos={documentosNode} pie={pedidoFooter} />}
     {cargandoDetalleNuevo && <Modal title={`Pedido ${selected!.number}`} onClose={() => navigate('/')}><FeatureState type="skeleton" text="Cargando pedido" /></Modal>}

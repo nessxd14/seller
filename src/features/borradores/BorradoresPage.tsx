@@ -1,7 +1,8 @@
-import { AlertTriangle, Clock3, FileText, ShoppingCart, Trash2, Truck, Warehouse } from 'lucide-react'
+import { AlertTriangle, Clock3, FileText, ShoppingCart, Trash2, Truck, Warehouse, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { FeatureShell, FeatureState } from '../shared/FeatureShell'
+import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
+import { coincideBusqueda } from '../../domain/customers/textSearch'
 import { usePos } from '../../context/PosContext'
 import { borradorOperacionService, productRepository } from '../../infrastructure/services'
 import type { BorradorOperacionRecord, BorradorOperacionTipo } from '../../application/shared/models'
@@ -28,11 +29,18 @@ const faltante = (expiraEn: string): { texto: string; vencido: boolean } => {
 export function BorradoresPage({ notify, onRetomado }: { notify: (message: string) => void; onRetomado: () => void }) {
   const { loadSuspendedSale, loadTrasladoDraft, loadVtdDraft } = usePos()
   const [borradores, setBorradores] = useState<BorradorOperacionRecord[] | null>(null)
+  const [errorLista, setErrorLista] = useState(false)
+  const [query, setQuery] = useState('')
+  const [tipo, setTipo] = useState<BorradorOperacionTipo | ''>('')
+  const [vigencia, setVigencia] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [revisando, setRevisando] = useState<{ borrador: BorradorOperacionRecord; cambios: CambioLinea[]; aplicar: () => void } | null>(null)
   const [, setTick] = useState(0)
 
-  const load = () => void borradorOperacionService.list().then(setBorradores)
+  const load = () => void borradorOperacionService.list().then((lista) => {
+    setBorradores(lista)
+    setErrorLista(false)
+  }).catch(() => setErrorLista(true))
   useEffect(() => { load() }, [])
   useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 30000); return () => clearInterval(id) }, [])
 
@@ -77,15 +85,33 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
     }
   }
 
-  if (borradores === null) return <FeatureShell eyebrow="OPERACIONES" title="Borradores" subtitle="Guardados manuales, disponibles desde cualquier sesión"><FeatureState type="skeleton" text="Cargando…" /></FeatureShell>
+  const filtrados = (borradores ?? []).map((borrador) => ({ borrador, ...faltante(borrador.expiraEn) }))
+    .filter(({ borrador, vencido }) => (!tipo || borrador.tipo === tipo) &&
+      (!vigencia || vencido === (vigencia === 'vencido')) &&
+      coincideBusqueda(`${borrador.titulo ?? ''} ${tipoLabel[borrador.tipo]}`, query))
 
   return (
-    <FeatureShell eyebrow="OPERACIONES" title="Borradores" subtitle="Guardados manuales, disponibles desde cualquier sesión — se marcan vencidos a las 24 h">
-      {!borradores.length
-        ? <FeatureState type="empty" text="No guardaste ningún borrador todavía" />
-        : <div className="borradores-cards">
-            {borradores.map((borrador) => {
-              const { texto, vencido } = faltante(borrador.expiraEn)
+    <FeatureShell className="borradores-workspace" eyebrow="OPERACIONES" title="Borradores" subtitle="Operaciones guardadas para retomar en cualquier sesión">
+      <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por título o tipo de operación…">
+        <select aria-label="Tipo de operación" value={tipo} onChange={(event) => setTipo(event.target.value as typeof tipo)}>
+          <option value="">Todos los tipos</option>
+          {Object.entries(tipoLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <select aria-label="Vigencia" value={vigencia} onChange={(event) => setVigencia(event.target.value)}>
+          <option value="">Cualquier vigencia</option><option value="vigente">Vigentes</option><option value="vencido">Vencidos</option>
+        </select>
+        {(query || tipo || vigencia) && <button type="button" className="secondary-button" onClick={() => {
+          setQuery(''); setTipo(''); setVigencia('')
+        }}><X size={15} aria-hidden />Limpiar filtros</button>}
+      </FeatureToolbar>
+      {errorLista ? <div>
+        <FeatureState type="error" text="No se pudieron cargar los borradores" />
+        <button type="button" className="secondary-button" onClick={() => { setErrorLista(false); load() }}>Reintentar</button>
+      </div> : borradores === null ? <FeatureState type="skeleton" text="Cargando borradores" />
+        : !borradores.length ? <FeatureState type="empty" text="Todavía no guardaste ningún borrador" />
+          : !filtrados.length ? <FeatureState type="no-results" text="No hay borradores con esos filtros" />
+            : <div className="borradores-cards">
+            {filtrados.map(({ borrador, texto, vencido }) => {
               const Icon = tipoIcon[borrador.tipo]
               return (
                 <article className={`borrador-card ${vencido ? 'borrador-card-vencido' : ''}`} key={borrador.id}>
@@ -97,7 +123,7 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
                   <small className="borrador-card-fecha">Guardado {new Date(borrador.actualizadoEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</small>
                   <div className="borrador-card-actions">
                     <button className="primary-button" disabled={busyId === borrador.id || borrador.tipo === 'COTIZACION'} onClick={() => void retomar(borrador)}>Retomar</button>
-                    <button className="danger-button" disabled={busyId === borrador.id} onClick={() => void eliminar(borrador)}><Trash2 size={12} /></button>
+                    <button className="danger-button" aria-label={`Eliminar borrador ${borrador.titulo || tipoLabel[borrador.tipo]}`} disabled={busyId === borrador.id} onClick={() => void eliminar(borrador)}><Trash2 size={12} /></button>
                   </div>
                 </article>
               )

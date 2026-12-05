@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 
 export interface NumberFieldProps {
   value: number
@@ -18,6 +18,8 @@ export interface NumberFieldProps {
    * reemplaza a un valor que ya se venía mostrando, como el contador de cantidad
    * del carrito: escribir de cero sin borrar primero). */
   selectOnFocus?: boolean
+  /** Sincroniza cambios externos al recibir foco hasta que el usuario empiece a editar. */
+  syncWhilePristine?: boolean
 }
 
 const clamp = (n: number, min?: number, max?: number): number => {
@@ -56,32 +58,37 @@ export const resolveNumberFieldCommit = (
  *
  * Mismo criterio que el editor de precio en línea del carrito (CartItem.tsx).
  */
-export function NumberField({ value, onCommit, min, max, step, allowDecimals = true, placeholder, className, ariaLabel, autoFocus, disabled, id, selectOnFocus = false }: NumberFieldProps) {
+export function NumberField({ value, onCommit, min, max, step, allowDecimals = true, placeholder, className, ariaLabel, autoFocus, disabled, id, selectOnFocus = false, syncWhilePristine = false }: NumberFieldProps) {
   const [text, setText] = useState(String(value))
   const [focused, setFocused] = useState(false)
+  const edited = useRef(false)
 
-  // Se resincroniza con `value` desde afuera, salvo mientras el campo tiene foco —
-  // si no, un valor que cambia por otra vía (p. ej. otro campo que recalcula este)
-  // pisaría lo que el usuario está tipeando en este instante.
+  // Los cambios externos preservan el texto que se está editando. Un campo
+  // vinculado puede actualizarse apenas recibe foco si aún no se ha editado.
   useEffect(() => {
-    if (focused) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- resincroniza el texto visible con `value` en cuanto cambia desde afuera (y no mientras el campo tiene foco, ver el comentario de arriba)
+    if (focused && (!syncWhilePristine || edited.current)) return
     setText(String(value))
-  }, [value, focused])
+  }, [value, focused, syncWhilePristine])
 
   const revert = () => setText(String(value))
 
   const commit = () => {
-    const next = resolveNumberFieldCommit(text, value, { min, max, allowDecimals })
+    const next = syncWhilePristine && !edited.current
+      ? value
+      : resolveNumberFieldCommit(text, value, { min, max, allowDecimals })
+    edited.current = false
     setText(String(next))
     onCommit(next)
   }
 
-  const onChange = (e: ChangeEvent<HTMLInputElement>) => setText(e.target.value)
+  const onChange = (e: ChangeEvent<HTMLInputElement>) => {
+    edited.current = true
+    setText(e.target.value)
+  }
   const onBlur = () => { setFocused(false); commit() }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') { e.preventDefault(); commit(); e.currentTarget.blur() }
-    else if (e.key === 'Escape') { e.preventDefault(); revert(); e.currentTarget.blur() }
+    else if (e.key === 'Escape') { e.preventDefault(); edited.current = false; revert(); e.currentTarget.blur() }
   }
 
   return (

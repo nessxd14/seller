@@ -1,6 +1,6 @@
 import { AlertTriangle, Ban, HandCoins, Minus, Printer, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FeatureShell, FeatureState } from '../shared/FeatureShell'
+import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
 import { VtdTicketPreviewModal } from '../../components/VtdTicketPreviewModal'
 import { CobrarVtdPaymentModal } from '../../components/CobrarVtdPaymentModal'
@@ -17,6 +17,7 @@ import { useCashSession } from '../../context/CashSessionContext'
 import { ventaDirectaService } from '../../infrastructure/services'
 import type { VentaDirectaRecord, VtdPorCobrar } from '../../application/shared/models'
 import type { SaleCheckoutPayment } from '../../application/ports/repositories'
+import { coincideBusqueda } from '../../domain/customers/textSearch'
 import { antiguedadMinutos, esErrorAutorizacion, VTD_ANTIGUEDAD_AVISO_MIN } from '../../domain/sales/vtd'
 
 const money = (cents: number) => (cents / 100).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -33,6 +34,7 @@ export function VentaDirectaPage({ notify }: { notify: (message: string) => void
 }
 
 function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify: (message: string) => void }) {
+  const [busqueda, setBusqueda] = useState('')
   const [ventas, setVentas] = useState<VentaDirectaRecord[] | null>(null)
   const [ajustando, setAjustando] = useState<VentaDirectaRecord | null>(null)
   const [ticketing, setTicketing] = useState<VentaDirectaRecord | null>(null)
@@ -168,14 +170,20 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
 
   if (ventas === null) return <FeatureShell eyebrow="ALMACÉN" title="Venta Directa" subtitle="Ventas abiertas de este turno de caja">{loadError ? <><p role="alert">{loadError}</p><button disabled={refreshing} onClick={() => void load()}>Reintentar</button></> : <FeatureState type="skeleton" text="Cargando…" />}</FeatureShell>
 
+  const turnoVisible = ventas.filter((venta) => coincideBusqueda(`${venta.numero} ${venta.customerName ?? ''}`, busqueda))
+  const otrosVisibles = otrosTurnos.filter((venta) => coincideBusqueda(`${venta.numero ?? ''} ${venta.clienteNombre ?? ''}`, busqueda))
+
   return (
-    <FeatureShell eyebrow="ALMACÉN" title="Venta Directa" subtitle="Caja registra el cobro. Almacén verifica y autoriza la salida.">
-      <button className="secondary-button" disabled={refreshing} onClick={() => void load()}><RefreshCw size={12} /> {refreshing ? 'Actualizando…' : 'Actualizar bandeja'}</button>
+    <FeatureShell className="vtd-workspace" eyebrow="ALMACÉN" title="Venta Directa" subtitle="Cobros y entregas de las ventas de almacén"
+      action={<button className="secondary-button" disabled={refreshing} onClick={() => void load()}><RefreshCw size={14} aria-hidden /> {refreshing ? 'Actualizando…' : 'Actualizar bandeja'}</button>}>
+      <FeatureToolbar query={busqueda} onQuery={setBusqueda} placeholder="Buscar por número de VTD o cliente…" />
       {loadError && <p role="alert">{loadError}</p>}
-      {!ventas.length
-        ? <FeatureState type="empty" text="No hay ventas directas abiertas en este turno" />
-        : <div className="vtd-bandeja-cards">
-            {ventas.map((venta) => {
+      {!turnoVisible.length && !otrosVisibles.length && <FeatureState
+        type={busqueda.trim() ? 'no-results' : 'empty'}
+        text={busqueda.trim() ? 'No encontramos ventas directas' : 'No hay ventas directas abiertas en este turno'}
+      />}
+      {turnoVisible.length > 0 && <div className="vtd-bandeja-cards">
+            {turnoVisible.map((venta) => {
               const antiguedad = antiguedadMinutos(venta.creadoEn)
               const vieja = antiguedad >= VTD_ANTIGUEDAD_AVISO_MIN
               const pagado = venta.paidCents > 0
@@ -224,10 +232,10 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
               )
             })}
           </div>}
-      {otrosTurnos.length > 0 && <section className="vtd-otros-turnos" aria-label="Por cobrar de otros turnos">
+      {otrosVisibles.length > 0 && <section className="vtd-otros-turnos" aria-label="Por cobrar de otros turnos">
         <h3>Por cobrar de otros turnos</h3>
         <div className="vtd-bandeja-cards">
-          {otrosTurnos.map((v) => (
+          {otrosVisibles.map((v) => (
             <article className="vtd-card" key={v.ventaId}>
               <div className="vtd-card-top"><strong>{v.numero ?? `#${v.ventaId}`}</strong><span className={`vtd-modo-tag ${v.pagoPosterior ? 'pago-posterior' : 'por-cobrar'}`}>{v.pagoPosterior ? 'PAGO POSTERIOR' : 'POR COBRAR'}</span></div>
               {v.clienteNombre && <p className="vtd-card-entrega">{v.clienteNombre}</p>}

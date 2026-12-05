@@ -96,9 +96,13 @@ export function CustomerPicker({ channel, notify }: { channel: 'retail' | 'mayor
   // nunca setea id; startEdit() siempre lo setea (del registro existente o de customer.id),
   // incluso en el caso borde donde editingBase queda null porque la búsqueda no lo encontró.
   const isNewCustomer = !creating?.id
+  const formType: CustomerRecord['type'] = editingBase?.type
+    ?? ({ retail: 'retail', mayoreo: 'wholesale', institucional: 'institutional', corporativo: 'corporate' } as const)[channel]
+  const requiereNit = formType === 'institutional'
 
   const confirmCreate = async () => {
     if (!creating || !creating.name.trim()) { setError('El nombre es obligatorio'); return }
+    if (requiereNit && !creating.document.trim()) { setError('El NIT es obligatorio para una institución.'); return }
     if (isNewCustomer && requiereConfirmacion(candidatosSimilares) && !confirm('Se encontraron clientes parecidos. ¿Crear uno nuevo de todos modos?')) return
     setSaving(true)
     setError('')
@@ -116,17 +120,7 @@ export function CustomerPicker({ channel, notify }: { channel: 'retail' | 'mayor
         : {
             id: creating.id ?? (featureFlags.supabase ? '' : crypto.randomUUID()),
             name: creating.name.trim(),
-            // Brief S-D: se invierte el mapeo de Brief M, que producía exactamente el
-            // problema que este brief corrige — el sistema sugería "Municipal" para todo
-            // cliente de gobierno (tipo_precio = 'institucion'), y el 100% de los 30
-            // documentos históricos con categoría MUNICIPAL eran clientes reales de
-            // gobierno. Ahora la pestaña coincide con el nombre: parado en Institucional
-            // se da de alta como Institución/gobierno; parado en Corporativo, como
-            // empresa privada.
-            type: channel === 'mayoreo' ? 'wholesale' : channel === 'institucional' ? 'institutional' : channel === 'corporativo' ? 'corporate' : 'retail',
-            // Brief S-B: el documento nunca bloquea el guardado, alta nueva o edición —
-            // sigue siendo uno de los dos mecanismos de detección de duplicados (junto con
-            // la similitud por nombre), pero cargarlo es opcional en todos los casos.
+            type: formType,
             document: creating.document.trim(),
             phone: creating.phone.trim(),
             email: creating.email.trim(),
@@ -169,14 +163,14 @@ export function CustomerPicker({ channel, notify }: { channel: 'retail' | 'mayor
         <div className="form-grid">
           <label>Nombre<input value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} autoFocus /></label>
           <label>Razón social<input value={creating.businessName} onChange={(e) => setCreating({ ...creating, businessName: e.target.value })} /></label>
-          <label>NIT / Documento<input value={creating.document} onChange={(e) => setCreating({ ...creating, document: e.target.value })} /></label>
+          <label>{requiereNit ? 'NIT *' : 'NIT / Documento'}<input required={requiereNit} aria-required={requiereNit} value={creating.document} onChange={(e) => setCreating({ ...creating, document: e.target.value })} /></label>
           <label>Teléfono<input value={creating.phone} onChange={(e) => setCreating({ ...creating, phone: e.target.value })} /></label>
           <label className="full">Email<input value={creating.email} onChange={(e) => setCreating({ ...creating, email: e.target.value })} /></label>
         </div>
         {isNewCustomer && featureFlags.supabase && (
           <DuplicateCustomerPanel nombre={creating.name} documento={creating.document} onCandidatesChange={setCandidatosSimilares} onUseCustomer={(candidate) => { selectCustomer({ id: String(candidate.id), name: candidate.nombre, documento: candidate.documento ?? undefined }); closeAll() }} />
         )}
-        {error && <div className="mock-note payment-error">
+        {error && <div className="mock-note payment-error" role="alert">
           <p>{error}</p>
           {duplicadoDoc && <button type="button" className="field-error-link" onClick={() => { selectCustomer({ id: duplicadoDoc.id, name: duplicadoDoc.name, documento: duplicadoDoc.document || undefined }); closeAll() }}>Usar a {duplicadoDoc.name}</button>}
         </div>}

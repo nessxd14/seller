@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PedidoAdjuntosDialog } from './PedidoAdjuntos'
+import { PedidoAdjuntosDialog, ResumenDocumentosPedido } from './PedidoAdjuntos'
 
 const repository = vi.hoisted(() => ({ listar: vi.fn(), subir: vi.fn(), consultarTituloProceso: vi.fn(), guardarTituloProceso: vi.fn() }))
 vi.mock('../../../infrastructure/services', () => ({ pedidoAdjuntosRepository: repository }))
@@ -117,4 +117,34 @@ it('muestra la recepción anterior dentro de su solicitud y permite ampliar el g
   await waitFor(() => expect(repository.subir).toHaveBeenCalledWith('706', expect.objectContaining({
     tipoDocumento: 'constancia_recepcion', documentoId: 'entrega-id', referencia: 'Constancia A',
   })))
+})
+
+it('identifica como cargados los documentos históricos agrupados bajo el tipo vigente', async () => {
+  const archivo = { ruta: '706/doc', nombre: 'Respaldo.pdf', tipo: 'application/pdf', bytes: 100, creadoEn: '2026-12-01' }
+  repository.listar.mockResolvedValue([
+    { ...archivo, tipoDocumento: 'constancia_recepcion' },
+    { ...archivo, ruta: '706/solicitud', tipoDocumento: 'recepcion_solicitud' },
+    { ...archivo, ruta: '706/pago', tipoDocumento: 'comprobante_sigep' },
+  ])
+  repository.consultarTituloProceso.mockResolvedValue('Licitación diciembre')
+
+  render(<ResumenDocumentosPedido pedidoId="706" canal="institucional" revision={0} />)
+
+  expect(await screen.findByText('3 archivos · 2 requisitos pendientes')).toBeTruthy()
+  expect(screen.getByText('Acta de entrega / Constancia de recepción de entrega').textContent).toContain('Cargado')
+  expect(screen.getByText('Solicitud de pago / Recepción de solicitud de pago').textContent).toContain('Cargado')
+  expect(screen.getByText('Orden de compra').textContent).toContain('Pendiente')
+  expect(screen.getByText('Factura').textContent).toContain('Pendiente')
+})
+
+it('permite reintentar el título si su consulta falla sin marcarlo pendiente', async () => {
+  repository.listar.mockResolvedValue([])
+  repository.consultarTituloProceso.mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValueOnce('Licitación diciembre')
+
+  render(<ResumenDocumentosPedido pedidoId="706" canal="institucional" revision={0} />)
+
+  expect(await screen.findByText('Sin verificar')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar título' }))
+  await waitFor(() => expect(screen.queryByText('Sin verificar')).toBeNull())
+  expect(screen.getByText('Título del proceso de compra').textContent).toContain('Cargado')
 })

@@ -12,6 +12,8 @@ import { checkoutFingerprint } from '../domain/sales/checkoutFingerprint'
 import { avisarSaldoActualizado } from '../infrastructure/supabase/SaldoCliente.supabase'
 import { netUnitPriceCents } from '../domain/sales/ventaPricing'
 import { NumberField } from './NumberField'
+import { PagoMixtoFields } from './PagoMixtoFields'
+import { usePagoMixto } from '../hooks/usePagoMixto'
 import { VentaTicket } from './VentaTicket'
 import { checkoutCaja } from '../infrastructure/supabase/CajaCheckout.supabase'
 import type { CajaReceipt } from '../application/shared/cajaCheckout'
@@ -74,31 +76,23 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   const amountDue = (Math.round(total * 100) - balanceCents) / 100
   const [receivedInput, setReceived] = useState<number | null>(null)
   const received = receivedInput ?? amountDue
-  const [mixedCash, setMixedCash] = useState(0)
-  // Brief Caja-1 B1: "un pequeño campo Recibido junto a la porción de efectivo" del
-  // pago mixto — 0 significa "no se cargó", así que no se manda receivedCents (ver
-  // buildPayments) y el backend simplemente no valida nada contra ese pago.
-  const [mixedCashRecibido, setMixedCashRecibido] = useState(0)
-  const [mixedMethod, setMixedMethod] = useState<'qr' | 'transferencia'>('qr')
-  const [mixedDigitalInput, setMixedDigital] = useState<number | null>(null)
-  const mixedDigital = mixedDigitalInput ?? Math.max(0, amountDue - mixedCash)
+  const pagoMixto = usePagoMixto(amountDue)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<{ saleId: string; numero?: string; totalCents: number; isRetry: boolean; balanceAppliedCents: number; balanceRemainingCents?: number } | null>(null)
   const [cambioBs, setCambioBs] = useState<number | null>(null)
   const [ticketOpen, setTicketOpen] = useState(false)
-  const mixedSum = Math.round((mixedCash + mixedDigital + Number.EPSILON) * 100) / 100
 
   // Pantalla del cliente: se publican los mismos valores que el modal ya calcula, sin repetir la matemática.
   const { setCobro: setCobroPantalla, anunciarGracias } = usePantallaCliente()
   const cobroPantalla = useMemo<PantallaCobro | null>(() => {
     if (pendingBalance || amountDue === 0) return null
-    if (method === 'mixto') return { metodo: 'mixto', efectivo: mixedCash, digital: mixedDigital }
+    if (method === 'mixto') return { metodo: 'mixto', efectivo: pagoMixto.efectivo, digital: pagoMixto.digital }
     if (method === 'efectivo') return { metodo: 'efectivo', recibido: received, cambio: Math.max(0, Math.round((received - amountDue) * 100) / 100) }
     if (method === 'qr' || method === 'transferencia') return { metodo: method }
     return null
-  }, [pendingBalance, amountDue, method, mixedCash, mixedDigital, received])
+  }, [pendingBalance, amountDue, method, pagoMixto.efectivo, pagoMixto.digital, received])
   const cobroCerrado = done || result != null
   useEffect(() => {
     if (!cobroCerrado) setCobroPantalla(cobroPantalla, amountDue)
@@ -106,7 +100,7 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   // Cancelar o cerrar el modal devuelve la pantalla a la venta.
   useEffect(() => () => setCobroPantalla(null), [setCobroPantalla])
 
-  const paymentValid = pendingBalance ? !pendingChanged : amountDue === 0 || (method === 'mixto' ? Math.abs(mixedSum - amountDue) < 0.005 : method === 'efectivo' ? received >= amountDue : Math.abs(received - amountDue) < 0.005)
+  const paymentValid = pendingBalance ? !pendingChanged : amountDue === 0 || (method === 'mixto' ? !pagoMixto.recibidoInsuficiente : method === 'efectivo' ? received >= amountDue : Math.abs(received - amountDue) < 0.005)
 
   // Brief Caja-2 B1: mientras el banco está en línea, una venta retail con QR queda
   // "Esperando confirmación del QR…" en vez de ir directo a la pantalla confirmada
@@ -116,12 +110,7 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   const buildPayments = (): SaleCheckoutPayment[] => {
     if (pendingBalance) return pendingBalance.payments
     if (amountDue === 0) return []
-    if (method === 'mixto') {
-      const payments: SaleCheckoutPayment[] = []
-      if (mixedCash > 0) payments.push({ method: 'cash', amountCents: Math.round(mixedCash * 100), ...(mixedCashRecibido > 0 ? { receivedCents: Math.round(mixedCashRecibido * 100) } : {}) })
-      if (mixedDigital > 0) payments.push({ method: posMethod(mixedMethod), amountCents: Math.round(mixedDigital * 100) })
-      return payments
-    }
+    if (method === 'mixto') return pagoMixto.pagos()
     // Brief Caja-1 A2: "recibido" solo tiene sentido en efectivo — para QR/transferencia/
     // crédito el campo de arriba muestra "Diferencia", no "Cambio", y no se manda.
     return [{ method: posMethod(method), amountCents: Math.round(amountDue * 100), ...(method === 'efectivo' ? { receivedCents: Math.round(received * 100) } : {}) }]
@@ -297,7 +286,7 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
       {amountDue > 0 && !pendingBalance ? <fieldset className="payment-entry-fields" disabled={submitting}>
         <legend>Método de pago de la diferencia</legend>
         <div className="payment-methods">{methods.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={method === id ? 'active' : ''} onClick={() => setMethod(id)}><Icon /><span>{label}</span></button>)}</div>
-        {method === 'mixto' ? <><div className="mixed-fields"><label>Efectivo (Bs)<NumberField min={0} step={0.01} value={mixedCash} onCommit={setMixedCash} /></label><label>Recibido en efectivo (Bs)<NumberField min={0} step={0.01} value={mixedCashRecibido} onCommit={setMixedCashRecibido} /></label><label>{mixedMethod === 'qr' ? 'QR' : 'Transferencia'} (Bs)<div className="mixed-method-row"><select value={mixedMethod} onChange={e => setMixedMethod(e.target.value as 'qr' | 'transferencia')}><option value="qr">QR</option><option value="transferencia">Transferencia</option></select><NumberField min={0} step={0.01} value={mixedDigital} onCommit={setMixedDigital} /></div></label></div><div className={`mixed-status ${paymentValid ? 'valid' : ''}`}><span>Suma del dinero nuevo</span><strong>Bs {money(mixedSum)}</strong><small>{paymentValid ? 'El monto coincide con la diferencia' : `Debe coincidir con Bs ${money(amountDue)}`}</small></div></> : <div className="payment-fields"><label>Monto recibido (Bs)<NumberField min={0} step={0.01} value={received} onCommit={setReceived} /></label><div><span>{method === 'efectivo' ? 'Cambio' : 'Diferencia'}</span><strong>Bs {money(method === 'efectivo' ? Math.max(0, received - amountDue) : Math.max(0, amountDue - received))}</strong></div></div>}
+        {method === 'mixto' ? <PagoMixtoFields pago={pagoMixto} /> : <div className="payment-fields"><label>Monto recibido (Bs)<NumberField min={0} step={0.01} value={received} onCommit={setReceived} /></label><div><span>{method === 'efectivo' ? 'Cambio' : 'Diferencia'}</span><strong>Bs {money(method === 'efectivo' ? Math.max(0, received - amountDue) : Math.max(0, amountDue - received))}</strong></div></div>}
       </fieldset> : amountDue === 0 ? <p className="saldo-cubierto-msg" role="status">La compra se cubre por completo con saldo a favor. No recibas dinero adicional.</p> : null}
       {!featureFlags.supabase && <p className="mock-note">Modo demostración: el pago no tendrá efecto contable ni movimiento de caja.</p>}
       {featureFlags.supabase && !sessionId && <p className="mock-note">Caja cerrada — abrí la caja para poder registrar la venta.</p>}

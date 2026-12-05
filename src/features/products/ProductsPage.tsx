@@ -1,5 +1,5 @@
 import { Boxes, ChevronLeft, ChevronRight, Info, Search, TrendingUp } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Product } from '../../types'
 import { productRepository, getStockByProduct } from '../../infrastructure/services'
 import type { StockByLocation } from '../../infrastructure/supabase/ProductRepository.supabase'
@@ -56,8 +56,6 @@ export function ProductsPage({ notify }: { notify: (message: string) => void }) 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const goToPage = (next: number) => { const clamped = Math.min(totalPages, Math.max(1, next)); setPage(clamped); void runSearch(query, clamped) }
 
-  const filtered = useMemo(() => products, [products])
-
   const openProduct = (product: Product) => {
     const requestId = ++stockRequestRef.current
     setSelected(product)
@@ -67,11 +65,11 @@ export function ProductsPage({ notify }: { notify: (message: string) => void }) 
     void getStockByProduct(product.id).then((result) => { if (stockRequestRef.current === requestId) setStock(result) }).catch(() => { if (stockRequestRef.current === requestId) notify('No se pudo cargar el stock') }).finally(() => { if (stockRequestRef.current === requestId) setStockLoading(false) })
   }
 
-  return <FeatureShell eyebrow="CATÁLOGO" title="Productos" subtitle="Precios por canal y disponibilidad de inventario">
+  return <FeatureShell className="products-workspace" eyebrow="CATÁLOGO" title="Productos" subtitle="Precios por canal y disponibilidad de inventario">
     <div className="feature-toolbar"><label><Search /><input aria-label="Buscar producto por nombre, SKU o código de barras" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); void runSearch(query, 1) } }} placeholder="Nombre, SKU o código de barras…" /></label></div>
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filtered.length ? <FeatureState type={query ? 'no-results' : 'empty'} text="No hay productos" /> : <div className="feature-table products-table sticky-head">
+    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !products.length ? <FeatureState type={query ? 'no-results' : 'empty'} text="No hay productos" /> : <div className="feature-table products-table sticky-head">
       <div className="table-head"><span>Producto</span><span>Marca</span><span>Retail</span><span>Mayoreo</span><span>Institucional</span><span>Corporativo</span></div>
-      {filtered.map((product) => <article key={product.id} className="clickable-row" onClick={() => openProduct(product)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openProduct(product) }}>
+      {products.map((product) => <article key={product.id} className="clickable-row" onClick={() => openProduct(product)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProduct(product) } }}>
         <div className="product-row-name"><ProductVisual type={product.imagen} color={product.color} small imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} /><div><strong>{product.nombre}</strong><small>{product.sku}</small></div></div>
         <span>{product.categoria || '—'}</span>
         <span>{bs(product.precioRetail)}</span>
@@ -79,7 +77,7 @@ export function ProductsPage({ notify }: { notify: (message: string) => void }) 
         <span>{bs(product.precioInstitucional)}</span>
         <span>{bs(product.precioCorporativo)}</span>
       </article>)}
-      <div className="pagination-bar"><span>Página {page} de {totalPages} · {total} productos</span><button disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button><button disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button></div>
+      <div className="pagination-bar"><span>Página {page} de {totalPages} · {total} productos</span><button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button><button type="button" aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button></div>
     </div>}
     {selected && <Modal title="Ficha del producto" subtitle="Consulta sus precios y disponibilidad." onClose={() => setSelected(null)} wide className="commercial-modal product-detail-modal">
       {featureFlags.supabase && <div className="channel-tabs product-modal-tabs" aria-label="Vista de producto">

@@ -357,3 +357,90 @@ ul.ped-adjunto-error { padding-left: 18px; }
   .ped-adjunto-pie-estado { flex-basis: 100%; }
   body:has(.movil-app) .ped-adjunto-modal .ped-adjunto-pie > button { flex-basis: 0; align-self: stretch; }
 }
+
+/* Resumen desde la bandeja, con la misma lista de requisitos que los adjuntos. */
+.orders-table :is(.table-head, article) > .pedido-fila-acciones { gap: 4px; }
+.orders-table .pedido-resumen-abrir { justify-content: center; flex: 0 0 auto; padding-inline: 6px; min-width: 31px; }
+.orders-table .pedido-resumen-abrir svg { width: 15px; height: 15px; }
+.pos-root .orders-table .pedido-adjuntos-texto { display: none; }
+
+.modal.pedido-resumen-modal {
+  --orange: #2563eb;
+  display: flex;
+  flex-direction: column;
+  width: min(485px, 100vw);
+  max-width: 100vw;
+  background: #f3f6fa;
+  color: #142033;
+  font-family: 'Manrope Variable', sans-serif;
+}
+.pedido-resumen-modal > header,
+.pedido-resumen-modal > footer { background: #fff; border-color: #dce5f1; }
+.pedido-resumen-modal .modal-body { display: grid; flex: 1 1 auto; min-height: 0; align-content: start; gap: 16px; overflow-y: auto; }
+.pedido-resumen-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  background: #e8effa;
+  border: 1px solid #dce5f1;
+  border-radius: 13px;
+  isolation: isolate;
+}
+.pedido-resumen-tabs::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / 2);
+  border-radius: 9px;
+  background: #fff;
+  transition: transform 160ms ease;
+}
+.pedido-resumen-tabs[data-vista="documentos"]::before { transform: translateX(100%); }
+.pedido-resumen-tabs button {
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 3px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #526279;
+  font-size: 13px;
+  font-weight: 700;
+  transition: color 140ms ease;
+}
+.pedido-resumen-tabs button[aria-selected="true"] { color: #1e40af; }
+.pedido-resumen-datos,
+.pedido-resumen-documentos { display: grid; gap: 12px; }
+.pedido-resumen-datos dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid #dce5f1;
+  border-radius: 15px;
+  background: #dce5f1;
+}
+.pedido-resumen-datos :is(dl > div, .pedido-resumen-total) { min-width: 0; padding: 13px; background: #fff; }
+.pedido-resumen-datos dt,
+.pedido-resumen-total > span { margin: 0 0 4px; color: #526279; font-size: 12px; }
+.pedido-resumen-datos dd { margin: 0; color: #142033; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.pedido-resumen-asunto { grid-column: 1 / -1; }
+.pedido-resumen-datos .pedido-resumen-total { display: grid; border: 1px solid #dce5f1; border-radius: 15px; background: #fff; }
+.pedido-resumen-total > strong { font-size: 23px; font-variant-numeric: tabular-nums; }
+.pedido-resumen-estado { margin: 0; color: #526279; font-size: 13px; font-weight: 700; }
+.pedido-resumen-documentos .ped-adjunto-requisitos { background: #fff; }
+.pedido-resumen-modal .pedido-resumen-actions { flex: 0 0 auto; flex-wrap: wrap; }
+.modal.pedido-resumen-modal .pedido-resumen-actions .primary-button { background: #2563eb; color: #fff; box-shadow: none; }
+.pedido-resumen-actions button { min-height: 44px; }
+.pedido-resumen-modal :is(button, [role="tabpanel"]):focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pedido-resumen-tabs::before,
+  .pedido-resumen-tabs button { transition: none; }
+}

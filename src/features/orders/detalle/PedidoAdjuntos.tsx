@@ -2,7 +2,7 @@ import { Camera, ChevronDown, CircleCheck, ClipboardCheck, Clock3, Download, Fil
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { Modal } from '../../../components/Modal'
 import type { OrderView } from '../../../application/shared/models'
-import { ADJUNTO_ACCEPT, ADJUNTO_MAX_MB, admiteTipoDocumento, esTipoDocumentoPedido, pagosPedido, requiereTipoDocumentoPedido, tieneProcesoCompra, tipoDocumentoUnificado, tiposDocumentoPedido, type AdjuntoPendiente, type PedidoAdjunto, type TipoDocumentoPedido } from '../../../domain/orders/pedidoAdjuntos'
+import { ADJUNTO_ACCEPT, ADJUNTO_MAX_MB, admiteTipoDocumento, esTipoDocumentoPedido, requiereTipoDocumentoPedido, requisitosRespaldoPedido, tieneProcesoCompra, tipoDocumentoUnificado, tiposDocumentoPedido, type AdjuntoPendiente, type PedidoAdjunto, type TipoDocumentoPedido } from '../../../domain/orders/pedidoAdjuntos'
 import { pedidoAdjuntosRepository } from '../../../infrastructure/services'
 import { useEsCelular } from '../../../mobile/useEsCelular'
 import { CapturaAdjunto } from './CapturaAdjunto'
@@ -74,23 +74,15 @@ function agruparGuardados(archivos: PedidoAdjunto[]): GrupoGuardado[] {
   return [...grupos.values()]
 }
 
-function RequisitosRespaldo({ canal, grupos, titulo }: { canal: Canal; grupos: GrupoGuardado[]; titulo: string }) {
+function RequisitosRespaldo({ canal, archivos, titulo, expandido }: { canal: Canal; archivos: PedidoAdjunto[]; titulo: string | null; expandido?: boolean }) {
   const celular = useEsCelular()
-  const tiene = (tipo: TipoDocumentoPedido) => grupos.some((doc) => doc.tipo === tipo)
-  const requisitos: [string, boolean][] = []
-  if (canal === 'institucional') requisitos.push(['Título del proceso de compra', !!titulo])
-  if (tieneProcesoCompra(canal)) requisitos.push(['Orden de compra', tiene('orden_compra')])
-  requisitos.push([tiposDocumentoPedido.acta_entrega, tiene('acta_entrega') || tiene('constancia_recepcion')])
-  if (tieneProcesoCompra(canal)) requisitos.push(
-    ['Factura', tiene('factura')], [tiposDocumentoPedido.solicitud_pago, tiene('solicitud_pago')],
-  )
-  requisitos.push([canal === 'institucional' ? 'Cheque, voucher o comprobante SIGEP' : 'Comprobante del medio de pago', pagosPedido.some((tipo) => admiteTipoDocumento(canal, tipo) && tiene(tipo))])
-  const completo = requisitos.every(([, listo]) => listo)
-  return <details className="ped-adjunto-requisitos" open={!celular}>
+  const requisitos = requisitosRespaldoPedido(canal, archivos, titulo)
+  const completo = requisitos.every(({ listo }) => listo === true)
+  return <details className="ped-adjunto-requisitos" open={expandido ?? !celular}>
     <summary><strong><ListChecks aria-hidden />Respaldo para Conciliador</strong><span className="ped-adjunto-estado" data-completo={completo}>{completo ? 'Completo' : 'Por completar'}</span><ChevronDown aria-hidden /></summary>
-    <ul>{requisitos.map(([etiqueta, listo]) => {
+    <ul>{requisitos.map(({ etiqueta, listo }) => {
       const Estado = listo ? CircleCheck : Clock3
-      return <li key={etiqueta}><Estado aria-hidden className={listo ? 'ped-adjunto-listo' : 'ped-adjunto-espera'} /><span>{etiqueta}<small>{listo ? 'Cargado' : 'Pendiente'}</small></span></li>
+      return <li key={etiqueta}><Estado aria-hidden className={listo ? 'ped-adjunto-listo' : 'ped-adjunto-espera'} /><span>{etiqueta}<small>{listo === null ? 'Sin verificar' : listo ? 'Cargado' : 'Pendiente'}</small></span></li>
     })}</ul>
   </details>
 }
@@ -124,9 +116,9 @@ function ArchivoAdjunto({ nombre, tipo, bytes, bytesOriginales, tipoDocumento, m
   </>
 }
 
-function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = '' }: {
+function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = null }: {
   consulta: ReturnType<typeof useAdjuntos>; mostrarTipo: boolean; onAnexar?: (grupo: GrupoGuardado) => void
-  canal?: Canal; titulo?: string
+  canal?: Canal; titulo?: string | null
 }) {
   const { archivos, error, recargar } = consulta
   const [descargando, setDescargando] = useState<string>()
@@ -188,9 +180,45 @@ function AdjuntosGuardados({ consulta, mostrarTipo, onAnexar, canal, titulo = ''
         {descargando && <p className="ped-adjunto-nota" role="status">Descargando…</p>}
         {errorDescarga && <p className="ped-adjunto-error" role="alert">{errorDescarga}</p>}
       </div>
-      {respaldoVisible && <RequisitosRespaldo canal={canal} grupos={grupos} titulo={titulo} />}
+      {respaldoVisible && <RequisitosRespaldo canal={canal} archivos={archivos} titulo={titulo} />}
     </div>
   </>
+}
+
+export function ResumenDocumentosPedido({ pedidoId, canal, revision }: { pedidoId: string; canal: Canal; revision: number }) {
+  const { archivos, error, recargar } = useAdjuntos(pedidoId, revision)
+  const [tituloConsultado, setTituloConsultado] = useState<{ clave: string; titulo: string | null }>()
+  const [intentoTitulo, setIntentoTitulo] = useState(0)
+  const clave = `${pedidoId}:${revision}:${intentoTitulo}`
+  const requiereTitulo = canal === 'institucional'
+
+  useEffect(() => {
+    if (!requiereTitulo) return
+    let vigente = true
+    void pedidoAdjuntosRepository.consultarTituloProceso(pedidoId).then(
+      (titulo) => { if (vigente) setTituloConsultado({ clave, titulo }) },
+      () => { if (vigente) setTituloConsultado({ clave, titulo: null }) },
+    )
+    return () => { vigente = false }
+  }, [pedidoId, clave, requiereTitulo])
+
+  if (error) return <div className="ped-adjunto-error" role="alert">No se pudieron consultar los adjuntos. <button type="button" className="secondary-button" onClick={recargar}>Reintentar</button></div>
+  const titulo = requiereTitulo ? tituloConsultado?.clave === clave ? tituloConsultado.titulo : undefined : null
+  if (!archivos || titulo === undefined) return <p className="ped-adjunto-nota" role="status">Consultando documentos del pedido…</p>
+  const requisitos = requisitosRespaldoPedido(canal, archivos, titulo)
+  const faltantes = requisitos.filter(({ listo }) => listo === false).length
+
+  let estado = 'Respaldo opcional'
+  if (faltantes) estado = `${faltantes} ${faltantes === 1 ? 'requisito pendiente' : 'requisitos pendientes'}`
+  else if (requisitos.length) estado = requiereTitulo && titulo === null ? 'Título sin verificar' : 'Respaldo completo'
+
+  return <div className="pedido-resumen-documentos">
+    <p className="pedido-resumen-estado" role="status">{cantidad(archivos.length)} · {estado}</p>
+    {requisitos.length > 0 && <RequisitosRespaldo canal={canal} archivos={archivos} titulo={titulo} expandido />}
+    {requiereTitulo && titulo === null && <div className="ped-adjunto-error" role="alert">
+      No se pudo consultar el título del proceso. <button type="button" className="secondary-button" onClick={() => setIntentoTitulo((value) => value + 1)}>Reintentar título</button>
+    </div>}
+  </div>
 }
 
 export function PedidoAdjuntosPanel({ pedidoId, revision, mostrarTipo, onAdjuntar }: { pedidoId: string; revision: number; mostrarTipo: boolean; onAdjuntar?: () => void }) {
