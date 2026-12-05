@@ -1,0 +1,71 @@
+.commercial-layout.with-profile { display: grid; grid-template-columns: minmax(0,1.38fr) minmax(310px,1fr); gap: 14px; align-items: start; }
+.record-list { padding: 0 12px 12px; display: grid; gap: 6px; list-style: none; }
+.record-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 9px; width: 100%; min-height: 67px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: #fff; text-align: start; transition: background 150ms ease,border-color 150ms ease; }
+.record-row:hover, .record-row[aria-pressed=true] { border-color: #a7bff0; background: #edf5ff; }
+.record-row strong, .record-row small { display: block; overflow-wrap: anywhere; }
+.record-row .record-end { display: grid; justify-items: end; gap: 3px; }
+.record-profile { position: sticky; top: 14px; background: linear-gradient(155deg,#fff 40%,#f5f0fb); }
+.record-profile .preview-body { gap: 10px; }
+.profile-name h2 { margin-bottom: 3px; overflow-wrap: anywhere; }
+.profile-state { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.profile-state .price-card { background: #fff; }
+.profile-state strong { white-space: nowrap; }
+.commercial-form { display: grid; gap: 11px; }
+.commercial-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.commercial-control { display: grid; gap: 4px; min-width: 0; align-content: start; font-size: 12px; font-weight: 750; }
+.commercial-control .field { width: 100%; }
+.form-alert { padding: 8px 10px; color: var(--red); background: #fcece9; border-radius: 9px; font-size: 12px; overflow-wrap: anywhere; }
+.identity-block, .request-block { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #f7faff; }
+.request-block { border-color: #e6dff4; background: #f8f5fd; }
+.request-block .block-title { color: var(--violet); }
+.block-title { display: flex; align-items: center; gap: 6px; }
+.block-title .icon { width: 15px; height: 15px; }
+.quote-head { display: flex; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
+.quote-head .quote-back { margin-bottom: 6px; }
+.quote-back { padding-inline-start: 7px; }
+.quote-board { display: grid; grid-template-columns: minmax(0,1fr) minmax(252px,.44fr); align-items: start; gap: 13px; }
+.quote-main { display: grid; gap: 12px; min-width: 0; }
+.quote-card-body { display: grid; gap: 10px; padding: 12px 14px 14px; }
+.quote-side { position: sticky; top: 13px; background: linear-gradient(155deg,#fff 50%,#f1ecfb); }
+.quote-side .preview-total { margin-top: 3px; }
+.quote-actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+.quote-actions .btn { width: 100%; }
+.quote-lookup-list { display: grid; gap: 4px; max-height: 205px; overflow-y: auto; margin: 0; padding: 5px; list-style: none; border: 1px solid var(--line); border-radius: 10px; background: #f7faff; }
+.quote-lookup-list .btn { min-height: 44px; width: 100%; justify-content: space-between; text-align: start; }
+.quote-lookup-list .btn span, .quote-lookup-list .btn small { overflow-wrap: anywhere; }
+.quote-client { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--sky); }
+.quote-client strong, .quote-client small { display: block; overflow-wrap: anywhere; }
+.quote-client .btn { flex: none; }
+.quote-dates { display: grid; grid-template-columns: minmax(0,1.45fr) repeat(3,minmax(0,1fr)); gap: 8px; }
+.quote-dates input[type=date] { min-width: 0; }
+.quote-lines { list-style: none; padding: 0; display: grid; gap: 6px; }
+.quote-line { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(60px,.43fr) minmax(83px,.55fr) minmax(85px,.52fr) auto; align-items: end; gap: 8px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.quote-line-name { overflow-wrap: anywhere; align-self: center; }
+.quote-line-name strong, .line-total small, .line-total strong, .quote-line-name small { display: block; }
+.quote-line .line-total { align-self: center; text-align: end; }
+.quote-line .btn { height: 44px; }
+.quote-line .field { padding-inline: 6px; }
+.quote-lines .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 14px 8px; }
+.commerce-link { color: var(--blue-text); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+@media (max-width: 960px) {
+  .quote-dates { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .quote-board { grid-template-columns: minmax(0,1fr); }
+  .quote-side { position: sticky; top: auto; bottom: 0; z-index: 2; }
+  .quote-side:has(#quote-fiscal:not([hidden])) { position: static; }
+  .quote-side .surface-head, .quote-side .preview-meta { display: none; }
+  .quote-side .preview-body { gap: 6px; padding: 8px 10px; }
+  .quote-actions { grid-template-columns: repeat(auto-fit,minmax(126px,1fr)); }
+}
+@media (max-width: 880px) {
+  .commercial-layout.with-profile { grid-template-columns: minmax(0,1fr); }
+  .record-profile { position: static; scroll-margin-top: 12px; }
+}
+@media (max-width: 620px) {
+  .commercial-pair, .quote-dates { grid-template-columns: minmax(0,1fr); }
+  .quote-card-body { padding: 9px 10px 11px; }
+  .record-row .glyph { width: 30px; height: 30px; }
+  .record-row .record-end .tag { font-size: 10px; }
+  .quote-line { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) minmax(0,.9fr) 44px; gap: 5px; }
+  .quote-line-name { grid-column: 1/-1; }
+  .quote-line .line-total strong { font-size: 11px; }
+}
