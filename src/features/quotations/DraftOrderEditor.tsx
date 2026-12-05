@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, Barcode, Briefcase, Building2, Check, FileText, LoaderCircle, Minus, Package, Pencil, Plus, Save, UserRound, Warehouse, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { QuoteDraft, WorkflowLine } from '../../application/shared/models'
 import type { CustomerRecord } from '../../application/shared/models'
 import { customerService, productRepository, getStockByProductsBatch, getDisponibilidadPedido, listPresentations, listLineIdentifiers, authSessionProvider } from '../../infrastructure/services'
@@ -59,8 +59,9 @@ type LineStock = { tienda: number; almacen: number }
 const fmtQty = (n: number) => n.toLocaleString('es-BO')
 type EditorAction = (quote: QuoteDraft) => void | false | Promise<void | false>
 
-export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSave, onCreateOrder, onConvert }: {
+export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSave, onCreateOrder, onConvert, readOnly: usuarioSoloLectura = false }: {
   quote: QuoteDraft
+  readOnly?: boolean
   // Ronda 5 — TAREA 1: whether `quote` was loaded from an existing row in the
   // Cotizaciones table (as opposed to a brand-new draft just created, or one
   // handed off from the cart's "Crear pedido"/"Cotización" shortcuts). This is
@@ -76,7 +77,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
   onConvert?: EditorAction
 }) {
   const [value, setValue] = useState<QuoteDraft>(() => structuredClone(quote))
-  const readOnly = value.status !== 'draft' && value.id !== ''
+  const readOnly = usuarioSoloLectura || (value.status !== 'draft' && value.id !== '')
   const [customerQuery, setCustomerQuery] = useState('')
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [showCustomerPicker, setShowCustomerPicker] = useState(false)
@@ -589,8 +590,21 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
     })
   }
 
+  const irASeccion = (event: MouseEvent<HTMLButtonElement>, destino: string) => {
+    const cuerpo = event.currentTarget.closest('.document-editor-modal')
+    const titulo = cuerpo?.querySelector<HTMLElement>(`[data-quote-heading="${destino}"]`)
+    titulo?.focus({ preventScroll: true })
+    titulo?.scrollIntoView?.({ block: 'start' })
+  }
+
   return (
     <Modal title={isExistingQuote ? `Cotización ${value.number || value.id}` : 'Nueva cotización / pedido'} subtitle={readOnly ? 'Consulta los datos y productos del documento.' : 'Prepara la propuesta y elige cómo continuar.'} onClose={() => { if (!submittingRef.current) onClose() }} wide escapeToClose={!saving && !customModalOpen && !editLineModalId} className="commercial-modal document-editor-modal">
+      <nav className="quotation-editor-nav" aria-label="Secciones de la cotización" inert={saving}>
+        <button type="button" onClick={(event) => irASeccion(event, 'cliente')}>Cliente</button>
+        <button type="button" onClick={(event) => irASeccion(event, 'productos')}>Productos</button>
+        <button type="button" onClick={(event) => irASeccion(event, 'detalles')}>Detalles</button>
+        <button type="button" onClick={(event) => irASeccion(event, 'resumen')}>Resumen</button>
+      </nav>
       <div className="modal-body quote-editor draft-order-editor" inert={saving} aria-busy={saving}>
         {canRestoreDraft && <BorradorBanner guardadoEn={borradorPendiente.guardadoEn} onRetomar={retomarBorrador} onDescartar={descartarBorrador} />}
         {/* Brief S3 Parte B: autoría — quién creó la cotización. */}
@@ -602,7 +616,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
         <div className="document-editor-layout">
         <div className="document-editor-main">
         <section className="commercial-section customer-section">
-          <div className="commercial-section-heading"><span className="section-icon"><UserRound /></span><div><h3>Cliente y canal</h3><p>Define a quién va dirigida la propuesta.</p></div><span className="section-step">01</span></div>
+          <div className="commercial-section-heading"><span className="section-icon"><UserRound /></span><div><h3 data-quote-heading="cliente" tabIndex={-1}>Cliente y canal</h3><p>Define a quién va dirigida la propuesta.</p></div><span className="section-step">01</span></div>
         <div className="channel-tabs draft-order-tabs" aria-label="Canal comercial">
           {channelTabs.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" aria-pressed={value.channel === id} disabled={readOnly} className={value.channel === id ? 'active' : ''} onClick={() => setChannel(id)}>
@@ -662,7 +676,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
         </div>
         </section>
         <section className="commercial-section document-products-section">
-        <div className="commercial-section-heading"><span className="section-icon"><Package /></span><div><h3>Productos</h3><p>Busca, agrega y ajusta las cantidades.</p></div><span className="section-step">02</span></div>
+        <div className="commercial-section-heading"><span className="section-icon"><Package /></span><div><h3 data-quote-heading="productos" tabIndex={-1}>Productos</h3><p>Busca, agrega y ajusta las cantidades.</p></div><span className="section-step">02</span></div>
         {!readOnly && (
           <div className="line-add-controls">
             <ProductQuickAdd
@@ -849,7 +863,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
         </div>
         </section>
         <section className="commercial-section">
-          <div className="commercial-section-heading"><span className="section-icon"><FileText /></span><div><h3>Detalles del documento</h3><p>Fechas, asunto e indicaciones para el cliente.</p></div><span className="section-step">03</span></div>
+          <div className="commercial-section-heading"><span className="section-icon"><FileText /></span><div><h3 data-quote-heading="detalles" tabIndex={-1}>Detalles del documento</h3><p>Fechas, asunto e indicaciones para el cliente.</p></div><span className="section-step">03</span></div>
           <div className="form-grid">
             <label>Fecha del documento<input type="date" disabled={readOnly} value={value.documentDate ?? ''} onChange={(e) => setValue((v) => ({ ...v, documentDate: e.target.value || undefined }))} /></label>
             <label>Válida hasta<input type="date" disabled={readOnly} value={value.validUntil} onChange={(e) => setValue((v) => ({ ...v, validUntil: e.target.value }))} /></label>
@@ -860,7 +874,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
         </section>
         </div>
         <aside className="document-editor-summary" aria-label="Resumen del documento">
-        <div className="document-total-card">
+        <div className="document-total-card" data-quote-heading="resumen" tabIndex={-1}>
           <span className="summary-eyebrow">RESUMEN DEL DOCUMENTO</span>
           <strong className="document-grand-total">{formatMoney(money(totalCents))}</strong>
           <span>{value.lines.length} ítem{value.lines.length === 1 ? '' : 's'} · {channelTabs.find((channel) => channel.id === value.channel)?.label}</span>
@@ -942,7 +956,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
             Crear pedido <ArrowRight />
           </button>
         )}
-        {isExistingQuote && onConvert && (value.status === 'draft' || value.status === 'approved') && <button className="primary-button" disabled={saving || faltantesSinDecidir.length > 0 || disponibilidadCargando || missingCustomer || missingSolicitante || missingConditionPago} title={faltantesSinDecidir.length > 0 ? 'Decidí qué hacer con las líneas sin stock' : missingCustomer ? 'Elegí un cliente para convertir' : missingSolicitante ? 'Elegí un solicitante para convertir' : missingConditionPago ? 'Elegí una condición de pago para convertir' : undefined} onClick={() => void runOrderAction(onConvert)}>Convertir a pedido</button>}
+        {!usuarioSoloLectura && isExistingQuote && onConvert && (value.status === 'draft' || value.status === 'approved') && <button className="primary-button" disabled={saving || faltantesSinDecidir.length > 0 || disponibilidadCargando || missingCustomer || missingSolicitante || missingConditionPago} title={faltantesSinDecidir.length > 0 ? 'Decidí qué hacer con las líneas sin stock' : missingCustomer ? 'Elegí un cliente para convertir' : missingSolicitante ? 'Elegí un solicitante para convertir' : missingConditionPago ? 'Elegí una condición de pago para convertir' : undefined} onClick={() => void runOrderAction(onConvert)}>Convertir a pedido</button>}
       </footer>
       {ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onClose={() => setAmbiguousIds(null)} onPick={(product) => { void addCatalogProduct(product); setAmbiguousIds(null); setScanSku('') }} />}
       {customModalOpen && (

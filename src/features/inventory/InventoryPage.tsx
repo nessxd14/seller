@@ -1,8 +1,8 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Product } from '../../types'
 import { featureFlags } from '../../config/featureFlags'
-import { productRepository, getStockByProduct } from '../../infrastructure/services'
+import { productRepository, getStockByProduct, getStockByProductsBatch } from '../../infrastructure/services'
 import type { StockByLocation } from '../../infrastructure/supabase/ProductRepository.supabase'
 import { FeatureShell, FeatureState, statusChipClass } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
@@ -26,21 +26,32 @@ export function InventoryPage({ notify }: { notify: (message: string) => void })
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [rowStock, setRowStock] = useState<Record<number, RowStock>>({})
-  const [onlyNoStock, setOnlyNoStock] = useState(false)
-  const [onlyLowStock, setOnlyLowStock] = useState(false)
+  const [stockFilter, setStockFilter] = useState<'all' | 'no-stock' | 'low-stock'>('all')
+  const [errorStockPagina, setErrorStockPagina] = useState(false)
+  const [revisionStock, setRevisionStock] = useState(0)
+  const solicitudLista = useRef(0)
+  const solicitudDetalle = useRef(0)
   const [selected, setSelected] = useState<Product | null>(null)
   const [detailStock, setDetailStock] = useState<{ onHand: StockByLocation[]; saldoDisponible: number } | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
 
   const runSearch = (value: string, pageNumber: number) => {
+    const solicitud = ++solicitudLista.current
     setStatus('loading')
-    return productRepository.search({ query: value, active: true, page: { page: pageNumber, pageSize: PAGE_SIZE } }).then((result) => { setProducts(result.items); setTotal(result.total); setStatus('ready') }).catch(() => setStatus('error'))
+    return productRepository.search({ query: value, active: true, page: { page: pageNumber, pageSize: PAGE_SIZE } }).then((result) => {
+      if (solicitud !== solicitudLista.current) return
+      setRowStock({})
+      setErrorStockPagina(false)
+      setProducts(result.items)
+      setTotal(result.total)
+      setStatus('ready')
+    }).catch(() => { if (solicitud === solicitudLista.current) setStatus('error') })
   }
 
   useEffect(() => {
     let cancelled = false
     const handle = setTimeout(() => { if (!cancelled) { setPage(1); void runSearch(query, 1) } }, 300)
-    return () => { cancelled = true; clearTimeout(handle) }
+    return () => { cancelled = true; clearTimeout(handle); solicitudLista.current += 1 }
   }, [query])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -57,48 +68,65 @@ export function InventoryPage({ notify }: { notify: (message: string) => void })
       return
     }
     let cancelled = false
-    void Promise.all(products.map((product) => getStockByProduct(product.id).then((result) => {
-      const agg = aggregateStockBySucursal(result.onHand)
-      return [product.id, { tienda: agg.tienda, almacen: agg.almacen, total: agg.total, hasSucursalSplit: agg.hasSucursalSplit }] as const
-    }))).then((entries) => { if (!cancelled) setRowStock(Object.fromEntries(entries)) }).catch(() => notify('No se pudo cargar el stock de esta página'))
+    void getStockByProductsBatch(products.map(({ id }) => id)).then((stock) => {
+      if (cancelled) return
+      const entries = Array.from(stock, ([id, ubicaciones]) => [id, aggregateStockBySucursal(ubicaciones)] as const)
+      setRowStock(Object.fromEntries(entries))
+    }).catch(() => { if (!cancelled) setErrorStockPagina(true) })
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products])
+  }, [products, revisionStock])
 
   const rows = useMemo(() => products.map((product) => {
     const stock = rowStock[product.id]
-    const totalStock = stock?.total ?? 0
-    const state: 'no-stock' | 'low-stock' | 'ok' = totalStock <= 0 ? 'no-stock' : totalStock < LOW_STOCK_THRESHOLD ? 'low-stock' : 'ok'
+    const state = stock ? stock.total <= 0 ? 'no-stock' : stock.total < LOW_STOCK_THRESHOLD ? 'low-stock' : 'ok' : null
     return { product, stock, state }
-  }).filter((row) => (!onlyNoStock || row.state === 'no-stock') && (!onlyLowStock || row.state === 'low-stock' || row.state === 'no-stock')), [products, rowStock, onlyNoStock, onlyLowStock])
+  }).filter((row) => stockFilter === 'all' || row.state === stockFilter), [products, rowStock, stockFilter])
+  const consultandoStock = products.length > 0 && !Object.keys(rowStock).length && !errorStockPagina
 
   const openProduct = (product: Product) => {
+    const solicitud = ++solicitudDetalle.current
     setSelected(product)
     setDetailStock(null)
     setDetailLoading(true)
-    void getStockByProduct(product.id).then((result) => setDetailStock(result)).catch(() => notify('No se pudo cargar el stock')).finally(() => setDetailLoading(false))
+    void getStockByProduct(product.id)
+      .then((result) => { if (solicitud === solicitudDetalle.current) setDetailStock(result) })
+      .catch(() => { if (solicitud === solicitudDetalle.current) notify('No se pudo cargar el stock') })
+      .finally(() => { if (solicitud === solicitudDetalle.current) setDetailLoading(false) })
   }
   const detailSummary = useMemo(() => detailStock ? aggregateStockBySucursal(detailStock.onHand) : null, [detailStock])
   const stateLabel: Record<string, string> = { 'no-stock': 'Sin stock', 'low-stock': 'Stock bajo', ok: 'OK' }
 
-  return <FeatureShell eyebrow="OPERACIONES" title="Inventario" subtitle="Disponibilidad por producto y ubicación">
-    <div className="feature-toolbar"><label><Search /><input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); void runSearch(query, 1) } }} placeholder="Buscar producto por nombre o SKU... (Enter para buscar de inmediato)" /></label></div>
-    <div className="filter-toggle-row">
-      <button className={`filter-toggle ${onlyNoStock ? 'active' : ''}`} onClick={() => setOnlyNoStock((v) => !v)}>Solo sin stock</button>
-      <button className={`filter-toggle ${onlyLowStock ? 'active' : ''}`} onClick={() => setOnlyLowStock((v) => !v)}>Solo bajo mínimo</button>
+  return <FeatureShell className="inventory-workspace" eyebrow="OPERACIONES" title="Inventario" subtitle="Disponibilidad por producto y ubicación">
+    <div className="feature-toolbar"><label><Search /><input aria-label="Buscar inventario por nombre o SKU" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); void runSearch(query, 1) } }} placeholder="Buscar producto por nombre o SKU... (Enter para buscar de inmediato)" /></label></div>
+    <div className="filter-toggle-row" role="group" aria-label="Stock en esta página">
+      {(['all', 'no-stock', 'low-stock'] as const).map((tipo) => <button type="button" key={tipo}
+        aria-pressed={stockFilter === tipo} className={`filter-toggle ${stockFilter === tipo ? 'active' : ''}`}
+        onClick={() => setStockFilter(tipo)}
+      >{tipo === 'all' ? 'Todos' : stateLabel[tipo]}</button>)}
     </div>
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !rows.length ? <FeatureState type={products.length ? 'no-results' : 'empty'} text="No hay productos" /> : <div className="feature-table inventory-table sticky-head">
+    {errorStockPagina && <p className="line-stock-error" role="alert">
+      No se pudo consultar el stock de esta página. <button type="button" className="secondary-button" onClick={() => {
+        setErrorStockPagina(false); setRevisionStock((value) => value + 1)
+      }}>Reintentar</button>
+    </p>}
+    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : stockFilter !== 'all' && consultandoStock ? <FeatureState type="loading" text="Consultando stock" /> : !rows.length
+      ? <FeatureState type={products.length ? 'no-results' : 'empty'} text={errorStockPagina ? 'Stock sin verificar' : 'No hay productos para esta vista'} /> : <div className="feature-table inventory-table sticky-head">
       <div className="table-head"><span>Producto</span><span>Tienda</span><span>Almacén</span><span>Total</span><span>Estado</span></div>
       {rows.map(({ product, stock, state }) => <article key={product.id} className="clickable-row" onClick={() => openProduct(product)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openProduct(product) }}>
         <div><strong>{product.nombre}</strong><small>{product.sku}</small></div>
         <span>{stock?.hasSucursalSplit ? stock.tienda : '—'}</span>
         <span>{stock?.hasSucursalSplit ? stock.almacen : '—'}</span>
         <span>{stock ? stock.total : '…'}</span>
-        <span className={`status-chip ${statusChipClass(state)}`}>{state === 'low-stock' && <AlertTriangle size={10} />} {stateLabel[state]}</span>
+        {state ? <span className={`status-chip ${statusChipClass(state)}`}>{state === 'low-stock' && <AlertTriangle size={10} />} {stateLabel[state]}</span>
+          : <span>{errorStockPagina ? 'Sin verificar' : 'Consultando…'}</span>}
       </article>)}
-      <div className="pagination-bar"><span>Página {page} de {totalPages} · {total} productos</span><button disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button><button disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button></div>
     </div>}
-    {selected && <Modal title={selected.nombre} subtitle={`SKU ${selected.sku}`} onClose={() => setSelected(null)} side><div className="modal-body">
+    {status === 'ready' && total > 0 && <div className="pagination-bar inventory-pagination">
+      <span>Página {page} de {totalPages} · {total} productos</span>
+      <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button>
+      <button type="button" aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button>
+    </div>}
+    {selected && <Modal title={selected.nombre} subtitle={`SKU ${selected.sku}`} onClose={() => { solicitudDetalle.current += 1; setSelected(null) }} side><div className="modal-body">
       {detailLoading ? <FeatureState type="loading" text="Cargando stock" /> : !detailSummary ? <FeatureState type="error" text="No se pudo cargar el stock" /> : <div className="stock-breakdown">
         <div className="stock-total"><span>Saldo disponible</span><strong>{detailStock?.saldoDisponible ?? 0}</strong></div>
         {detailSummary.hasSucursalSplit

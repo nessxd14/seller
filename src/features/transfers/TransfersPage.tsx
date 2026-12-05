@@ -180,14 +180,14 @@ export function TransfersPage({ notify, session, initialRequest = null, onInitia
     setSelected(t); setRelatedId(null); setError('')
   }
 
-  return <FeatureShell eyebrow="LOGÍSTICA" title="Traslados" subtitle="Solicitar, seguir la salida y confirmar la recepción física" action={<div className="traslado-toolbar"><button className="secondary-button" disabled={busy} onClick={() => { setError(''); void load() }}>Actualizar</button>{puedeSolicitarTraslado(session) && <button className="primary-button" onClick={() => setCreating(true)}><Plus /> Nueva solicitud</button>}</div>}>
+  return <FeatureShell className="transfers-workspace" eyebrow="LOGÍSTICA" title="Traslados" subtitle="Solicitar, seguir la salida y confirmar la recepción física" action={<div className="traslado-toolbar"><button className="secondary-button" disabled={busy} onClick={() => { setError(''); void load() }}>Actualizar</button>{puedeSolicitarTraslado(session) && <button className="primary-button" onClick={() => setCreating(true)}><Plus /> Nueva solicitud</button>}</div>}>
     {error && !selected && <p role="alert" className="line-stock-error">{error}</p>}
-    {!!transfers.length && <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por número o asunto..." />}
+    <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por número o asunto…" />
     {status === 'loading' ? <FeatureState type="skeleton" text="Cargando traslados" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !transfers.length ? <FeatureState type="empty" text="No hay solicitudes de traslado" /> : !filteredTransfers.length ? <FeatureState type="no-results" text="No hay traslados que coincidan con la búsqueda" /> : <div className="traslados-bandeja">
       <TrasladoGrupo titulo="Por despachar" items={porDespachar} onSelect={(t) => void openTransfer(t)} now={now} />
       <TrasladoGrupo titulo="En tránsito" items={enTransito} onSelect={(t) => void openTransfer(t)} now={now} />
       <div className="traslados-grupo">
-        <button type="button" className="traslados-grupo-header traslados-grupo-toggle" onClick={() => setCerradosAbierto((v) => !v)}>
+        <button type="button" className="traslados-grupo-header traslados-grupo-toggle" aria-expanded={cerradosAbierto} onClick={() => setCerradosAbierto((v) => !v)}>
           <span>Cerrados<b>{cerrados.length}</b></span>
           {cerradosAbierto ? <ChevronUp /> : <ChevronDown />}
         </button>

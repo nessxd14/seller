@@ -2,6 +2,8 @@ import { Banknote, QrCode, Shuffle, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { Modal } from './Modal'
 import { NumberField } from './NumberField'
+import { PagoMixtoFields } from './PagoMixtoFields'
+import { usePagoMixto } from '../hooks/usePagoMixto'
 import type { SaleCheckoutPayment } from '../application/ports/repositories'
 import type { VtdPorCobrar } from '../application/shared/models'
 
@@ -24,42 +26,24 @@ export function CobrarVtdPaymentModal({ ventas, submitting, error, onClose, onCo
   const total = ventas.reduce((sum, v) => sum + v.totalBs, 0)
   const [method, setMethod] = useState('efectivo')
   const [received, setReceived] = useState(total)
-  const [mixedCash, setMixedCash] = useState(0)
-  const [mixedCashRecibido, setMixedCashRecibido] = useState(0)
-  const [mixedMethod, setMixedMethod] = useState<'qr' | 'transferencia'>('qr')
-  const [mixedDigital, setMixedDigital] = useState(total)
-  const mixedSum = Math.round((mixedCash + mixedDigital + Number.EPSILON) * 100) / 100
-  const mixedRecibidoInsuficiente = mixedCashRecibido > 0 && mixedCashRecibido < mixedCash
-  const paymentValid = method === 'mixto' ? Math.abs(mixedSum - total) < 0.005 && !mixedRecibidoInsuficiente : received >= total
+  const pagoMixto = usePagoMixto(total)
+  const paymentValid = method === 'mixto' ? !pagoMixto.recibidoInsuficiente : received >= total
 
   const posMethod = (id: string): 'cash' | 'qr' | 'transfer' => (id === 'qr' ? 'qr' : id === 'transferencia' ? 'transfer' : 'cash')
 
   const buildPayments = (): SaleCheckoutPayment[] => {
-    if (method === 'mixto') {
-      const payments: SaleCheckoutPayment[] = []
-      if (mixedCash > 0) payments.push({ method: 'cash', amountCents: Math.round(mixedCash * 100), ...(mixedCashRecibido > 0 ? { receivedCents: Math.round(mixedCashRecibido * 100) } : {}) })
-      if (mixedDigital > 0) payments.push({ method: posMethod(mixedMethod), amountCents: Math.round(mixedDigital * 100) })
-      return payments
-    }
+    if (method === 'mixto') return pagoMixto.pagos()
     return [{ method: posMethod(method), amountCents: Math.round(total * 100), ...(method === 'efectivo' ? { receivedCents: Math.round(received * 100) } : {}) }]
   }
 
   return (
-    <Modal title="Cobrar VTD" subtitle={`${ventas.length} venta${ventas.length > 1 ? 's' : ''} directa${ventas.length > 1 ? 's' : ''} seleccionada${ventas.length > 1 ? 's' : ''}`} onClose={onClose} wide>
+    <Modal title="Cobrar VTD" subtitle={`${ventas.length} venta${ventas.length > 1 ? 's' : ''} directa${ventas.length > 1 ? 's' : ''} seleccionada${ventas.length > 1 ? 's' : ''}`} onClose={onClose} className="payment-account-modal" wide>
       <div className="payment-total"><span>Total a cobrar</span><strong>Bs {money(total)}</strong></div>
       <div className="modal-body">
         <label className="field-label">Método de pago</label>
         <div className="payment-methods">{methods.map(({ id, label, icon: Icon }) => <button key={id} className={method === id ? 'active' : ''} onClick={() => setMethod(id)}><Icon /><span>{label}</span></button>)}</div>
         {method === 'mixto'
-          ? <>
-              <div className="mixed-fields">
-                <label>Efectivo (Bs)<NumberField min={0} step={0.01} value={mixedCash} onCommit={setMixedCash} /></label>
-                <label>Recibido en efectivo (Bs)<NumberField min={0} step={0.01} value={mixedCashRecibido} onCommit={setMixedCashRecibido} /></label>
-                <label>{mixedMethod === 'qr' ? 'QR' : 'Transferencia'} (Bs)<div className="mixed-method-row"><select value={mixedMethod} onChange={(e) => setMixedMethod(e.target.value as 'qr' | 'transferencia')}><option value="qr">QR</option><option value="transferencia">Transferencia</option></select><NumberField min={0} step={0.01} value={mixedDigital} onCommit={setMixedDigital} /></div></label>
-              </div>
-              {mixedRecibidoInsuficiente && <p className="mock-note payment-error">El recibido no puede ser menor al efectivo</p>}
-              <div className={`mixed-status ${paymentValid ? 'valid' : ''}`}><span>Suma del pago</span><strong>Bs {money(mixedSum)}</strong><small>{Math.abs(mixedSum - total) >= 0.005 ? `Faltan Bs ${money(Math.max(0, total - mixedSum))}` : 'El monto coincide con el total'}</small></div>
-            </>
+          ? <PagoMixtoFields pago={pagoMixto} />
           : <div className="payment-fields"><label>Monto recibido (Bs)<NumberField min={0} step={0.01} value={received} onCommit={setReceived} /></label><div><span>{method === 'efectivo' ? 'Cambio' : 'Diferencia'}</span><strong>Bs {money(method === 'efectivo' ? Math.max(0, received - total) : Math.max(0, total - received))}</strong></div></div>}
         {error && <p className="mock-note payment-error">{error}</p>}
       </div>

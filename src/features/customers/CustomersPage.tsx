@@ -177,6 +177,7 @@ function CustomerEditor({ customer, isNew, onClose, onSave, onGoToCustomer }: { 
   const [duplicado, setDuplicado] = useState<CustomerRecord | null>(null)
   const [candidatosSimilares, setCandidatosSimilares] = useState<ClienteSimilar[]>([])
   const documentoFaltante = !value.document.trim()
+  const requiereNit = value.type === 'institutional'
   const requiereTope = value.type === 'institutional' || value.type === 'corporate'
 
   const usarCandidato = async (candidate: ClienteSimilar) => {
@@ -186,6 +187,7 @@ function CustomerEditor({ customer, isNew, onClose, onSave, onGoToCustomer }: { 
 
   const submit = async () => {
     if (saving || !value.name.trim()) return
+    if (requiereNit && documentoFaltante) { setError('El NIT es obligatorio para una institución.'); return }
     if (isNew && requiereConfirmacion(candidatosSimilares) && !confirm('Se encontraron clientes parecidos. ¿Crear uno nuevo de todos modos?')) return
     setSaving(true)
     setError('')
@@ -207,11 +209,11 @@ function CustomerEditor({ customer, isNew, onClose, onSave, onGoToCustomer }: { 
   }
 
   return <Modal title={isNew ? 'Nuevo cliente' : 'Editar cliente'} subtitle="Completa sus datos para agilizar cotizaciones, pedidos y ventas." className="commercial-modal customer-modal" onClose={() => { if (!saving) onClose() }} wide><form id="customer-editor" className="modal-body customer-editor" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-    <section className="commercial-section"><div className="commercial-section-heading"><span className="section-icon"><UserRound /></span><div><h3>Identificación</h3><p>El nombre es obligatorio. Puedes completar el documento después.</p></div><span className="section-step">01</span></div><div className="form-grid">
+    <section className="commercial-section"><div className="commercial-section-heading"><span className="section-icon"><UserRound /></span><div><h3>Identificación</h3><p>{requiereNit ? 'El nombre y el NIT son obligatorios para instituciones.' : 'El nombre es obligatorio. Puedes completar el documento después.'}</p></div><span className="section-step">01</span></div><div className="form-grid">
     <label>Nombre del cliente *<input required autoFocus autoComplete="name" placeholder="Nombre completo o institución" value={value.name} onChange={(e) => setValue({...value,name:e.target.value})} /></label>
     <label>Tipo<select value={value.type} onChange={(e)=>setValue({...value,type:e.target.value as CustomerRecord['type']})}><option value="retail">Retail</option><option value="wholesale">Mayorista</option><option value="institutional">Institución / Gobierno</option><option value="corporate">Corporativo</option></select></label>
     <label>Razón social<input value={value.businessName ?? ''} onChange={(e)=>setValue({...value,businessName:e.target.value})}/></label>
-    <label>Documento / NIT<input value={value.document} onChange={(e)=>setValue({...value,document:e.target.value})}/></label>
+    <label>{requiereNit ? 'NIT *' : 'Documento / NIT'}<input required={requiereNit} value={value.document} onChange={(e)=>setValue({...value,document:e.target.value})}/></label>
     </div></section><section className="commercial-section"><div className="commercial-section-heading"><span className="section-icon"><Phone /></span><div><h3>Contacto y ubicación</h3><p>Datos que te ayudan a coordinar cada entrega.</p></div><span className="section-step">02</span></div><div className="form-grid"><label>Teléfono<input type="tel" autoComplete="tel" value={value.phone} onChange={(e)=>setValue({...value,phone:e.target.value})}/></label>
     <label>Correo<input type="email" value={value.email} onChange={(e)=>setValue({...value,email:e.target.value})}/></label>
     <label>Ciudad<input value={value.city ?? ''} onChange={(e)=>setValue({...value,city:e.target.value})}/></label>
@@ -231,7 +233,7 @@ function CustomerEditor({ customer, isNew, onClose, onSave, onGoToCustomer }: { 
       </label>
     )}
     </div></section>
-    {documentoFaltante && <p className="full field-required-hint">Este cliente no tiene documento cargado — puedes completarlo más adelante.</p>}
+    {!requiereNit && documentoFaltante && <p className="full field-required-hint">Este cliente no tiene documento cargado — puedes completarlo más adelante.</p>}
     {isNew && featureFlags.supabase && (
       <div className="full">
         <DuplicateCustomerPanel nombre={value.name} documento={value.document} onCandidatesChange={setCandidatosSimilares} onUseCustomer={(candidate) => void usarCandidato(candidate)} />
