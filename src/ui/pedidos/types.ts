@@ -30,6 +30,20 @@ export interface OrderRecord {
   activity: Array<{ text: string; at: string }>
   payments: Array<{ key: string; method: string; amount: number; at: string }>
   documents: OrderDocument[]
+  /* Opcionales para datos reales: la lista no trae líneas ni documentos, solo sus conteos. */
+  /** Número visible cuando `id` es una clave interna. */
+  number?: string
+  statusTone?: Tone
+  warning?: { label: string; title?: string }
+  documentCount?: number
+  /** Texto del botón de documentos de la fila; ausente con `canAttach: false`. */
+  attachLabel?: string
+  canAttach?: boolean
+  canAttachFromSummary?: boolean
+  /** Reemplaza el bloque saldo/total/pagado. */
+  amounts?: { label: string; value: number; detail: Array<{ label: string; value: number }> }
+  /** Reemplaza las celdas de estado del resumen. */
+  tiles?: Array<{ label: string; value: string }>
 }
 
 export interface OnlineOrder {

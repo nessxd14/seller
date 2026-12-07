@@ -127,7 +127,7 @@ test('almacén realiza despacho parcial mock desde dos ubicaciones', async ({ pa
   await page.goto('/')
   await page.getByLabel('Sesión mock').selectOption('almacen')
   await modulo(page, 'Pedidos').click()
-  await page.getByRole('link', { name: /PED-2026-0187/ }).click()
+  await page.getByRole('button', { name: 'Resumen rápido del pedido PED-2026-0187' }).click()
   await page.getByRole('button', { name: 'Abrir pedido completo' }).click()
   const detalle = page.getByRole('dialog').last()
   await expect(detalle).toContainText(/Almacén\s*20 uds/)

@@ -1,10 +1,11 @@
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackagePlus, Paperclip, Trash2, Truck, XCircle, RotateCcw, FileDown, ClipboardList, List, Store, Boxes, CircleDollarSign, RefreshCw, Ban } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, useId, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useId, type FormEvent, type ComponentType } from 'react'
 import type { OrderView, OrderWorkflowStatus, WorkflowLine } from '../../application/shared/models'
 import { authSessionProvider, cashService, orderService, pedidoAdjuntosRepository, pedidoEdicionService, productRepository, sensitiveOperations } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
 import { FeatureShell, FeatureState, FeatureToolbar, statusChipClass, statusLabel } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
+import { LegacyBlock } from '../../components/LegacyBlock'
 import { NumberField } from '../../components/NumberField'
 import { DocumentoExportable } from '../../components/DocumentoExportable'
 import { ProductQuickAdd } from '../../components/ProductQuickAdd'
@@ -90,7 +91,47 @@ const ordenesBandeja = {
   'createdAt:desc': 'Fecha más reciente',
 } as const
 
-export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { notify: (message: string) => void; canDispatch?: boolean; readOnly?: boolean }) {
+/** Lo que la bandeja necesita de la página: datos ya filtrados y las acciones de siempre. */
+export interface BandejaPedidos {
+  status: 'loading' | 'ready' | 'error'
+  segmento: SegmentoPedido
+  cambiarSegmento: (segmento: SegmentoPedido) => void
+  filas: Array<{ order: OrderView; total: number }>
+  seleccionada?: string
+  seleccionar: (id: string) => void
+  query: string
+  setQuery: (value: string) => void
+  filter: 'all' | OrderWorkflowStatus
+  setFilter: (value: 'all' | OrderWorkflowStatus) => void
+  paymentFilter: 'all' | EstadoCobroPedido
+  setPaymentFilter: (value: 'all' | EstadoCobroPedido) => void
+  channelFilter: string
+  setChannelFilter: (value: string) => void
+  orden: string
+  ordenes: Readonly<Record<string, string>>
+  setOrden: (value: string) => void
+  canales: Readonly<Record<string, string>>
+  conAvisosActivo: boolean
+  soloAvisos: boolean
+  setSoloAvisos: (value: boolean) => void
+  totalPedidos: number
+  conAvisos: number
+  /** null = todavía no se conoce el cobro de todos los pedidos. */
+  porVerificar: number | null
+  cobrosCargados: boolean
+  cobrosActualizados: Date | null | undefined
+  refreshCobros: () => void
+  getCobro: (id: string) => CobroPedido | null
+  resumenes: Map<number, ResumenPedido>
+  versionCounts: Record<string, number>
+  conteosAdjuntos: Record<string, number>
+  revisionAdjuntos: number
+  readOnly: boolean
+  abrir: (id: string) => void
+  adjuntar: (order: OrderView) => void
+}
+
+export function OrdersPage({ notify, canDispatch = true, readOnly = false, Bandeja }: { notify: (message: string) => void; canDispatch?: boolean; readOnly?: boolean; Bandeja?: ComponentType<{ bandeja: BandejaPedidos }> }) {
   const [advanceOperationId, setAdvanceOperationId] = useState(() => crypto.randomUUID())
   const [orders, setOrders] = useState<OrderView[]>([])
   // Brief P1: Retail/Wholesale/Todos — filtra por pedido.categoria del lado del servidor
@@ -451,89 +492,18 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
   // Edición: /pedidos/:id/editar es una pantalla completa dentro del módulo, no un modal.
   if (usarEdicion && route.kind === 'pedidoEditar') {
     const editarId = route.id
-    return <EditarPedidoView key={editarId} pedidoId={Number(editarId)} notify={notify} onGuardado={({ version }) => {
+    const editor = <EditarPedidoView key={editarId} pedidoId={Number(editarId)} notify={notify} onGuardado={({ version }) => {
       notify(`Pedido actualizado a la versión ${version}`)
       void load()
       refreshCobros()
       navigate(`${pedidoPath(editarId)}?tab=linea-tiempo`)
     }} />
+    // Con el kit el contenedor ya no es el anterior: el editor conserva sus estilos dentro de LegacyBlock.
+    return Bandeja ? <LegacyBlock bare>{editor}</LegacyBlock> : editor
   }
-  return <FeatureShell className="orders-page" eyebrow="OPERACIONES" title="Pedidos" subtitle="Seguimiento de pedidos, despacho y cobros."
-    action={<div className="pedidos-sync">
-      {cobrosActualizados && <small>Consultado {cobrosActualizados.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</small>}
-      <button type="button" className="secondary-button" onClick={refreshCobros}><RefreshCw size={15} aria-hidden /> Actualizar cobros</button>
-    </div>}>
-    <div className="pedidos-segmento-tabs" role="group" aria-label="Canal de pedidos">
-      {(['todos', 'retail', 'wholesale'] as const).map((seg) => {
-        const Icon = segmentoIcono[seg]
-        return <button key={seg} type="button" aria-pressed={segmento === seg} className={segmento === seg ? 'active' : ''} onClick={() => cambiarSegmento(seg)}>
-          <Icon size={15} aria-hidden />{segmentoLabel[seg]}{conteosSegmento && <span className="pedidos-solo-lectores">{conteosSegmento[seg]}</span>}
-        </button>
-      })}
-    </div>
-    <div className="pedidos-metricas" aria-label="Resumen de la bandeja">
-      <div><span className="pedidos-metrica-icono"><ClipboardList size={19} aria-hidden /></span><span><strong>{status === 'ready' ? orders.length : '—'}</strong>Pedidos</span></div>
-      <div data-tono="ambar"><span className="pedidos-metrica-icono"><AlertTriangle size={19} aria-hidden /></span><span><strong>{usarEdicion && status === 'ready' ? conAvisos : '—'}</strong>Con avisos de almacén</span></div>
-      <div data-tono="violeta"><span className="pedidos-metrica-icono"><CircleDollarSign size={19} aria-hidden /></span><span><strong>{cobrosConocidos && status === 'ready' ? porVerificar : '—'}</strong>Pagos por verificar</span></div>
-    </div>
-    <div className="pedidos-distribucion">
-      <section className="pedidos-bandeja" aria-labelledby="pedidos-bandeja-titulo">
-        <header><h2 id="pedidos-bandeja-titulo">Bandeja de pedidos</h2></header>
-        <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar pedido o cliente">
-          <select aria-label="Filtrar por estado" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}><option value="all">Estado</option>{['draft','confirmed','awaiting_stock','reserved','preparing','ready','dispatched','delivered','cancelled'].map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}</select>
-          <select aria-label="Filtrar por cobro" value={paymentFilter} onChange={e => setPaymentFilter(e.target.value as typeof paymentFilter)}><option value="all">Cobro</option>{(['pagado', 'parcial', 'por_verificar', 'pendiente', 'revisar', 'cancelado', 'sin_partida', 'sin_pendiente', 'no_aplica', 'no_disponible'] as EstadoCobroPedido[]).map(value => <option key={value} value={value}>{etiquetasCobro[value]}</option>)}</select>
-          <select aria-label="Ordenar pedidos" value={`${sortKey}:${sortDir}`} onChange={(e) => {
-            const [key, direction] = e.target.value.split(':') as [SortKey, SortDir]
-            setSortKey(key)
-            setSortDir(direction)
-          }}>{Object.entries(ordenesBandeja).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-          {usarEdicion && <button type="button" className="secondary-button pedidos-avisos-filtro" aria-pressed={soloAvisos} onClick={() => setSoloAvisos((value) => !value)}><AlertTriangle size={14} aria-hidden /> Con avisos</button>}
-          <select className="pedidos-filtro-canal" aria-label="Filtrar por canal comercial" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}><option value="all">Canal comercial</option>{Object.entries(channelNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-        </FeatureToolbar>
-        {status === 'loading' ? <FeatureState type="skeleton" text="Cargando pedidos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filas.length ? <FeatureState type={orders.length ? 'no-results' : 'empty'} text={paymentFilter !== 'all' && !cobros ? 'Consultando cobros…' : 'No hay pedidos con estos filtros'} /> : <>
-          <div className="pedidos-filas-encabezado" aria-hidden="true"><span>Pedido / cliente</span><span>Canal</span><span>Estado</span><span>Total</span><Paperclip size={16} /></div>
-          <ul className="pedidos-filas">
-            {filas.map(({ order, total }) => {
-              const actual = filaResumen?.order.id === order.id
-              const adjuntos = conteosAdjuntos[order.id] ?? 0
-              const resumenFila = resumenes.get(Number(order.id))
-              const version = resumenFila?.version ?? versionCounts[order.id] ?? 1
-              const avisos = resumenFila?.avisos.length ?? 0
-              const atencionPendiente = order.status !== 'cancelled' && order.needsAttention
-              const cobro = getCobro(order.id)
-              return <li key={order.id} data-selected={actual}>
-                <a className="pedidos-fila-link" href={pedidoPath(order.id)} aria-label={`Resumen rápido del pedido ${order.number}`}
-                  aria-current={actual ? 'true' : undefined} onClick={(event) => {
-                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                    event.preventDefault()
-                    setResumenId(order.id)
-                  }}>
-                  <div className="pedidos-identidad"><strong>{order.customerName}</strong><small>{order.number} · {new Date(order.createdAt).toLocaleDateString('es-BO', { day: 'numeric', month: 'short' })}{version > 1 && ` · v${version}`}</small></div>
-                  <span className={`pedidos-canal-chip ${order.channel}`}>{channelNames[order.channel] ?? 'Retail'}</span>
-                  <div className="pedidos-fila-estado">
-                    <span className={`status-chip ${statusChipClass(order.status)}`}>{statusLabel[order.status]}</span>
-                    {(atencionPendiente || avisos > 0) && <span className="pedidos-fila-aviso"
-                      title={atencionPendiente ? 'Almacén rechazó o cambió un ítem — sin revisar' : undefined}>
-                      <AlertTriangle size={13} aria-hidden />{atencionPendiente ? 'Por revisar' : `${avisos} ${avisos === 1 ? 'aviso' : 'avisos'}`}
-                    </span>}
-                  </div>
-                  <div className="pedidos-importe"><strong>{formatMoney(money(total))}</strong><small>{cobro ? etiquetasCobro[cobro.estado] : 'Consultando cobro…'}</small></div>
-                </a>
-                {admiteAdjuntos(order.channel) && <button type="button" className="pedidos-fila-adjuntar"
-                  aria-label={`${readOnly ? 'Ver' : 'Adjuntar'} documentos del pedido ${order.number}`}
-                  title={readOnly ? 'Ver adjuntos' : 'Adjuntar documentos'} onClick={() => setPedidoAdjuntos(order)}>
-                  <Paperclip size={15} aria-hidden />{adjuntos > 0 && <span>{adjuntos}</span>}
-                </button>}
-              </li>
-            })}
-          </ul>
-          <footer className="pedidos-filas-total">{filas.length} {filas.length === 1 ? 'pedido' : 'pedidos'}</footer>
-        </>}
-      </section>
-      {!esCelular && (resumenProps && status === 'ready' ? <PedidoResumenPanel {...resumenProps} />
-        : <aside className="pedido-resumen-inline pedido-resumen-vacio" aria-label="Panel rápido del pedido"><ClipboardList aria-hidden /><h2>Resumen rápido</h2><p>Selecciona un pedido para ver su seguimiento.</p></aside>)}
-    </div>
-    {esCelular && resumenProps && <PedidoResumenModal {...resumenProps} onClose={() => setResumenId(null)} />}
+  // Ventanas del pedido (detalle, anticipo, adjuntos…): son las mismas con la bandeja
+  // anterior y con la del kit de interfaz.
+  const modales = <>
     {selectedLoading && <Modal title="Cargando pedido" onClose={() => navigate('/')}><FeatureState type="skeleton" text="Cargando pedido" /></Modal>}
     {usarEdicion && selected && detalleNuevo && detalleNuevo.pedido.id === Number(selected.id) && <DetallePedidoModal key={'detalle-' + selected.id} order={selected} detalle={detalleNuevo} cobro={cobroSeleccionado} onAdjuntar={adjuntarSeleccionado} notify={notify} onRecargar={recargarDetalleNuevo} onClose={() => navigate('/')} onImprimir={() => setOrderDoc(selected)} pagos={pagosNode} documentos={documentosNode} pie={pedidoFooter} />}
     {cargandoDetalleNuevo && <Modal title={`Pedido ${selected!.number}`} onClose={() => navigate('/')}><FeatureState type="skeleton" text="Cargando pedido" /></Modal>}
@@ -625,6 +595,97 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
       setRevisionAdjuntos((revision) => revision + 1)
       notify(n === 1 ? 'Se adjuntó 1 archivo al pedido.' : `Se adjuntaron ${n} archivos al pedido.`)
     }} />}
+  </>
+  if (Bandeja) return <>
+    <Bandeja bandeja={{
+      status, segmento, cambiarSegmento, filas, seleccionada: filaResumen?.order.id, seleccionar: setResumenId,
+      query, setQuery, filter, setFilter, paymentFilter, setPaymentFilter, channelFilter, setChannelFilter,
+      orden: `${sortKey}:${sortDir}`, ordenes: ordenesBandeja, canales: channelNames,
+      setOrden: (valor) => { const [key, direction] = valor.split(':') as [SortKey, SortDir]; setSortKey(key); setSortDir(direction) },
+      conAvisosActivo: usarEdicion, soloAvisos, setSoloAvisos, totalPedidos: orders.length, conAvisos,
+      porVerificar: cobrosConocidos ? porVerificar : null, cobrosCargados: !!cobros, cobrosActualizados, refreshCobros,
+      getCobro, resumenes, versionCounts, conteosAdjuntos, revisionAdjuntos, readOnly,
+      abrir: (id) => navigate(pedidoPath(id)), adjuntar: setPedidoAdjuntos,
+    }} />
+    {modales}
+  </>
+  return <FeatureShell className="orders-page" eyebrow="OPERACIONES" title="Pedidos" subtitle="Seguimiento de pedidos, despacho y cobros."
+    action={<div className="pedidos-sync">
+      {cobrosActualizados && <small>Consultado {cobrosActualizados.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</small>}
+      <button type="button" className="secondary-button" onClick={refreshCobros}><RefreshCw size={15} aria-hidden /> Actualizar cobros</button>
+    </div>}>
+    <div className="pedidos-segmento-tabs" role="group" aria-label="Canal de pedidos">
+      {(['todos', 'retail', 'wholesale'] as const).map((seg) => {
+        const Icon = segmentoIcono[seg]
+        return <button key={seg} type="button" aria-pressed={segmento === seg} className={segmento === seg ? 'active' : ''} onClick={() => cambiarSegmento(seg)}>
+          <Icon size={15} aria-hidden />{segmentoLabel[seg]}{conteosSegmento && <span className="pedidos-solo-lectores">{conteosSegmento[seg]}</span>}
+        </button>
+      })}
+    </div>
+    <div className="pedidos-metricas" aria-label="Resumen de la bandeja">
+      <div><span className="pedidos-metrica-icono"><ClipboardList size={19} aria-hidden /></span><span><strong>{status === 'ready' ? orders.length : '—'}</strong>Pedidos</span></div>
+      <div data-tono="ambar"><span className="pedidos-metrica-icono"><AlertTriangle size={19} aria-hidden /></span><span><strong>{usarEdicion && status === 'ready' ? conAvisos : '—'}</strong>Con avisos de almacén</span></div>
+      <div data-tono="violeta"><span className="pedidos-metrica-icono"><CircleDollarSign size={19} aria-hidden /></span><span><strong>{cobrosConocidos && status === 'ready' ? porVerificar : '—'}</strong>Pagos por verificar</span></div>
+    </div>
+    <div className="pedidos-distribucion">
+      <section className="pedidos-bandeja" aria-labelledby="pedidos-bandeja-titulo">
+        <header><h2 id="pedidos-bandeja-titulo">Bandeja de pedidos</h2></header>
+        <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar pedido o cliente">
+          <select aria-label="Filtrar por estado" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}><option value="all">Estado</option>{['draft','confirmed','awaiting_stock','reserved','preparing','ready','dispatched','delivered','cancelled'].map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}</select>
+          <select aria-label="Filtrar por cobro" value={paymentFilter} onChange={e => setPaymentFilter(e.target.value as typeof paymentFilter)}><option value="all">Cobro</option>{(['pagado', 'parcial', 'por_verificar', 'pendiente', 'revisar', 'cancelado', 'sin_partida', 'sin_pendiente', 'no_aplica', 'no_disponible'] as EstadoCobroPedido[]).map(value => <option key={value} value={value}>{etiquetasCobro[value]}</option>)}</select>
+          <select aria-label="Ordenar pedidos" value={`${sortKey}:${sortDir}`} onChange={(e) => {
+            const [key, direction] = e.target.value.split(':') as [SortKey, SortDir]
+            setSortKey(key)
+            setSortDir(direction)
+          }}>{Object.entries(ordenesBandeja).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+          {usarEdicion && <button type="button" className="secondary-button pedidos-avisos-filtro" aria-pressed={soloAvisos} onClick={() => setSoloAvisos((value) => !value)}><AlertTriangle size={14} aria-hidden /> Con avisos</button>}
+          <select className="pedidos-filtro-canal" aria-label="Filtrar por canal comercial" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}><option value="all">Canal comercial</option>{Object.entries(channelNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+        </FeatureToolbar>
+        {status === 'loading' ? <FeatureState type="skeleton" text="Cargando pedidos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filas.length ? <FeatureState type={orders.length ? 'no-results' : 'empty'} text={paymentFilter !== 'all' && !cobros ? 'Consultando cobros…' : 'No hay pedidos con estos filtros'} /> : <>
+          <div className="pedidos-filas-encabezado" aria-hidden="true"><span>Pedido / cliente</span><span>Canal</span><span>Estado</span><span>Total</span><Paperclip size={16} /></div>
+          <ul className="pedidos-filas">
+            {filas.map(({ order, total }) => {
+              const actual = filaResumen?.order.id === order.id
+              const adjuntos = conteosAdjuntos[order.id] ?? 0
+              const resumenFila = resumenes.get(Number(order.id))
+              const version = resumenFila?.version ?? versionCounts[order.id] ?? 1
+              const avisos = resumenFila?.avisos.length ?? 0
+              const atencionPendiente = order.status !== 'cancelled' && order.needsAttention
+              const cobro = getCobro(order.id)
+              return <li key={order.id} data-selected={actual}>
+                <a className="pedidos-fila-link" href={pedidoPath(order.id)} aria-label={`Resumen rápido del pedido ${order.number}`}
+                  aria-current={actual ? 'true' : undefined} onClick={(event) => {
+                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    setResumenId(order.id)
+                  }}>
+                  <div className="pedidos-identidad"><strong>{order.customerName}</strong><small>{order.number} · {new Date(order.createdAt).toLocaleDateString('es-BO', { day: 'numeric', month: 'short' })}{version > 1 && ` · v${version}`}</small></div>
+                  <span className={`pedidos-canal-chip ${order.channel}`}>{channelNames[order.channel] ?? 'Retail'}</span>
+                  <div className="pedidos-fila-estado">
+                    <span className={`status-chip ${statusChipClass(order.status)}`}>{statusLabel[order.status]}</span>
+                    {(atencionPendiente || avisos > 0) && <span className="pedidos-fila-aviso"
+                      title={atencionPendiente ? 'Almacén rechazó o cambió un ítem — sin revisar' : undefined}>
+                      <AlertTriangle size={13} aria-hidden />{atencionPendiente ? 'Por revisar' : `${avisos} ${avisos === 1 ? 'aviso' : 'avisos'}`}
+                    </span>}
+                  </div>
+                  <div className="pedidos-importe"><strong>{formatMoney(money(total))}</strong><small>{cobro ? etiquetasCobro[cobro.estado] : 'Consultando cobro…'}</small></div>
+                </a>
+                {admiteAdjuntos(order.channel) && <button type="button" className="pedidos-fila-adjuntar"
+                  aria-label={`${readOnly ? 'Ver' : 'Adjuntar'} documentos del pedido ${order.number}`}
+                  title={readOnly ? 'Ver adjuntos' : 'Adjuntar documentos'} onClick={() => setPedidoAdjuntos(order)}>
+                  <Paperclip size={15} aria-hidden />{adjuntos > 0 && <span>{adjuntos}</span>}
+                </button>}
+              </li>
+            })}
+          </ul>
+          <footer className="pedidos-filas-total">{filas.length} {filas.length === 1 ? 'pedido' : 'pedidos'}</footer>
+        </>}
+      </section>
+      {!esCelular && (resumenProps && status === 'ready' ? <PedidoResumenPanel {...resumenProps} />
+        : <aside className="pedido-resumen-inline pedido-resumen-vacio" aria-label="Panel rápido del pedido"><ClipboardList aria-hidden /><h2>Resumen rápido</h2><p>Selecciona un pedido para ver su seguimiento.</p></aside>)}
+    </div>
+    {esCelular && resumenProps && <PedidoResumenModal {...resumenProps} onClose={() => setResumenId(null)} />}
+    {modales}
   </FeatureShell>
 }
 
