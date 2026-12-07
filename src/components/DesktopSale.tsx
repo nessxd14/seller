@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react'
-import { ChevronDown, HandCoins, Plus, ScanBarcode, Search, WalletCards } from 'lucide-react'
+import { ChevronDown, HandCoins, Plus, ScanBarcode, Search, ShoppingCart, WalletCards } from 'lucide-react'
 import { ProductCatalog } from './ProductCatalog'
 import { SalesChannelTabs } from './SalesChannelTabs'
 
@@ -22,6 +22,10 @@ export function DesktopSale({ search, setSearch, category, setCategory, cashOpen
     <header className="seller-sale-hero">
       <div><h1>Venta</h1><p>Catálogo de tienda y cobro de mostrador.</p></div>
       <div className="seller-sale-actions">
+        <button type="button" className="seller-tablet-cart-link" aria-label="Ver carrito" title="Ver carrito"
+          onClick={() => document.getElementById('seller-sale-cart')?.focus()}>
+          <ShoppingCart size={18} aria-hidden />
+        </button>
         <button type="button" className="seller-cash-state" data-open={cashOpen} onClick={onOpenCash}>
           <WalletCards size={14} aria-hidden />{cashOpen ? 'Caja abierta' : 'Caja cerrada'}
         </button>

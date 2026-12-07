@@ -23,7 +23,7 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   await expect(row.locator('.cart-manual-price')).toBeVisible()
   await expect(row.locator('.line-price-warning')).toContainText('Precio muy bajo')
   await expect(row.getByRole('option', { name: 'Caja solo Almacén', exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: /Mayoreo Precio mayorista/ }).click()
+  await page.getByRole('combobox', { name: 'Canal comercial' }).selectOption('mayoreo')
   await expect(row.locator('.line-total')).toContainText('60,00')
   await row.getByLabel('Presentación Material de Almacén QA').selectOption('45')
   await expect(row.locator('.line-equivalence')).toContainText('3 Paquete = 1.500 Unidad')
@@ -34,6 +34,31 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   await expect(page.getByLabel('Precio configurado', { exact: true })).toHaveValue('Bs 65000.00')
   expect(writes).toHaveLength(0)
   expect(writes.runtimeErrors).toEqual([])
+})
+
+test.describe('Venta en celular', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('el catálogo conserva la miniatura al lado del producto y deja abrir el carrito', async ({ page }) => {
+    await fixture(page, { products: true })
+    await page.goto('/')
+    await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: 'Venta', exact: true }).tap()
+    const card = page.locator('.product-card').filter({ hasText: 'Material de Almacén QA' })
+    await card.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true }).tap()
+    const geometry = await card.evaluate((el) => {
+      const image = el.querySelector('.product-visual')!.getBoundingClientRect()
+      const info = el.querySelector('.product-info')!.getBoundingClientRect()
+      return { imageRight: image.right, imageTop: image.top, infoLeft: info.left, infoTop: info.top }
+    })
+    expect(geometry.imageRight).toBeLessThanOrEqual(geometry.infoLeft)
+    expect(Math.abs(geometry.imageTop - geometry.infoTop)).toBeLessThan(20)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await page.getByRole('button', { name: /Ver carrito/ }).tap()
+    const row = page.locator('.seller-sale-line')
+    await expect(row).toContainText('Material de Almacén QA')
+    await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).tap()
+    await expect(page.getByRole('heading', { name: 'Editar línea' })).toBeVisible()
+  })
 })
 
 test('F3, F4, F9 y F8 siguen disponibles con las acciones secundarias plegadas', async ({ page }) => {
@@ -143,9 +168,9 @@ test('quitar una línea se puede deshacer con el botón y con Ctrl+Z; Ctrl+Z tam
   // Ctrl+Z tras agregar: deshace el agregado.
   await page.keyboard.press('Control+z')
   await expect(rows).toHaveCount(0)
-  // Papelera → barra → Deshacer.
+  // Ctrl + clic sobre la acción de la línea → barra → Deshacer.
   await add.click()
-  await page.getByRole('button', { name: 'Eliminar Material de Almacén QA', exact: true }).click()
+  await page.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click({ modifiers: ['Control'] })
   await expect(rows).toHaveCount(0)
   await expect(page.locator('.cart-undo-bar')).toContainText('Quitaste Material de Almacén QA')
   await page.locator('.cart-undo-bar').getByRole('button', { name: /Deshacer/ }).click()
@@ -161,7 +186,7 @@ test('quitar una línea se puede deshacer con el botón y con Ctrl+Z; Ctrl+Z tam
   expect(writes.runtimeErrors).toEqual([])
 })
 
-test('con 8 líneas la lista ligera es compacta: líneas ≤ 60 px y al menos 6 completas a 1366×768', async ({ page }) => {
+test('con 8 líneas se conserva la distribución de la maqueta y el pie queda accesible a 1366×768', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   const writes = await fixture(page, { products: 8 })
   await page.goto('/')
@@ -175,19 +200,20 @@ test('con 8 líneas la lista ligera es compacta: líneas ≤ 60 px y al menos 6 
       return { height: box.height, selected: row.classList.contains('cart-item-selected'), inside: box.top >= list.top - 0.5 && box.bottom <= list.bottom + 0.5 }
     })
   })
-  // La última línea agregada queda seleccionada (muestra sus controles); el resto es la línea compacta.
-  for (const line of lines.filter(l => !l.selected)) expect(line.height).toBeLessThanOrEqual(60)
-  expect(lines.filter(l => l.inside).length).toBeGreaterThanOrEqual(6)
-  // Controles de la línea seleccionada en una sola fila, y sin hueco extra entre la meta y el total.
+  for (const line of lines) expect(line.height).toBeLessThanOrEqual(112)
+  expect(lines.some((line) => line.inside && line.selected)).toBe(true)
+  await expect(page.locator('.cart-list .seller-line-action')).toHaveCount(8)
+  await expect(page.locator('[data-pos-action="pay"]')).toBeInViewport()
   const geometry = await page.evaluate(() => {
-    const tops = [...document.querySelectorAll('.cart-item-selected .cart-line-tools > *')].map(el => Math.round(el.getBoundingClientRect().top))
     const meta = document.querySelector('.cart-summary-meta')!.getBoundingClientRect()
     const total = document.querySelector('.grand-total')!.getBoundingClientRect()
-    return { rows: new Set(tops).size, gap: total.top - meta.bottom, panelOverflow: document.querySelector('.cart-panel-light')!.scrollWidth - document.querySelector('.cart-panel-light')!.clientWidth }
+    const panel = document.querySelector('.cart-panel-light')!
+    const list = document.querySelector('.cart-list')!
+    return { gap: total.top - meta.bottom, panelOverflow: panel.scrollWidth - panel.clientWidth, canScroll: list.scrollHeight > list.clientHeight }
   })
-  expect(geometry.rows).toBe(1)
   expect(geometry.gap).toBeLessThanOrEqual(9)
   expect(geometry.panelOverflow).toBeLessThanOrEqual(1)
+  expect(geometry.canScroll).toBe(true)
   await page.setViewportSize({ width: 1920, height: 1080 })
   await page.locator('.cart-panel-light').screenshot({ path: '.ui-review.local/carrito-compacto-1920.png' })
   expect(writes.runtimeErrors).toEqual([])

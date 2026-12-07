@@ -1,4 +1,4 @@
-import { FilePenLine } from 'lucide-react'
+import { FilePenLine, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { getPrice } from '../data/products'
 import { precioSugerido } from '../domain/pricing/precioPresentacion'
@@ -8,8 +8,8 @@ import { Modal } from './Modal'
 import { NumberField } from './NumberField'
 import { SellerUnitPicker } from './SellerUnitPicker'
 
-export function EditCartItemModal({ item, onClose }: { item: CartItem; onClose: () => void }) {
-  const { channel, updateItem } = usePos()
+export function EditCartItemModal({ item, onClose, canRemove = false }: { item: CartItem; canRemove?: boolean; onClose: () => void }) {
+  const { channel, updateItem, removeItem } = usePos()
   const [form, setForm] = useState<{ cantidad: number; precioAplicado: number; descuento: number; ubicacion: 'Tienda' | 'Almacén'; observacion: string; motivoPrecio: string }>({ cantidad: item.cantidad, precioAplicado: item.precioAplicado, descuento: item.descuento, ubicacion: item.ubicacion, observacion: item.observacion, motivoPrecio: item.motivoPrecio })
   const [name, setName] = useState(item.nombre)
   const [unit, setUnit] = useState(item.unidadMedida ?? '')
@@ -39,5 +39,7 @@ export function EditCartItemModal({ item, onClose }: { item: CartItem; onClose: 
     {!item.isCustomItem && <label className="full">Ubicación de origen<select value={form.ubicacion} onChange={(e) => setForm({ ...form, ubicacion: e.target.value as 'Tienda' | 'Almacén' })}><option value="Tienda">Tienda</option><option value="Almacén">Almacén</option></select></label>}
     <label className="full">Motivo del cambio de precio<select value={form.motivoPrecio} onChange={(e) => setForm({ ...form, motivoPrecio: e.target.value })}><option value="">Sin cambio de precio</option><option>Promoción autorizada</option><option>Precio acordado</option><option>Producto con detalle</option></select></label>
     <label className="full">Observación<textarea rows={3} placeholder="Añadir una nota a esta línea..." value={form.observacion} onChange={(e) => setForm({ ...form, observacion: e.target.value })} /></label>
-  </div><footer className="modal-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button><button className="primary-button" disabled={!valid} onClick={save}>Guardar cambios</button></footer></Modal>
+  </div><footer className="modal-actions">
+    {canRemove && <button type="button" className="danger-button" onClick={() => { removeItem(item.id); onClose() }}><Trash2 aria-hidden /> Eliminar ítem</button>}
+    <button className="secondary-button" onClick={onClose}>Cancelar</button><button className="primary-button" disabled={!valid} onClick={save}>Guardar cambios</button></footer></Modal>
 }

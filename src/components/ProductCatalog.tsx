@@ -225,7 +225,8 @@ export function ProductCatalog({ search, category, setCategory, desktopHeader }:
           <div className="product-info"><div className="stock-line">
             <span className={`stock-dot ${stock && stock.tienda > 0 ? 'on' : ''}`}><i aria-hidden="true" />Tienda <b className={stock && stock.tienda > 0 ? '' : 'zero'}>{stock ? Math.max(stock.tienda, 0) : '—'}</b></span>
             <span className={`stock-dot ${stock && stock.almacen > 0 ? 'on' : ''}`}><i aria-hidden="true" />Almacén <b className={stock && stock.almacen > 0 ? '' : 'zero'}>{stock ? Math.max(stock.almacen, 0) : '—'}</b></span>
-          </div><ProductInfoPopover product={product} /><h3 title={product.nombre}>{product.nombre}</h3><p>{product.descripcion}</p><small>SKU {product.sku}</small><div className="product-bottom"><div><span>Precio</span><strong>Bs {money(getPrice(product, channel))}{
+          </div><ProductInfoPopover product={product} /><h3 title={product.nombre}>{product.nombre}</h3>{desktopHeader ? <p className="seller-product-meta" title={[product.descripcion, product.sku].filter(Boolean).join(' · ')}>{[product.descripcion, product.sku].filter(Boolean).join(' · ')}</p>
+            : <><p>{product.descripcion}</p><small>SKU {product.sku}</small></>}<div className="product-bottom"><div><span>Precio</span><strong>Bs {money(getPrice(product, channel))}{
             // TAREA A/three-state badges: "heredado" only means something when there's a real
             // (non-zero) price being inherited from retail — if retail itself is 0/NULL there's
             // nothing to inherit, so this shows "sin precio" instead of the misleading "heredado".
