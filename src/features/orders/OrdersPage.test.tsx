@@ -113,7 +113,7 @@ describe('OrdersPage — abrir por URL trae el pedido fresco', () => {
 
     const nombre = 'Pedido PED-2026-00501'
     const detalle = await screen.findByRole('dialog', { name: nombre })
-    fireEvent.click(within(detalle).getByRole('button', { name: 'Adjuntar', exact: true }))
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Adjuntar' }))
     const adjuntos = await screen.findByRole('dialog', { name: 'Documentos del pedido' })
     fireEvent.keyDown(adjuntos, { key: 'Escape' })
 
