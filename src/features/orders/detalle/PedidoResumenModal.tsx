@@ -4,7 +4,7 @@ import type { OrderView } from '../../../application/shared/models'
 import { CobroPedidoBadge } from '../../../components/CobroPedidoBadge'
 import { Modal } from '../../../components/Modal'
 import { formatMoney, money } from '../../../domain/common/money'
-import type { CobroPedido } from '../../../domain/orders/cobroPedido'
+import { cobroConMontos, type CobroPedido } from '../../../domain/orders/cobroPedido'
 import type { ResumenPedido } from '../../../domain/orders/pedidoEdicion.types'
 import { condicionPagoLabel, statusChipClass, statusLabel } from '../../shared/FeatureShell'
 import { ResumenDocumentosPedido } from './PedidoAdjuntos'
@@ -62,7 +62,7 @@ function ContenidoResumen({ pedido, total, canal, cobro, resumen, revision, read
   const tabs = useRef<HTMLDivElement>(null)
   const adjuntar = !readOnly && pedido.status !== 'cancelled'
   const puedeVerAdjuntos = onAdjuntar && (readOnly || adjuntar)
-  const saldo = cobro && ['pendiente', 'parcial', 'por_verificar', 'pagado', 'sin_pendiente'].includes(cobro.estado) ? cobro : null
+  const saldo = cobroConMontos(cobro)
 
   return <>
     <div className="modal-body pedido-resumen-cuerpo">
