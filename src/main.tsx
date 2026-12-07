@@ -60,6 +60,7 @@ import './styles/seller-commercial.css'
 import './styles/seller-layout.css'
 import './styles/seller-trays.css'
 import './styles/seller-operations.css'
+import './styles/seller-forms.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

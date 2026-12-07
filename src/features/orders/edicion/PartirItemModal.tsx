@@ -93,7 +93,7 @@ export function PartirItemModal({ item, canal, prefill, onAplicar, onClose }: {
 
   const lineasDe = (parte: Parte) => item.lineas.filter((linea) => parte.lineaIds.includes(linea.id))
 
-  return <Modal title="Partir ítem" subtitle={item.descripcion} onClose={onClose} wide className="commercial-modal ped-partir">
+  return <Modal title="Partir ítem" subtitle={item.descripcion} onClose={onClose} wide className="commercial-modal seller-form-modal ped-partir">
     <div className="modal-body">
       <p className="ped-intro">Cada parte queda como un ítem con su propio precio. Las {cant(item.cantidad_despachada)} u ya despachadas se quedan en la primera parte; el surtido de almacén no se mueve.</p>
       <ol className="ped-partes">

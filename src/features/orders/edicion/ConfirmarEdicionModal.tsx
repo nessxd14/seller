@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, TriangleAlert } from 'lucide-react'
+import { ClipboardCheck, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Modal } from '../../../components/Modal'
 import type { ResumenCambio } from '../../../domain/orders/edicionPedido'
 import type { CambioPedido, PedidoDetalle, PrevisualizacionEdicion } from '../../../domain/orders/pedidoEdicion.types'
@@ -83,7 +83,7 @@ export function ConfirmarEdicionModal({ base, cambios, resumen, onClose, onRecar
     } finally { setRecargando(false) }
   }
 
-  return <Modal title="Revisar cambios" subtitle={`${pedido.numero} · versión ${pedido.version}`} onClose={onClose} wide className="commercial-modal ped-confirmar">
+  return <Modal title="Revisar cambios" titleIcon={ClipboardCheck} subtitle={`${pedido.numero} · versión ${pedido.version}`} onClose={() => { if (!guardando) onClose() }} wide className="commercial-modal seller-form-modal ped-confirmar">
     <div className="modal-body">
       {errorPrevia && <p className="ped-aviso-caja ped-aviso-caja-rojo" role="alert"><TriangleAlert aria-hidden />{errorPrevia}</p>}
       {!previa && !errorPrevia && <p className="ped-nota" aria-busy="true">Calculando efecto de los cambios…</p>}
@@ -127,8 +127,8 @@ export function ConfirmarEdicionModal({ base, cambios, resumen, onClose, onRecar
     </div>
     <footer className="modal-actions ped-pie-modal">
       {!featureFlags.supabase && <button type="button" className="ped-btn ped-btn-enlace" onClick={() => simularCambioDeAlmacen(pedido.id)}>Simular cambio de almacén (solo demo)</button>}
-      <button type="button" className="ped-btn ped-btn-suave" onClick={onClose}>Volver a la edición</button>
-      <button type="button" className="ped-btn ped-btn-primario" disabled={!puedeConfirmar} onClick={() => void confirmar()}>{guardando ? 'Guardando…' : 'Confirmar cambios'}</button>
+      <button type="button" className="ped-btn ped-btn-suave" disabled={guardando} onClick={onClose}>Volver a la edición</button>
+      <button type="button" className="primary-button" disabled={!puedeConfirmar} onClick={() => void confirmar()}>{guardando ? 'Guardando…' : 'Confirmar cambios'}</button>
     </footer>
   </Modal>
 }

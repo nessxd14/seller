@@ -24,7 +24,7 @@ export function ProductoSaldoModal({ item, canal, onAplicar, onClose }: { item: 
     setPrecio(precioSugerido(presentacion, canal, priceForOrderChannel(elegido, canal)) ?? priceForOrderChannel(elegido, canal))
   }
 
-  return <Modal title="Cambiar producto del saldo" subtitle={item.descripcion} onClose={onClose} className="commercial-modal">
+  return <Modal title="Cambiar producto del saldo" subtitle={item.descripcion} onClose={onClose} className="commercial-modal seller-form-modal">
     <div className="modal-body">
       <p className="ped-intro">Las {cant(saldo)} u que aún no salieron de <strong>{item.descripcion}</strong> pasan a otro producto, con su propio precio. Lo ya despachado ({cant(item.cantidad_despachada)} u) no cambia.</p>
       {producto && <p className="ped-solo-lectura"><strong>{producto.nombre}</strong> × {cant(saldo)}</p>}

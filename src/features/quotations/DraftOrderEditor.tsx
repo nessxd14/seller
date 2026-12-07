@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, Barcode, Briefcase, Building2, Check, FileText, LoaderCircle, Minus, Package, Pencil, Plus, Save, UserRound, Warehouse, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { QuoteDraft, WorkflowLine } from '../../application/shared/models'
 import type { CustomerRecord } from '../../application/shared/models'
 import { customerService, productRepository, getStockByProductsBatch, getDisponibilidadPedido, listPresentations, listLineIdentifiers, authSessionProvider } from '../../infrastructure/services'
@@ -21,8 +21,8 @@ import { PrecioBajoAviso } from '../../components/PrecioBajoAviso'
 import { mensajePresentacionNoDisponible, mensajeSinPresentacion, opcionesDelLado, presentacionInicial, presentacionVendeEnLado } from '../../domain/pricing/presentacionesPorLado'
 import { nombreUnidadBase, precioSugerido as precioSugeridoPresentacion, textoEquivalencia } from '../../domain/pricing/precioPresentacion'
 import { coincideBusqueda } from '../../domain/customers/textSearch'
-import { formatQtyWithUnit, normalizeUnit } from '../../domain/sales/unitOfMeasure'
-import { UnitOfMeasureField } from '../../components/UnitOfMeasureField'
+import { formatQtyWithUnit } from '../../domain/sales/unitOfMeasure'
+import { SellerCustomItemDialog, type SellerCustomItem } from '../../components/SellerCustomItemDialog'
 import { requiereCotizacionOrigen } from '../../domain/quotations/requiereCotizacionOrigen'
 import { calcularFaltantes, resumenPorComprar, type DisponibilidadMap } from '../../domain/quotations/faltantes'
 import { ProductQuickAdd } from '../../components/ProductQuickAdd'
@@ -137,16 +137,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
   // quote/order doesn't trigger an identifier lookup per line render.
   const [identifiersByProduct, setIdentifiersByProduct] = useState<Record<string, LineIdentifiers>>({})
 
-  // TAREA 4 — custom/personalizado item capture modal state. `customModalForm` holds
-  // the in-progress (not-yet-confirmed) form fields; cancelling only discards THIS,
-  // never items already committed to value.lines via a previous "Agregar otro" round.
-  const emptyCustomForm = { descripcion: '', cantidad: 1, precio: 0, nota: '', unidadMedida: 'UNIDAD' }
-  const [customModalOpen, setCustomModalOpen] = useState(false)
-  const [customModalForm, setCustomModalForm] = useState(emptyCustomForm)
-  const [customModalEditingId, setCustomModalEditingId] = useState<string | null>(null)
-  const [customModalAddAnother, setCustomModalAddAnother] = useState(false)
-  const [customModalCount, setCustomModalCount] = useState(0)
-  const customModalDescripcionRef = useRef<HTMLInputElement>(null)
+  const [customEditor, setCustomEditor] = useState<'new' | WorkflowLine | null>(null)
 
   useEffect(() => { void authSessionProvider.getSession().then((session) => session && setActorId(session.user.email ?? session.user.id)) }, [])
   useEffect(() => { void customerService.list().then(setCustomers) }, [])
@@ -346,62 +337,19 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
 
   const removeLine = (id: string) => setValue((v) => ({ ...v, lines: v.lines.filter((line) => line.id !== id) }))
 
-  // TAREA 4 — modal-driven capture flow. "No cambies cómo se guardan las líneas
-  // personalizadas. Es UI de captura": the resulting WorkflowLine shape and the
-  // updateLine/removeLine mechanism are exactly what addCustomLine used before —
-  // only how the fields get typed in changes.
-  const openNewCustomModal = () => {
-    setCustomModalForm(emptyCustomForm)
-    setCustomModalEditingId(null)
-    setCustomModalAddAnother(false)
-    setCustomModalCount(0)
-    setCustomModalOpen(true)
-  }
-
-  const openEditCustomModal = (line: WorkflowLine) => {
-    setCustomModalForm({ descripcion: line.name, cantidad: line.quantity, precio: line.unitPriceCents / 100, nota: line.note ?? '', unidadMedida: line.unitOfMeasure ?? '' })
-    setCustomModalEditingId(line.id)
-    setCustomModalAddAnother(false)
-    setCustomModalCount(0)
-    setCustomModalOpen(true)
-  }
-
-  const closeCustomModal = () => setCustomModalOpen(false)
-
-  const confirmCustomModal = () => {
-    if (!customModalForm.descripcion.trim()) return
-    if (customModalEditingId) {
-      updateLine(customModalEditingId, {
-        name: customModalForm.descripcion.trim(),
-        quantity: Math.max(1, customModalForm.cantidad),
-        unitPriceCents: Math.max(0, Math.round(customModalForm.precio * 100)),
-        note: customModalForm.nota,
-        // Fila histórica sin unidad: si el campo sigue vacío no se inventa 'UNIDAD'.
-        unitOfMeasure: customModalForm.unidadMedida.trim() ? normalizeUnit(customModalForm.unidadMedida) : undefined,
-      })
-      setCustomModalOpen(false)
+  const confirmCustomItem = ({ descripcion, cantidad, precio, nota, unidadMedida }: SellerCustomItem) => {
+    const data = {
+      name: descripcion, quantity: cantidad, unitPriceCents: Math.round(precio * 100),
+      unitOfMeasure: unidadMedida || undefined, note: nota,
+    }
+    if (customEditor && customEditor !== 'new') {
+      updateLine(customEditor.id, data)
       return
     }
-    const newLine: WorkflowLine = {
-      id: crypto.randomUUID(),
-      productId: '',
-      name: customModalForm.descripcion.trim(),
-      sku: '',
-      quantity: Math.max(1, customModalForm.cantidad),
-      unitPriceCents: Math.max(0, Math.round(customModalForm.precio * 100)),
-      discountBasisPoints: 0,
-      isCustomItem: true,
-      unitOfMeasure: normalizeUnit(customModalForm.unidadMedida),
-      note: customModalForm.nota,
+    const line: WorkflowLine = {
+      id: crypto.randomUUID(), productId: '', sku: '', discountBasisPoints: 0, isCustomItem: true, ...data,
     }
-    setValue((v) => ({ ...v, lines: [...v.lines, newLine] }))
-    setCustomModalCount((n) => n + 1)
-    if (customModalAddAnother) {
-      setCustomModalForm(emptyCustomForm)
-      requestAnimationFrame(() => customModalDescripcionRef.current?.focus())
-    } else {
-      setCustomModalOpen(false)
-    }
+    setValue((current) => ({ ...current, lines: [...current.lines, line] }))
   }
 
   const catalogLines = value.lines.filter((line) => !line.isCustomItem)
@@ -598,7 +546,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
   }
 
   return (
-    <Modal title={isExistingQuote ? `Cotización ${value.number || value.id}` : 'Nueva cotización / pedido'} subtitle={readOnly ? 'Consulta los datos y productos del documento.' : 'Prepara la propuesta y elige cómo continuar.'} onClose={() => { if (!submittingRef.current) onClose() }} wide escapeToClose={!saving && !customModalOpen && !editLineModalId} className="commercial-modal document-editor-modal">
+    <Modal title={isExistingQuote ? `Cotización ${value.number || value.id}` : 'Nueva cotización / pedido'} subtitle={readOnly ? 'Consulta los datos y productos del documento.' : 'Prepara la propuesta y elige cómo continuar.'} onClose={() => { if (!submittingRef.current) onClose() }} wide escapeToClose={!saving && !customEditor && !editLineModalId} className="commercial-modal document-editor-modal">
       <nav className="quotation-editor-nav" aria-label="Secciones de la cotización" inert={saving}>
         <button type="button" onClick={(event) => irASeccion(event, 'cliente')}>Cliente</button>
         <button type="button" onClick={(event) => irASeccion(event, 'productos')}>Productos</button>
@@ -841,12 +789,12 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
         </div>
 
         <div className="editor-lines draft-lines custom-lines">
-          <header><strong>Ítems especiales / a pedido</strong>{!readOnly && <button type="button" onClick={openNewCustomModal}><Plus /> Agregar ítem a pedido</button>}</header>
+          <header><strong>Ítems especiales / a pedido</strong>{!readOnly && <button type="button" onClick={() => setCustomEditor('new')}><Plus /> Agregar ítem a pedido</button>}</header>
           {customLines.map((line) => (
             <div key={line.id} className="draft-line-row custom-line-row">
               <div className="dl-r1">
                 <span className="dl-nombre" title={line.name}>{line.name}</span>
-                {!readOnly && <button type="button" className="edit-link" onClick={() => openEditCustomModal(line)}><Pencil /> Editar</button>}
+                {!readOnly && <button type="button" className="edit-link" onClick={() => setCustomEditor(line)}><Pencil /> Editar</button>}
               </div>
               <div className="dl-r2">
                 <span className="dl-meta">
@@ -959,64 +907,17 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
         {!usuarioSoloLectura && isExistingQuote && onConvert && (value.status === 'draft' || value.status === 'approved') && <button className="primary-button" disabled={saving || faltantesSinDecidir.length > 0 || disponibilidadCargando || missingCustomer || missingSolicitante || missingConditionPago} title={faltantesSinDecidir.length > 0 ? 'Decidí qué hacer con las líneas sin stock' : missingCustomer ? 'Elegí un cliente para convertir' : missingSolicitante ? 'Elegí un solicitante para convertir' : missingConditionPago ? 'Elegí una condición de pago para convertir' : undefined} onClick={() => void runOrderAction(onConvert)}>Convertir a pedido</button>}
       </footer>
       {ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onClose={() => setAmbiguousIds(null)} onPick={(product) => { void addCatalogProduct(product); setAmbiguousIds(null); setScanSku('') }} />}
-      {customModalOpen && (
-        <CustomItemModal
-          form={customModalForm}
-          setForm={setCustomModalForm}
-          editing={Boolean(customModalEditingId)}
-          addAnother={customModalAddAnother}
-          setAddAnother={setCustomModalAddAnother}
-          count={customModalCount}
-          descripcionRef={customModalDescripcionRef}
-          onClose={closeCustomModal}
-          onConfirm={confirmCustomModal}
-        />
-      )}
+      {customEditor && <SellerCustomItemDialog
+        title={customEditor === 'new' ? 'Agregar ítem a pedido' : 'Editar ítem a pedido'}
+        subtitle="Productos personalizados o solicitados por encargo."
+        action={customEditor === 'new' ? 'Agregar' : 'Guardar cambios'}
+        allowZeroPrice withNote allowAnother={customEditor === 'new'}
+        allowDecimals={customEditor !== 'new' && !Number.isInteger(customEditor.quantity)}
+        initial={customEditor === 'new' ? undefined : {
+          descripcion: customEditor.name, cantidad: customEditor.quantity, precio: customEditor.unitPriceCents / 100,
+          unidadMedida: customEditor.unitOfMeasure ?? '', nota: customEditor.note,
+        }}
+        onClose={() => setCustomEditor(null)} onConfirm={confirmCustomItem} />}
     </Modal>
   )
 }
-
-// TAREA 4 — plain centered modal (reuses the shared Modal component) with real,
-// spaced-out fields, replacing the old cramped four-input inline row. "Agregar
-// otro ítem" keeps the modal open, resets the form, refocuses descripción, and
-// bumps the running "N ítems agregados" counter — all scoped to this one
-// continuous open-modal session (reset whenever the modal is freshly opened).
-type CustomForm = { descripcion: string; cantidad: number; precio: number; nota: string; unidadMedida: string }
-
-function CustomItemModal({ form, setForm, editing, addAnother, setAddAnother, count, descripcionRef, onClose, onConfirm }: {
-  form: CustomForm
-  setForm: (updater: (prev: CustomForm) => CustomForm) => void
-  editing: boolean
-  addAnother: boolean
-  setAddAnother: (value: boolean) => void
-  count: number
-  descripcionRef: RefObject<HTMLInputElement | null>
-  onClose: () => void
-  onConfirm: () => void
-}) {
-  return (
-    <Modal title={editing ? 'Editar ítem a pedido' : 'Agregar ítem a pedido'} subtitle="Productos personalizados o solicitados por encargo." onClose={onClose} className="commercial-modal">
-      <div className="modal-body custom-item-modal">
-        <div className="form-grid">
-          <label className="full">Descripción<input ref={descripcionRef} autoFocus placeholder="¿Qué necesita el cliente?" value={form.descripcion} onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))} /></label>
-          <label>Cantidad<NumberField min={1} allowDecimals={false} value={form.cantidad} onCommit={(cantidad) => setForm((f) => ({ ...f, cantidad }))} /></label>
-          <label>Unidad de medida<UnitOfMeasureField value={form.unidadMedida} emptyAllowed={editing} onChange={(unidadMedida) => setForm((f) => ({ ...f, unidadMedida }))} /></label>
-          <label>Precio unitario (Bs)<NumberField min={0} value={form.precio} onCommit={(precio) => setForm((f) => ({ ...f, precio }))} /></label>
-          <label className="full">Nota<input placeholder="Ej. comprar a proveedor X" value={form.nota} onChange={(e) => setForm((f) => ({ ...f, nota: e.target.value }))} /></label>
-        </div>
-        <div className="commercial-inline-total"><span>Total del ítem</span><strong>{formatMoney(money(Math.round(form.cantidad * form.precio * 100)))}</strong></div>
-        {!editing && count > 0 && <p className="custom-modal-counter">{count} ítem{count > 1 ? 's' : ''} agregado{count > 1 ? 's' : ''}</p>}
-      </div>
-      <footer className="modal-actions">
-        {!editing && (
-          <label className="custom-modal-add-another">
-            <input type="checkbox" checked={addAnother} onChange={(e) => setAddAnother(e.target.checked)} /> Agregar otro ítem
-          </label>
-        )}
-        <button className="secondary-button" onClick={onClose}>Cancelar</button>
-        <button className="primary-button" disabled={!form.descripcion.trim()} onClick={onConfirm}>{editing ? 'Guardar cambios' : 'Agregar'}</button>
-      </footer>
-    </Modal>
-  )
-}
-
