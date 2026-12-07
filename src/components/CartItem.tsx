@@ -4,6 +4,7 @@ import { usePos } from '../context/PosContext'
 import type { CartItem as CartItemType, SalesChannel } from '../types'
 import { ProductVisual } from './ProductVisual'
 import { SellerLineAction } from './SellerLineAction'
+import { EditCartItemModal } from './EditCartItemModal'
 import { ventaLineTotalCents } from '../domain/sales/ventaPricing'
 import { getPrice } from '../data/products'
 import { listPresentations } from '../infrastructure/services'
@@ -12,7 +13,7 @@ import { isLineUnpriced } from '../domain/sales/priceCheck'
 import { OriginPin, buildOriginOptions } from './OriginPin'
 import { NumberField } from './NumberField'
 import { focusPosSearch } from '../lib/focusPosSearch'
-import { nombreUnidadBase, precioSugerido, textoEquivalencia } from '../domain/pricing/precioPresentacion'
+import { cambioPresentacionVenta, nombreUnidadBase, precioSugerido, textoEquivalencia } from '../domain/pricing/precioPresentacion'
 import { PrecioBajoAviso } from './PrecioBajoAviso'
 import { opcionesDelLado, presentacionInicial, presentacionVendeEnLado } from '../domain/pricing/presentacionesPorLado'
 
@@ -59,8 +60,14 @@ function QtyControl({ quantity, onChange }: { quantity: number; onChange: (next:
   </div>
 }
 
-export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTransfer, trasladoDisponible, almacenDisponible, sellerLayout = false, actionHelp }: { sellerLayout?: boolean; actionHelp?: string; item: CartItemType; onEdit: (viaKeyboard: boolean) => void; originStock?: StockControlInfo; onSetOrigin?: (location: 'Tienda' | 'Almacén') => void; onRequestTransfer?: (shortfall: number) => void; trasladoDisponible?: number; almacenDisponible?: { vendible: number; reservado: number } }) {
-  const { channel, mode, updateQuantity, updateItem, removeItem, selectedLineId, setSelectedLineId } = usePos()
+export function CartItem({ item, originStock, onSetOrigin, onRequestTransfer, trasladoDisponible, almacenDisponible, sellerLayout = false, actionHelp }: { sellerLayout?: boolean; actionHelp?: string; item: CartItemType; originStock?: StockControlInfo; onSetOrigin?: (location: 'Tienda' | 'Almacén') => void; onRequestTransfer?: (shortfall: number) => void; trasladoDisponible?: number; almacenDisponible?: { vendible: number; reservado: number } }) {
+  const { channel, mode, updateQuantity, updateItem, removeItem, selectedLineId, setSelectedLineId, lastAddAt, warehousePaid } = usePos()
+  const [editDialog, setEditDialog] = useState<{ viaKeyboard: boolean } | null>(null)
+  const openEdit = (viaKeyboard: boolean) => setEditDialog({ viaKeyboard })
+  const closeEdit = () => {
+    setEditDialog(null)
+    if (editDialog?.viaKeyboard) requestAnimationFrame(focusPosSearch)
+  }
   const lineTotal = ventaLineTotalCents(item) / 100
 
   // Brief hotkeys — Tarea 3b: línea seleccionada del carrito. Un clic en la línea la
@@ -78,6 +85,22 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     if (bounds.top < viewport.top) list.scrollTop += bounds.top - viewport.top
     else if (bounds.bottom > viewport.bottom) list.scrollTop += bounds.bottom - viewport.bottom
   }, [isSelected, sellerLayout])
+  const previous = useRef<{ addedAt: number | null; quantity: number } | null>(null)
+  useEffect(() => {
+    if (!sellerLayout) return
+    let animation: Animation | undefined
+    const frame = requestAnimationFrame(() => {
+      const last = previous.current
+      previous.current = { addedAt: lastAddAt, quantity: item.cantidad }
+      const wasAdded = lastAddAt != null && (!last || (lastAddAt !== last.addedAt && item.cantidad > last.quantity))
+      if (!isSelected || !wasAdded || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      animation = articleRef.current?.animate?.(
+        [{ backgroundColor: '#edf4ff' }, { backgroundColor: 'var(--seller-line-bg)' }],
+        { duration: 360, easing: 'ease-out' },
+      )
+    })
+    return () => { cancelAnimationFrame(frame); animation?.cancel() }
+  }, [isSelected, item.cantidad, lastAddAt, sellerLayout])
   const select = () => setSelectedLineId(item.id)
 
   // TAREA 3.2: presentations are loaded per product, on demand, when the line first mounts —
@@ -155,20 +178,7 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
   const reservadoMotivo = originStock ? (item.ubicacion === 'Tienda' ? originStock.tiendaMotivo : originStock.almacenMotivo) : null
 
   const onPresentationChange = (chosen: Presentation) => {
-    const isBase = chosen.esBase || chosen.factorUnidadBase === 1
-    const nextFactor = isBase ? 1 : chosen.factorUnidadBase
-    const nextPrice = precioSugerido({ factorUnidadBase: nextFactor, precios: isBase ? undefined : chosen.precios }, channel, getPrice(item, channel)) ?? 0
-    updateItem(item.id, {
-      presentacionId: isBase ? undefined : chosen.id,
-      presentacionNombre: isBase ? undefined : chosen.nombre,
-      factorUnidadBase: isBase ? undefined : nextFactor,
-      preciosPresentacion: isBase ? undefined : chosen.precios,
-      precioAplicado: nextPrice,
-      // TAREA B: a presentation change is itself a fresh, deliberate recompute the seller
-      // just triggered — it supersedes any earlier manual price edit, so it clears the
-      // "frozen" flag rather than leaving a stale override in place.
-      precioModificado: false,
-    })
+    updateItem(item.id, cambioPresentacionVenta(chosen, channel, getPrice(item, channel)))
   }
 
   // Venta en tienda: si la presentación base no se vende en tienda, la línea nueva arranca en la
@@ -209,8 +219,6 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     </div></article>
   }
 
-  // Línea compacta: nombre, meta, cantidad y total siempre visibles. Presentación, precio,
-  // origen, editar y quitar solo aparecen en la línea seleccionada (ver pos-carrito-compacto.css).
   const isCustom = Boolean(item.isCustomItem)
   const isManual = !isCustom && !isUnpriced && (item.precioModificado || isOverridden)
   const hasStockInfoDot = !isCustom && understocked && !insufficient
@@ -256,7 +264,7 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     <h4 className="cart-line-name" title={item.nombre}>{isCustom && !sellerLayout && <span className="custom-item-square" aria-hidden="true" />}{item.nombre}</h4>
     {isUnpriced ? <div className="cart-line-meta cart-line-meta-unpriced"><label><span>Precio c/u Bs</span>{priceInput(true)}</label></div>
       : <div className="cart-line-meta">
-        {sellerLayout && (showPresentationSelect ? presentationSelect : <span>{unitLabel}</span>)}
+        {sellerLayout && <span>{unitLabel} <span aria-hidden="true">·</span></span>}
         {isManual && <s className="cart-list-price">Bs {money(channelListPrice)}</s>}
         {sellerLayout ? editing ? priceInput(false) : priceButton : <span>Bs {money(item.precioAplicado)} c/u</span>}
         {item.descuento > 0 && <em>−{item.descuento} %</em>}
@@ -271,7 +279,7 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     {sellerLayout && !isCustom && item.ubicacion === 'Almacén' && <span className="seller-line-badge"><Warehouse size={12} aria-hidden /> Almacén</span>}
   </div>
 
-  return <article ref={articleRef} className={`cart-item cart-item-light ${sellerLayout ? 'seller-sale-line' : ''} ${isSelected ? 'cart-item-selected' : ''} ${hasErrorState ? 'cart-item-error' : ''}`} onClick={selectFromRow}>
+  return <><article ref={articleRef} className={`${sellerLayout ? 'seller-sale-line' : 'cart-item cart-item-light'} ${isSelected ? 'cart-item-selected' : ''} ${hasErrorState ? 'cart-item-error' : ''}`} onClick={selectFromRow}>
     <div className="cart-line-row">
       {lineText}
       {!sellerLayout && <QtyControl quantity={item.cantidad} onChange={onQuantityChange} />}
@@ -279,14 +287,14 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     </div>
     {sellerLayout ? <div className="seller-sale-line-controls">
       <QtyControl quantity={item.cantidad} onChange={onQuantityChange} />
-      <SellerLineAction nombre={item.nombre} ayuda={actionHelp} onEdit={onEdit}
+      <SellerLineAction nombre={item.nombre} ayuda={actionHelp} onEdit={openEdit}
         onOrigin={!isCustom && onSetOrigin ? () => { select(); onSetOrigin(item.ubicacion === 'Tienda' ? 'Almacén' : 'Tienda') } : undefined}
         onRemove={() => removeItem(item.id)} />
     </div> : isSelected && <div className="cart-line-tools">
       {showPresentationSelect && presentationSelect}
       {!isUnpriced && (editing ? priceInput(false) : priceButton)}
       {!isCustom && onSetOrigin && <OriginPin value={item.ubicacion} options={buildOriginOptions(originStock)} onChange={onSetOrigin} ariaLabel={`Origen ${item.nombre}`} />}
-      <button type="button" className="cart-line-edit" data-line-action="edit" onClick={(e) => onEdit(e.detail === 0)} aria-label={`Editar ${item.nombre}`}>Editar</button>
+      <button type="button" className="cart-line-edit" data-line-action="edit" onClick={(e) => openEdit(e.detail === 0)} aria-label={`Editar ${item.nombre}`}>Editar</button>
       <button type="button" className="cart-remove-item" onClick={() => removeItem(item.id)} aria-label={`Eliminar ${item.nombre}`}><Trash2 /></button>
     </div>}
     {/* Brief S10: si el bloqueo es por reserva, decirlo y nombrar el pedido — "sin stock" a
@@ -300,4 +308,7 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
       : <small className="cart-almacen-disp">Almacén: {fmtQty(almacenDisponible.vendible)}{factor !== 1 ? ` ${baseNombre}` : ''} disp.</small>)}
     {!isCustom && !isUnpriced && <PrecioBajoAviso precio={item.precioAplicado} sugerido={precioResuelto} presentacionNombre={presentacionLinea?.nombre} factor={presentacionLinea?.factorUnidadBase ?? 1} baseNombre={baseNombre} />}
   </article>
+    {editDialog && <EditCartItemModal item={item} presentations={sellerLayout ? presentationOptions : undefined}
+      currentPresentationId={presentacionLinea?.id} canRemove={sellerLayout && !warehousePaid} onClose={closeEdit} />}
+  </>
 }

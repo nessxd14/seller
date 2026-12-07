@@ -1,29 +1,38 @@
 import { FilePenLine, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { getPrice } from '../data/products'
-import { precioSugerido } from '../domain/pricing/precioPresentacion'
+import { cambioPresentacionVenta, precioSugerido, type PresentacionVenta } from '../domain/pricing/precioPresentacion'
 import { usePos } from '../context/PosContext'
 import type { CartItem } from '../types'
 import { Modal } from './Modal'
 import { NumberField } from './NumberField'
 import { SellerUnitPicker } from './SellerUnitPicker'
 
-export function EditCartItemModal({ item, onClose, canRemove = false }: { item: CartItem; canRemove?: boolean; onClose: () => void }) {
+export function EditCartItemModal({ item, presentations, currentPresentationId, onClose, canRemove = false }: {
+  item: CartItem
+  presentations?: PresentacionVenta[]
+  currentPresentationId?: number
+  canRemove?: boolean
+  onClose: () => void
+}) {
   const { channel, updateItem, removeItem } = usePos()
-  const [form, setForm] = useState<{ cantidad: number; precioAplicado: number; descuento: number; ubicacion: 'Tienda' | 'Almacén'; observacion: string; motivoPrecio: string }>({ cantidad: item.cantidad, precioAplicado: item.precioAplicado, descuento: item.descuento, ubicacion: item.ubicacion, observacion: item.observacion, motivoPrecio: item.motivoPrecio })
+  const [form, setForm] = useState({ cantidad: item.cantidad, descuento: item.descuento, ubicacion: item.ubicacion, observacion: item.observacion, motivoPrecio: item.motivoPrecio })
   const [name, setName] = useState(item.nombre)
   const [unit, setUnit] = useState(item.unidadMedida ?? '')
+  const [presentation, setPresentation] = useState<PresentacionVenta>()
+  const [priceDraft, setPriceDraft] = useState<number>()
+  const basePrice = getPrice(item, channel)
+  const presentationChange = presentation && cambioPresentacionVenta(presentation, channel, basePrice)
+  const appliedPrice = priceDraft ?? presentationChange?.precioAplicado ?? item.precioAplicado
+  const initialPresentationId = currentPresentationId ?? presentations?.[0]?.id
   const valid = !item.isCustomItem || Boolean(name.trim())
-  const configured = precioSugerido({ factorUnidadBase: item.factorUnidadBase ?? 1, precios: item.presentacionId ? item.preciosPresentacion : undefined }, channel, getPrice(item, channel)) ?? 0
-  // TAREA B: this modal also lets the seller edit precioAplicado directly (a second path
-  // besides CartItem's inline editor) — it must set the same precioModificado flag or the
-  // channel-switch freeze has a silent gap for lines priced through here.
-  // TAREA 3 (Tanda 4): cantidad/precioAplicado/descuento ya llegan clampeados por
-  // NumberField al confirmarse (min/max en el commit, no en cada tecla) — no hace
-  // falta re-clampearlos acá.
+  const configured = presentationChange?.precioAplicado
+    ?? precioSugerido({ factorUnidadBase: item.factorUnidadBase ?? 1, precios: item.presentacionId ? item.preciosPresentacion : undefined }, channel, basePrice) ?? 0
+  // Elegir una presentación sustituye el precio anterior por el sugerido del canal.
+  // Un ajuste manual posterior sí se conserva cuando cambia el canal comercial.
   const save = () => {
     if (!valid) return
-    updateItem(item.id, { ...form, precioModificado: true, origenManual: true,
+    updateItem(item.id, { ...presentationChange, ...form, precioAplicado: appliedPrice, precioModificado: !presentationChange || appliedPrice !== configured, origenManual: true,
       ...(item.isCustomItem ? { nombre: name.trim(), unidadMedida: unit || undefined } : {}),
     })
     onClose()
@@ -31,9 +40,21 @@ export function EditCartItemModal({ item, onClose, canRemove = false }: { item: 
   return <Modal title="Editar línea" titleIcon={FilePenLine} subtitle={item.nombre} onClose={onClose}
     className="commercial-modal seller-form-modal"><div className="modal-body form-grid">
     {item.isCustomItem && <label className="full">Descripción<input value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    {presentations && presentations.length > 1 && <label className="full">Presentación
+      <select value={presentation?.id ?? initialPresentationId} onChange={(event) => {
+        const chosen = presentations.find((option) => option.id === Number(event.target.value))
+        if (!chosen) return
+        setPresentation(chosen.id === initialPresentationId ? undefined : chosen)
+        setPriceDraft(undefined)
+      }}>
+        {presentations.map((option) => <option key={option.id} value={option.id}>{option.nombre}</option>)}
+      </select>
+    </label>}
     <label>Cantidad<NumberField value={form.cantidad} min={1} allowDecimals={false} onCommit={(cantidad) => setForm({ ...form, cantidad })} /></label>
     {!item.isCustomItem && <label>Precio configurado<input value={`Bs ${configured.toFixed(2)}`} disabled /></label>}
-    <label>Precio aplicado<NumberField value={form.precioAplicado} min={0} step={0.01} onCommit={(precioAplicado) => setForm({ ...form, precioAplicado })} /></label>
+    <label>Precio aplicado<NumberField value={appliedPrice} min={0} step={0.01} syncWhilePristine onCommit={(precio) => {
+      if (precio !== appliedPrice) setPriceDraft(precio)
+    }} /></label>
     <label>Descuento (%)<NumberField value={form.descuento} min={0} max={100} onCommit={(descuento) => setForm({ ...form, descuento })} /></label>
     {item.isCustomItem && <SellerUnitPicker value={unit} onChange={setUnit} optional={!item.unidadMedida} />}
     {!item.isCustomItem && <label className="full">Ubicación de origen<select value={form.ubicacion} onChange={(e) => setForm({ ...form, ubicacion: e.target.value as 'Tienda' | 'Almacén' })}><option value="Tienda">Tienda</option><option value="Almacén">Almacén</option></select></label>}

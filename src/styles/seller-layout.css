@@ -449,23 +449,21 @@
 
 /* Fila de mostrador de la maqueta, compartida con el carrito táctil. */
 .pos-root .cart-panel.cart-panel-light .seller-sale-line {
+  --seller-line-bg: #fff;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 5px;
   padding: 8px 7px;
   border-top: 1px solid #dce5f1;
-  border-bottom: 0;
-  border-radius: 0;
-  background: #fff;
-  box-shadow: none;
+  background: var(--seller-line-bg);
+  cursor: pointer;
 }
 .pos-root .cart-panel.cart-panel-light .seller-sale-line.cart-item-selected {
-  background: #f4f8ff;
-  box-shadow: inset 2px 0 #b9d2ff;
+  box-shadow: inset 2px 0 #8ab1f1;
 }
 .pos-root .cart-panel.cart-panel-light .seller-sale-line.cart-item-error {
-  background: #fff5f2;
+  --seller-line-bg: #fff5f2;
   box-shadow: inset 2px 0 #c43a2b;
 }
 .pos-root .cart-panel.cart-panel-light .seller-sale-line .cart-line-row {
@@ -495,7 +493,9 @@
   .seller-sale .cart-panel.cart-panel-light .seller-sale-line .cart-line-meta { gap: 2px 4px; margin-top: 0; font-size: 10px; line-height: 1.5; }
   .seller-sale .cart-panel.cart-panel-light .seller-sale-line .price-inline-display { min-height: 15px; padding-block: 0; font-size: inherit; }
 }
-.cart-panel.cart-panel-light .seller-sale-line select.cart-presentacion-select { height: 26px; min-height: 26px; max-width: min(100%, 135px); border: 1px solid #d6e2f2; border-radius: 7px; background-color: #fff; color: #1e4a9d; }
+.seller-sale-line :is(.line-stock-error-compact, .line-price-warning) { margin: 0; padding: 4px 0 0; font-size: 11px; }
+.seller-sale-line .line-stock-error-compact { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+.seller-sale-line .request-transfer-link { flex: none; padding: 0; border: 0; background: none; color: #1e4a9d; font-size: 11px; font-weight: 700; text-decoration: underline; }
 .seller-line-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px; margin-top: 4px; border-radius: 6px; background: #e7f6ee; color: #176343; font-size: 10px; font-weight: 700; }
 .seller-line-badge[data-tone="custom"] { background: #edf4ff; color: #1e4a9d; }
 .seller-sale-line-controls { display: flex; justify-content: space-between; align-items: center; gap: 5px; min-width: 0; }

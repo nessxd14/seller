@@ -281,7 +281,7 @@ body:has(.movil-app :is(input:not([type='checkbox'], [type='radio'], [type='rang
 .movil-carrito .channel-badge { background: var(--m-primary-soft) !important; color: #1d4ed8 !important; font-size: 12px; }
 .movil-carrito :is(.cart-line-edit, .cart-chrome-toggle, .cart-chrome-toggle[aria-pressed='true']) { color: #1d4ed8 !important; }
 .movil-carrito .cart-toolbar summary { color: #1d4ed8 !important; border-color: #bcd2f4 !important; background: var(--m-primary-soft) !important; min-height: 40px; display: inline-flex; align-items: center; }
-.movil-carrito .cart-item-selected { background: #f5f8ff !important; box-shadow: inset 3px 0 0 var(--m-primary) !important; }
+.movil-carrito .cart-item.cart-item-selected { background: #f5f8ff !important; box-shadow: inset 3px 0 0 var(--m-primary) !important; }
 .movil-carrito .customer-select svg { color: var(--m-primary); }
 .movil-carrito details button.active { color: #1d4ed8 !important; background: var(--m-primary-soft) !important; }
 .movil-carrito .qty-control { height: auto !important; }

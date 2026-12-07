@@ -12,7 +12,7 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   }))
   await page.goto('/')
   await page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true }).click()
-  const row = page.locator('.cart-item-light')
+  const row = page.locator('.seller-sale-line')
   await row.getByRole('button', { name: 'Editar cantidad: 1' }).click()
   await row.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('3')
   await row.getByRole('spinbutton', { name: 'Cantidad', exact: true }).press('Enter')
@@ -22,10 +22,20 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   await row.getByLabel('Precio unitario Material de Almacén QA', { exact: true }).press('Enter')
   await expect(row.locator('.cart-manual-price')).toBeVisible()
   await expect(row.locator('.line-price-warning')).toContainText('Precio muy bajo')
-  await expect(row.getByRole('option', { name: 'Caja solo Almacén', exact: true })).toHaveCount(0)
+  await expect(row.getByRole('combobox')).toHaveCount(0)
   await page.getByRole('combobox', { name: 'Canal comercial' }).selectOption('mayoreo')
   await expect(row.locator('.line-total')).toContainText('60,00')
-  await row.getByLabel('Presentación Material de Almacén QA').selectOption('45')
+  await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Editar línea' })
+  const presentation = editor.getByRole('combobox', { name: 'Presentación', exact: true })
+  await expect(presentation.locator('option')).toHaveText(['Unidad', 'Paquete'])
+  await presentation.selectOption('45')
+  await expect(editor.getByLabel('Precio aplicado', { exact: true })).toHaveValue('65000')
+  await editor.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await expect(row.locator('.line-total')).toContainText('60,00')
+  await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click()
+  await presentation.selectOption('45')
+  await editor.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
   await expect(row.locator('.line-equivalence')).toContainText('3 Paquete = 1.500 Unidad')
   await expect(row.locator('.line-total')).toContainText('195.000,00')
   await expect(row.locator('.cart-manual-price')).toHaveCount(0)
@@ -34,6 +44,36 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   await expect(page.getByLabel('Precio configurado', { exact: true })).toHaveValue('Bs 65000.00')
   expect(writes).toHaveLength(0)
   expect(writes.runtimeErrors).toEqual([])
+})
+
+test('Agregar anima la fila de Venta cada vez y respeta el movimiento reducido', async ({ page }) => {
+  await fixture(page, { products: true })
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      if (this.classList.contains('seller-sale-line')) {
+        const root = document.documentElement
+        root.dataset.lineAnimations = String(Number(root.dataset.lineAnimations ?? 0) + 1)
+      }
+      return animate.apply(this, args)
+    }
+  })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const add = page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true })
+  await add.click()
+  const row = page.locator('.seller-sale-line')
+  await expect(row).toHaveCount(1)
+  await expect(row).not.toHaveClass(/\bcart-item-light\b/)
+  await expect(page.locator('html')).toHaveAttribute('data-line-animations', '1')
+  await add.click()
+  await expect(row.getByRole('button', { name: 'Editar cantidad: 2' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-line-animations', '2')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await add.click()
+  await expect(row.getByRole('button', { name: 'Editar cantidad: 3' })).toBeVisible()
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  await expect(page.locator('html')).toHaveAttribute('data-line-animations', '2')
 })
 
 test.describe('Venta en celular', () => {
@@ -116,7 +156,7 @@ test('descuento y cliente permanecen visibles, y el carrito se adapta al ancho d
   for (const width of [390, 320]) {
     await page.locator('.cart-panel-light').evaluate((el, w) => { (el as HTMLElement).style.width = `${w}px` }, width)
     expect(await page.locator('.cart-panel-light').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    const row = page.locator('.cart-item-light')
+    const row = page.locator('.seller-sale-line')
     expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await page.locator('.cart-panel-light').screenshot({ path: `.ui-review.local/carrito-ligero-panel-${width}.png` })
   }
@@ -162,7 +202,7 @@ test('quitar una línea se puede deshacer con el botón y con Ctrl+Z; Ctrl+Z tam
   const writes = await fixture(page, { products: true })
   await page.goto('/')
   const add = page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true })
-  const rows = page.locator('.cart-item-light')
+  const rows = page.locator('.seller-sale-line')
   await add.click()
   await expect(rows).toHaveCount(1)
   // Ctrl+Z tras agregar: deshace el agregado.
