@@ -11,6 +11,8 @@ export interface MenuItem {
   variant?: ButtonVariant
   pressed?: boolean
   disabled?: boolean
+  /** Atributos `data-*` de la opción (atajos de teclado). */
+  data?: Record<`data-${string}`, string>
   onSelect: () => void
 }
 
@@ -92,7 +94,7 @@ export function SplitButton({ main, items, menuLabel, note, triggerDisabled, tri
         onToggle={(event) => setOpen((event as unknown as ToggleEvent).newState === 'open')}
       >
         {items.map((item) => (
-          <Button key={item.key} role="menuitem" className={s.item} variant={item.variant} icon={item.icon}
+          <Button key={item.key} {...item.data} role="menuitem" className={s.item} variant={item.variant} icon={item.icon}
             aria-pressed={item.pressed} disabled={item.disabled} onClick={() => select(item)}>
             {item.label}
           </Button>

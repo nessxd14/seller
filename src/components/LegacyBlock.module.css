@@ -16,3 +16,5 @@
   overflow: visible;
   background: transparent;
 }
+
+.block.bare:global(.app-shell.pos-root.seller-shell.module-mode)[data-seller-legacy] { margin-top: 0; min-width: 0; }

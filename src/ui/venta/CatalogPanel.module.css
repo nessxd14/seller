@@ -16,3 +16,7 @@
   .scanLabel { display: none; }
   .filters select { max-width: 50%; }
 }
+
+/* Piezas que la integración mete dentro de la grilla. */
+.groupHead, .wide { grid-column: 1 / -1; min-width: 0; }
+.groupHead { margin-top: 6px; color: var(--sx-muted); font-size: 12px; font-weight: 800; }

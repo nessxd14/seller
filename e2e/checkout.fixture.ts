@@ -72,7 +72,7 @@ export async function fixture(page:Page, options: { openVtd?: boolean; products?
   return Object.assign(writes, { runtimeErrors, deliver: () => { warehouse.vtds.forEach(v => { v.estado = 'EN_CAJA' }) } })
 }
 export async function openCartActions(page:Page){
-  await page.locator('summary[aria-label^="Acciones del carrito"]').click()
+  await page.getByRole('button',{name:'Modos del carrito',exact:true}).click()
 }
 export async function normalItem(page:Page,descripcion='Servicio de mostrador',precio='20'){
   await page.keyboard.press('F10')
@@ -84,7 +84,7 @@ export async function normalItem(page:Page,descripcion='Servicio de mostrador',p
 }
 export async function addVtd(page:Page){
   await openCartActions(page)
-  await page.getByRole('button',{name:'Agregar VTD por cobrar',exact:true}).click()
+  await page.getByRole('menuitem',{name:'Agregar VTD por cobrar',exact:true}).click()
   await page.getByRole('checkbox').check()
   await page.getByRole('button',{name:'Agregar (1)',exact:true}).click()
 }

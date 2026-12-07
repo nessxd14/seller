@@ -9,11 +9,12 @@ import { CatalogPanel, type CatalogPanelProps } from './CatalogPanel'
 import { CART_MODES, CartPanel, type CartPanelProps } from './CartPanel'
 import s from './VentaView.module.css'
 
-export { CatalogPanel } from './CatalogPanel'
+export { CatalogPanel, CatalogGroupHeading, CatalogRow } from './CatalogPanel'
 export type { CatalogPanelProps } from './CatalogPanel'
-export { CartPanel, CART_MODES } from './CartPanel'
-export type { CartPanelProps } from './CartPanel'
+export { CartPanel, CartLine, CART_MODES } from './CartPanel'
+export type { CartPanelProps, CartLineProps } from './CartPanel'
 export { ProductCard } from './ProductCard'
+export type { ProductCardProps } from './ProductCard'
 export { CheckoutDialog } from './CheckoutDialog'
 export type { CheckoutDialogProps } from './CheckoutDialog'
 
@@ -42,6 +43,7 @@ export function VentaView({ shiftLabel, cashOpen, onOpenCash, onNewSale, onRegis
 
   return (
     <>
+      <div className={s.head}>
       <PageHeader title="Venta" description="Catálogo de tienda y cobro de mostrador." actions={<>
         {cashOpen
           ? <Badge tone="green" icon={Wallet}>{shiftLabel}</Badge>
@@ -55,6 +57,7 @@ export function VentaView({ shiftLabel, cashOpen, onOpenCash, onNewSale, onRegis
           items={[{ key: 'payment', label: 'Registrar pago', icon: HandCoins, onSelect: onRegisterPayment }]}
         />
       </>} />
+      </div>
 
       <div className={s.layout}>
         <CatalogPanel ref={searchRef} {...catalog} />

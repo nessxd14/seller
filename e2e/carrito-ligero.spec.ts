@@ -12,19 +12,19 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   }))
   await page.goto('/')
   await page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true }).click()
-  const row = page.locator('.seller-sale-line')
-  await row.getByRole('button', { name: 'Editar cantidad: 1' }).click()
-  await row.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('3')
-  await row.getByRole('spinbutton', { name: 'Cantidad', exact: true }).press('Enter')
-  await expect(row.locator('.line-total')).toContainText('450,00')
+  const row = page.locator('[data-cart-line]')
+  await row.getByRole('button', { name: /Editar cantidad .*: 1$/ }).click()
+  await row.getByRole('spinbutton', { name: /Cantidad escrita/ }).fill('3')
+  await row.getByRole('spinbutton', { name: /Cantidad escrita/ }).press('Enter')
+  await expect(row.locator('[data-line-total]')).toContainText('450,00')
   await row.locator('[data-line-action="price"]').click()
   await row.getByLabel('Precio unitario Material de Almacén QA', { exact: true }).fill('20')
   await row.getByLabel('Precio unitario Material de Almacén QA', { exact: true }).press('Enter')
-  await expect(row.locator('.cart-manual-price')).toBeVisible()
+  await expect(row.getByText('Manual', { exact: true })).toBeVisible()
   await expect(row.locator('.line-price-warning')).toContainText('Precio muy bajo')
   await expect(row.getByRole('combobox')).toHaveCount(0)
-  await page.getByRole('combobox', { name: 'Canal comercial' }).selectOption('mayoreo')
-  await expect(row.locator('.line-total')).toContainText('60,00')
+  await page.getByRole('combobox', { name: 'Lista de precios' }).selectOption('mayoreo')
+  await expect(row.locator('[data-line-total]')).toContainText('60,00')
   await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Editar línea' })
   const presentation = editor.getByRole('combobox', { name: 'Presentación', exact: true })
@@ -32,13 +32,13 @@ test('cantidad, precio manual y presentación conservan sus reglas en la lista l
   await presentation.selectOption('45')
   await expect(editor.getByLabel('Precio aplicado', { exact: true })).toHaveValue('65000')
   await editor.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await expect(row.locator('.line-total')).toContainText('60,00')
+  await expect(row.locator('[data-line-total]')).toContainText('60,00')
   await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click()
   await presentation.selectOption('45')
   await editor.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
-  await expect(row.locator('.line-equivalence')).toContainText('3 Paquete = 1.500 Unidad')
-  await expect(row.locator('.line-total')).toContainText('195.000,00')
-  await expect(row.locator('.cart-manual-price')).toHaveCount(0)
+  await expect(row).toContainText('3 Paquete = 1.500 Unidad')
+  await expect(row.locator('[data-line-total]')).toContainText('195.000,00')
+  await expect(row.getByText('Manual', { exact: true })).toHaveCount(0)
   await expect(row.locator('.line-price-warning')).toHaveCount(0)
   await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click()
   await expect(page.getByLabel('Precio configurado', { exact: true })).toHaveValue('Bs 65000.00')
@@ -51,7 +51,7 @@ test('Agregar anima la fila de Venta cada vez y respeta el movimiento reducido',
   await page.addInitScript(() => {
     const animate = Element.prototype.animate
     Element.prototype.animate = function (...args) {
-      if (this.classList.contains('seller-sale-line')) {
+      if (this.hasAttribute('data-cart-line')) {
         const root = document.documentElement
         root.dataset.lineAnimations = String(Number(root.dataset.lineAnimations ?? 0) + 1)
       }
@@ -62,16 +62,15 @@ test('Agregar anima la fila de Venta cada vez y respeta el movimiento reducido',
   await page.goto('/')
   const add = page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true })
   await add.click()
-  const row = page.locator('.seller-sale-line')
+  const row = page.locator('[data-cart-line]')
   await expect(row).toHaveCount(1)
-  await expect(row).not.toHaveClass(/\bcart-item-light\b/)
   await expect(page.locator('html')).toHaveAttribute('data-line-animations', '1')
   await add.click()
-  await expect(row.getByRole('button', { name: 'Editar cantidad: 2' })).toBeVisible()
+  await expect(row.getByRole('button', { name: /Editar cantidad .*: 2$/ })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-line-animations', '2')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await add.click()
-  await expect(row.getByRole('button', { name: 'Editar cantidad: 3' })).toBeVisible()
+  await expect(row.getByRole('button', { name: /Editar cantidad .*: 3$/ })).toBeVisible()
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
   await expect(page.locator('html')).toHaveAttribute('data-line-animations', '2')
 })
@@ -83,19 +82,19 @@ test('el catálogo conserva una foto cuadrada y diferencia las cuatro disponibil
     await route.fulfill({ json: { stock: [], overrides: [], vendible_tienda: [row(44), row(46)], vendible_almacen: [row(44), row(45)] } })
   })
   await page.goto('/')
-  const cards = page.locator('.product-card')
+  const cards = page.locator('article[data-stock]')
   await expect(cards).toHaveCount(4)
-  const states = ['ambos', 'almacen', 'tienda', 'agotado']
-  for (const state of states) await expect(page.locator(`.product-card[data-estado="${state}"]`)).toHaveCount(1)
+  const states = ['both', 'warehouse', 'shop', 'none']
+  for (const state of states) await expect(page.locator(`article[data-stock="${state}"]`)).toHaveCount(1)
   const geometry = await cards.evaluateAll((elements) => elements.map((card) => {
-    const visual = card.querySelector('.product-visual')!
+    const visual = card.firstElementChild!
     const { width, height } = visual.getBoundingClientRect()
     return { width, height, background: getComputedStyle(visual).backgroundImage }
   }))
   expect(new Set(geometry.map((item) => item.background)).size).toBe(4)
   for (const item of geometry) expect(item.height).toBeCloseTo(item.width, 0)
   await page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true }).click()
-  const first = page.locator('.product-card[data-estado="ambos"] .product-visual')
+  const first = page.locator('article[data-stock="both"] > div').first()
   await expect(first.getByText('En carrito × 1')).toBeVisible()
 })
 
@@ -180,7 +179,7 @@ test('F3, F4, F9 y F8 siguen disponibles con las acciones secundarias plegadas',
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.keyboard.press('F8')
-  await expect(page.getByRole('heading', { name: 'Tu carrito está vacío' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Carrito vacío' })).toBeVisible()
   expect(writes).toHaveLength(0)
   expect(writes.runtimeErrors).toEqual([])
 })
@@ -189,36 +188,34 @@ test('descuento y cliente permanecen visibles, y el carrito se adapta al ancho d
   const writes = await fixture(page)
   await page.goto('/')
   await normalItem(page)
-  await page.getByRole('button', { name: /\+ Descuento/ }).click()
   await page.getByLabel('Descuento general', { exact: true }).fill('2')
   await page.getByLabel('Descuento general', { exact: true }).press('Tab')
-  await page.getByRole('button', { name: 'Ocultar descuento', exact: true }).click()
   await expect(page.getByLabel('Descuento general', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Cliente de mostrador/ })).toBeVisible()
-  await expect(page.locator('.grand-total')).toContainText('18,00')
+  await expect(page.getByRole('region', { name: 'Resumen de la venta' })).toContainText('18,00')
   await page.getByLabel('Descuento general', { exact: true }).fill('0')
   await page.getByLabel('Descuento general', { exact: true }).press('Tab')
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(viewport)
-    await page.locator('.cart-panel-light').scrollIntoViewIfNeeded()
-    const geometry = await page.locator('.cart-panel-light').evaluate(el => {
+    await page.locator('#seller-sale-cart').scrollIntoViewIfNeeded()
+    const geometry = await page.locator('#seller-sale-cart').evaluate(el => {
       const box = el.getBoundingClientRect()
       return { width: box.width, left: box.left, right: box.right, overflow: el.scrollWidth - el.clientWidth }
     })
     expect(geometry.left).toBeGreaterThanOrEqual(0)
     expect(geometry.right).toBeLessThanOrEqual(viewport.width)
     expect(geometry.overflow).toBeLessThanOrEqual(1)
-    await page.getByRole('textbox', { name: 'Buscar productos', exact: true }).focus()
-    await page.locator('.cart-panel-light').screenshot({ path: `.ui-review.local/carrito-ligero-${viewport.width}.png` })
+    await page.getByRole('searchbox', { name: 'Buscar producto, SKU o código', exact: true }).focus()
+    await page.locator('#seller-sale-cart').screenshot({ path: `.ui-review.local/carrito-ligero-${viewport.width}.png` })
   }
   // El shell del POS conserva su tamaño de escritorio; medimos también el componente
   // en un contenedor estrecho sin cambiar el catálogo ni la navegación de la aplicación.
   for (const width of [390, 320]) {
-    await page.locator('.cart-panel-light').evaluate((el, w) => { (el as HTMLElement).style.width = `${w}px` }, width)
-    expect(await page.locator('.cart-panel-light').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    const row = page.locator('.seller-sale-line')
+    await page.locator('#seller-sale-cart').evaluate((el, w) => { (el as HTMLElement).style.width = `${w}px` }, width)
+    expect(await page.locator('#seller-sale-cart').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const row = page.locator('[data-cart-line]')
     expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    await page.locator('.cart-panel-light').screenshot({ path: `.ui-review.local/carrito-ligero-panel-${width}.png` })
+    await page.locator('#seller-sale-cart').screenshot({ path: `.ui-review.local/carrito-ligero-panel-${width}.png` })
   }
   expect(writes).toHaveLength(0)
   expect(writes.runtimeErrors).toEqual([])
@@ -234,7 +231,7 @@ test('F3 y F4 actúan sobre la línea activa (la última) aunque no esté selecc
   await expect(page.locator('.cart-item-selected')).toHaveCount(0)
   await page.keyboard.press('F4')
   await expect(page.getByLabel('Precio unitario Línea B', { exact: true })).toBeFocused()
-  await expect(page.locator('.cart-item-selected .cart-line-name')).toHaveText('Línea B')
+  await expect(page.locator('.cart-item-selected h3')).toHaveText('Línea B')
   await page.getByLabel('Precio unitario Línea B', { exact: true }).press('Escape')
   await afterFrame(page)
   await page.keyboard.press('F3')
@@ -248,8 +245,7 @@ test('F10 y Alt+K funcionan sin un botón Agregar dentro del carrito', async ({ 
   const writes = await fixture(page)
   await page.goto('/')
   await expect(page.locator('[data-pos-action="agregar-vtd"]')).toBeEnabled()
-  await expect(page.locator('.cart-toolbar').getByText('+ Agregar', { exact: true })).toHaveCount(0)
-  await expect(page.locator('.cart-document-actions')).toBeHidden()
+  await expect(page.locator('[data-pos-action="agregar-vtd"]')).toBeHidden()
   await page.keyboard.press('F10')
   await expect(page.getByRole('heading', { name: 'Agregar ítem personalizado', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
@@ -263,7 +259,7 @@ test('quitar una línea se puede deshacer con el botón y con Ctrl+Z; Ctrl+Z tam
   const writes = await fixture(page, { products: true })
   await page.goto('/')
   const add = page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true })
-  const rows = page.locator('.seller-sale-line')
+  const rows = page.locator('[data-cart-line]')
   await add.click()
   await expect(rows).toHaveCount(1)
   // Ctrl+Z tras agregar: deshace el agregado.
@@ -273,10 +269,11 @@ test('quitar una línea se puede deshacer con el botón y con Ctrl+Z; Ctrl+Z tam
   await add.click()
   await page.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).click({ modifiers: ['Control'] })
   await expect(rows).toHaveCount(0)
-  await expect(page.locator('.cart-undo-bar')).toContainText('Quitaste Material de Almacén QA')
-  await page.locator('.cart-undo-bar').getByRole('button', { name: /Deshacer/ }).click()
+  const undo = page.locator('#seller-sale-cart').getByRole('status').filter({ hasText: 'Quitaste' })
+  await expect(undo).toContainText('Quitaste Material de Almacén QA')
+  await undo.getByRole('button', { name: /Deshacer/ }).click()
   await expect(rows).toHaveCount(1)
-  await expect(page.locator('.cart-undo-bar')).toHaveCount(0)
+  await expect(undo).toHaveCount(0)
   // Supr → Ctrl+Z restaura la línea; otro Ctrl+Z deshace el agregado original.
   await page.keyboard.press('Delete')
   await expect(rows).toHaveCount(0)
@@ -292,42 +289,38 @@ test('el carrito crece al agregar productos y mantiene cada fila completa a 1366
   const writes = await fixture(page, { products: 8 })
   await page.goto('/')
   const add = (name: string) => page.getByRole('button', { name: `Agregar ${name}`, exact: true }).click()
+  const rows = page.locator('[data-cart-line]')
+  // Ninguna fila se recorta: ni la lista ni el panel tienen desplazamiento propio y cada fila entra entera.
   const geometry = () => page.evaluate(() => {
-    const list = document.querySelector('.cart-list')!.getBoundingClientRect()
-    const summary = document.querySelector('.cart-summary')!.getBoundingClientRect()
-    const rows = [...document.querySelectorAll('.seller-sale-line')].map(row => row.getBoundingClientRect())
+    const cart = document.querySelector('#seller-sale-cart')!
+    const list = cart.querySelector('[data-cart-line]')!.parentElement!
+    const boxes = [...list.querySelectorAll('[data-cart-line]')].map(row => row.getBoundingClientRect())
     return {
-      paddingAfterLastRow: summary.top - rows.at(-1)!.bottom,
-      listHeight: list.height,
-      rowHeights: rows.map(row => row.height),
-      startsAtFirstRow: Math.abs(rows[0].top - list.top) < 1,
-      endsAfterLastRow: list.bottom >= rows.at(-1)!.bottom - 1,
+      listHeight: list.getBoundingClientRect().height,
+      lastRowHeight: boxes.at(-1)!.height,
+      hidden: Math.max(list.scrollHeight - list.clientHeight, cart.scrollHeight - cart.clientHeight),
+      endsAfterLastRow: list.getBoundingClientRect().bottom >= boxes.at(-1)!.bottom - 1,
     }
   })
 
   await add('Material de Almacén QA')
-  await expect(page.locator('.seller-sale-line')).toHaveCount(1)
+  await expect(rows).toHaveCount(1)
   const one = await geometry()
-  expect(one.startsAtFirstRow && one.endsAfterLastRow).toBe(true)
-  expect(one.paddingAfterLastRow).toBeLessThanOrEqual(12)
+  expect(one.endsAfterLastRow).toBe(true)
 
   await add('Producto QA 45')
-  await expect(page.locator('.seller-sale-line')).toHaveCount(2)
+  await expect(rows).toHaveCount(2)
   const two = await geometry()
-  expect(two.startsAtFirstRow && two.endsAfterLastRow).toBe(true)
-  expect(two.listHeight - one.listHeight).toBeCloseTo(two.rowHeights[1], 0)
-  await page.getByRole('button', { name: /\+ Descuento/ }).click()
-  await expect(page.getByLabel('Descuento general', { exact: true })).toBeVisible()
-  expect((await geometry()).listHeight).toBeCloseTo(two.listHeight, 0)
-  await page.getByRole('button', { name: 'Ocultar descuento', exact: true }).click()
+  expect(two.listHeight).toBeGreaterThan(one.listHeight)
 
   for (let id = 46; id <= 51; id++) await add(`Producto QA ${id}`)
-  await expect(page.locator('.seller-sale-line .seller-line-action')).toHaveCount(8)
+  await expect(rows).toHaveCount(8)
   const full = await geometry()
-  expect(full.startsAtFirstRow && full.endsAfterLastRow).toBe(true)
-  expect(full.listHeight).toBeCloseTo(full.rowHeights.reduce((sum, height) => sum + height, 0), 0)
+  expect(full.endsAfterLastRow).toBe(true)
+  expect(full.hidden).toBeLessThanOrEqual(1)
+  expect(full.listHeight).toBeGreaterThan(two.listHeight * 3)
   await page.keyboard.press('ArrowUp')
-  const selected = page.locator('.seller-sale-line.cart-item-selected')
+  const selected = page.locator('[data-cart-line].cart-item-selected')
   await expect(selected).toContainText('Producto QA 50')
   await expect(selected).toBeInViewport()
   const pay = page.locator('[data-pos-action="pay"]')

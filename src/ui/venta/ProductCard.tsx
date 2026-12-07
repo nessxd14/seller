@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { ArrowLeftRight, Package, Plus, Store, Warehouse } from 'lucide-react'
 import { Badge } from '../primitives/Display'
 import { Button } from '../primitives/Button'
@@ -13,25 +13,28 @@ export interface ProductCardProps {
   product: CatalogProduct
   mode: CartMode
   onAdd: (productId: string, origin: LineOrigin) => void
+  /** Botones sobre la foto (ficha, agrandar imagen). */
+  corner?: ReactNode
 }
 
-export function ProductCard({ product: p, mode, onAdd }: ProductCardProps) {
+export function ProductCard({ product: p, mode, onAdd, corner }: ProductCardProps) {
   const place = p.shopStock > 0 ? (p.warehouseStock > 0 ? 'both' : 'shop') : p.warehouseStock > 0 ? 'warehouse' : 'none'
   const inCartLabel = mode === 'transfer' ? 'En traslado' : 'En carrito'
 
   return (
-    <article className={s.card} data-stock={place}>
+    <article className={s.card} data-stock={p.stockPending ? undefined : place}>
       <div className={s.photo}>
         {p.imageUrl ? <img className={s.image} src={p.imageUrl} alt="" loading="lazy" /> : <Package className={s.placeholder} aria-hidden />}
-        <Badge className={s.stockBadge}>{STOCK_NAME[place]}</Badge>
+        {!p.stockPending && <Badge className={s.stockBadge}>{STOCK_NAME[place]}</Badge>}
+        {corner && <div className={s.corner}>{corner}</div>}
         {p.inCart ? <Badge tone="white" className={s.cartBadge}>{inCartLabel} × {p.inCart}</Badge> : null}
         {p.inVtd && mode !== 'transfer' ? <Badge className={s.vtdBadge} icon={Warehouse} aria-label={`VTD × ${p.inVtd}`}>× {p.inVtd}</Badge> : null}
       </div>
       <div className={s.body}>
-        <div><h3>{p.name}</h3><small>{p.detail} · {p.sku}</small></div>
+        <div><h3>{p.name}</h3><small>{[p.detail, p.sku].filter(Boolean).join(' · ')}</small></div>
         <div className={s.stock}>
-          <Badge dot compact tone={p.shopStock ? 'green' : 'neutral'}>Tienda {p.shopStock}</Badge>
-          <Badge dot compact tone={p.warehouseStock ? 'blue' : 'neutral'}>Almacén {p.warehouseStock}</Badge>
+          <Badge dot compact tone={p.shopStock ? 'green' : 'neutral'}>Tienda {p.stockPending ? '—' : p.shopStock}</Badge>
+          <Badge dot compact tone={p.warehouseStock ? 'blue' : 'neutral'}>Almacén {p.stockPending ? '—' : p.warehouseStock}</Badge>
         </div>
         <div className={s.end}>
           {mode === 'transfer'

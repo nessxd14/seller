@@ -8,6 +8,8 @@ import { PagoModal } from '../components/PagoModal'
 import { PosSidebar } from '../components/PosSidebar'
 import { KitShell } from '../components/KitShell'
 import { DesktopSale } from '../components/DesktopSale'
+import { DesktopSaleKit } from '../components/DesktopSaleKit'
+import { posSearchInput } from '../lib/focusPosSearch'
 import { QuotationsPage } from '../features/quotations/QuotationsPage'
 import { OrdersPage } from '../features/orders/OrdersPage'
 import { CustomersPage } from '../features/customers/CustomersPage'
@@ -153,7 +155,7 @@ function PosContent() {
     const isEditableTarget = (target: EventTarget | null) =>
       target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)
     const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)?.click()
-    const searchInput = () => document.querySelector<HTMLInputElement>('.global-search input')
+    const searchInput = posSearchInput
     const onKeyDown = (event: KeyboardEvent) => {
       // F2/F8/F9/etc. no deben dispararse con un modal abierto (Cobrar, Anticipo, etc. ya
       // atienden su propio teclado) — .modal-backdrop es el portal común a todos ellos.
@@ -424,7 +426,16 @@ function PosContent() {
   const esVenta = activeModule === 'Venta' && !blocked && moduloPermitido
   const contenido = blockKind ? <IntegrationState kind={blockKind} /> : !moduloPermitido
         ? <main className="catalog"><div className="module-blocked" role="alert"><h2>Tu rol no permite abrir este módulo</h2></div></main>
-        : esVenta ? <DesktopSale
+        : esVenta && featureFlags.uiKit ? <DesktopSaleKit
+          search={search} setSearch={setSearch} category={category} setCategory={setCategory}
+          cashOpen={Boolean(sessionId)} onOpenCash={() => navigate('Caja')}
+          onNew={handleNew} newBlocked={warehouseLocked} onRegistrarPago={() => setPagoModalOpen(true)}
+          notify={notify} sellerName={session?.user.name}
+          onOpenDraftOrder={(draft) => { setPendingDraft(draft); setActiveModule('Cotizaciones') }}
+          onGoToCash={() => setActiveModule('Caja')}
+          onRequestTransfer={(request) => { setPendingTransfer(request); setActiveModule('Traslados') }}
+          pedidosVendedorEnEspera={enEspera} onOpenPedidosVendedor={puedeCobrarPedidos ? () => setPedidosVendedor({}) : undefined}
+        /> : esVenta ? <DesktopSale
           search={search} setSearch={setSearch} category={category} setCategory={setCategory}
           cashOpen={Boolean(sessionId)} onOpenCash={() => navigate('Caja')}
           onNew={handleNew} newBlocked={warehouseLocked} onRegistrarPago={() => setPagoModalOpen(true)}
@@ -442,7 +453,7 @@ function PosContent() {
   if (featureFlags.uiKit) {
     return <KitShell active={activeModule} onNavigate={navigate} isEnabled={(m) => moduloHabilitado(m) && (PERMISOS_MODULO[m] ?? (() => true))(session)}
       user={session?.user} onOpenShortcuts={() => setShortcutsOpen(true)} onRegistrarPago={onRegistrarPago} onSignOut={onSignOut}
-      notify={notify} esVenta={esVenta} modo={mode} pantallaKit={cajaConKit && activeModule === 'Caja' && !blockKind && moduloPermitido} extras={extras}>{contenido}</KitShell>
+      notify={notify} esVenta={esVenta} modo={mode} pantallaKit={esVenta || (cajaConKit && activeModule === 'Caja' && !blockKind && moduloPermitido)} extras={extras}>{contenido}</KitShell>
   }
   return <div className={`app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-modo={mode}>
     <PosSidebar active={activeModule} onNavigate={navigate} />

@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 const modulo = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Módulos de Seller' }).getByRole('button', { name, exact: true })
 const titulo = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
-const filasCarrito = (page: Page) => page.locator('.seller-sale-line')
+const filasCarrito = (page: Page) => page.locator('[data-cart-line]')
 const agregarPrimerProducto = (page: Page) =>
-  page.getByRole('region', { name: 'Catálogo de venta' }).getByRole('button', { name: /^Agregar / }).first().click()
+  page.getByRole('region', { name: 'Catálogo' }).getByRole('button', { name: /^Agregar / }).first().click()
 
 test('navega entre módulos principales', async ({ page }) => {
   await page.goto('/')
@@ -18,7 +18,7 @@ test('navega entre módulos principales', async ({ page }) => {
 test('atajos enfocan búsqueda y agregan coincidencia exacta', async ({ page }) => {
   await page.goto('/')
   await page.keyboard.press('F2')
-  const search=page.getByRole('textbox',{name:'Buscar productos'})
+  const search=page.getByRole('searchbox',{name:'Buscar producto, SKU o código'})
   await expect(search).toBeFocused()
   await search.fill('777100100001')
   await search.press('Enter')

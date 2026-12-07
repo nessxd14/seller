@@ -69,12 +69,42 @@ export function Control({ label, hint, large, children, className }: { label: Re
 
 /* ---------------- QtyStepper ---------------- */
 /** Bajar de 1 llama onChange(0): quien lo usa decide si quita la línea. */
-export interface QtyStepperProps { value: number; onChange: (next: number) => void; max?: number; label: string }
-export function QtyStepper({ value, onChange, max = Number.POSITIVE_INFINITY, label }: QtyStepperProps) {
+export interface QtyStepperProps {
+  value: number
+  onChange: (next: number) => void
+  max?: number
+  label: string
+  /** Permite tocar el número y escribir la cantidad. Enter confirma, Escape descarta. */
+  editable?: boolean
+  /** Se llama al salir de la escritura con Enter o Escape. */
+  onKeyboardDone?: () => void
+}
+export function QtyStepper({ value, onChange, max = Number.POSITIVE_INFINITY, label, editable, onKeyboardDone }: QtyStepperProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const discarded = useRef(false)
+  const commit = () => {
+    const next = Math.trunc(Number(draft))
+    if (!discarded.current && Number.isFinite(next) && next >= 1) onChange(Math.min(next, max))
+    discarded.current = false
+    setDraft(null)
+  }
+  const number = !editable
+    ? <strong className="sx-num" aria-live="polite">{value}</strong>
+    : draft === null
+      ? <button type="button" className={cx(s.qtyValue, 'sx-num')} data-line-action="qty" aria-label={`Editar cantidad de ${label}: ${value}`} onClick={() => setDraft(String(value))}>{value}</button>
+      : <input className={cx(s.qtyInput, 'sx-num')} type="number" inputMode="numeric" min={1} step={1} aria-label={`Cantidad escrita de ${label}`} autoFocus
+          value={draft} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== 'Escape') return
+            e.preventDefault()
+            discarded.current = e.key === 'Escape'
+            e.currentTarget.blur()
+            onKeyboardDone?.()
+          }} />
   return (
     <div className={s.qty} role="group" aria-label={`Cantidad de ${label}`}>
       <Button size="sm" iconOnly icon={Minus} aria-label={`Reducir ${label}`} onClick={() => onChange(value - 1)} />
-      <strong className="sx-num" aria-live="polite">{value}</strong>
+      {number}
       <Button size="sm" iconOnly icon={Plus} aria-label={`Aumentar ${label}`} onClick={() => onChange(value + 1)} disabled={value >= max} />
     </div>
   )

@@ -129,3 +129,7 @@ select.field, .picker select {
   background-size: 15px;
   cursor: pointer;
 }
+.qtyValue, .qtyInput { min-width: 36px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: 800 13px var(--sx-font); text-align: center; }
+.qtyValue { cursor: text; }
+.qtyValue:hover { border-color: var(--sx-line); background: var(--sx-paper-soft); }
+.qtyInput { width: 56px; border-color: var(--sx-blue-text); background: var(--sx-paper); }

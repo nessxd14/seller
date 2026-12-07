@@ -30,7 +30,7 @@ export function ProductVisual({ type, color, small = false, imagenUrl, miniatura
   )
 }
 
-function ProductImageViewer({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
+export function ProductImageViewer({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   return <Modal title={name} subtitle="Imagen del producto" onClose={onClose} wide className="commercial-modal product-image-modal">
     <div className="modal-body product-image-stage" aria-busy={status === 'loading'}>
