@@ -309,6 +309,6 @@ export function CartItem({ item, originStock, onSetOrigin, onRequestTransfer, tr
     {!isCustom && !isUnpriced && <PrecioBajoAviso precio={item.precioAplicado} sugerido={precioResuelto} presentacionNombre={presentacionLinea?.nombre} factor={presentacionLinea?.factorUnidadBase ?? 1} baseNombre={baseNombre} />}
   </article>
     {editDialog && <EditCartItemModal item={item} presentations={sellerLayout ? presentationOptions : undefined}
-      currentPresentationId={presentacionLinea?.id} canRemove={sellerLayout && !warehousePaid} onClose={closeEdit} />}
+      currentPresentationId={presentacionLinea?.id} withSin={sellerLayout} canRemove={sellerLayout && !warehousePaid} onClose={closeEdit} />}
   </>
 }

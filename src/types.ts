@@ -1,3 +1,5 @@
+import type { ClasificacionItemSin } from './domain/sales/sellerFiscalCatalog'
+
 export type SalesChannel = 'retail' | 'mayoreo' | 'institucional' | 'corporativo'
 
 export interface Product {
@@ -66,4 +68,5 @@ export interface CartItem extends Product {
   isCustomItem?: boolean
   // Unidad de medida (normalizeUnit) — solo se usa cuando isCustomItem.
   unidadMedida?: string
+  clasificacionSin?: ClasificacionItemSin
 }

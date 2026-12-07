@@ -219,9 +219,10 @@ export function ProductCatalog({ search, category, setCategory, desktopHeader }:
         const enCarrito = cart.find((item) => item.id === product.id && !item.isCustomItem)
         return <article className="product-card" key={product.id} data-estado={estado ?? undefined} data-en-carrito={enCarrito ? "true" : undefined} style={{ '--estado-rgb': cfg?.rgb, '--entra-delay': `${Math.min(indice * DELAY_ENTRADA_PASO_MS, MAX_DELAY_ENTRADA_MS)}ms` } as CSSProperties}>
           {!desktopHeader && cfg && <div className="estado-glow" aria-hidden="true" />}
-          {!desktopHeader && cfg && <span className="estado-pill" style={{ color: cfg.texto }}><i aria-hidden="true" />{cfg.etiqueta}</span>}
-          <ProductVisual type={product.imagen} color={product.color} imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} expandable name={product.nombre} />
-          {desktopHeader && enCarrito && <span className="seller-product-quantity">En carrito × {enCarrito.cantidad}</span>}
+          {cfg && <span className="estado-pill" style={{ color: cfg.texto }}><i aria-hidden="true" />{cfg.etiqueta}</span>}
+          <ProductVisual type={product.imagen} color={product.color} imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} expandable name={product.nombre}>
+            {desktopHeader && enCarrito && <span className="seller-product-quantity">En carrito × {enCarrito.cantidad}</span>}
+          </ProductVisual>
           <div className="product-info"><div className="stock-line">
             <span className={`stock-dot ${stock && stock.tienda > 0 ? 'on' : ''}`}><i aria-hidden="true" />Tienda <b className={stock && stock.tienda > 0 ? '' : 'zero'}>{stock ? Math.max(stock.tienda, 0) : '—'}</b></span>
             <span className={`stock-dot ${stock && stock.almacen > 0 ? 'on' : ''}`}><i aria-hidden="true" />Almacén <b className={stock && stock.almacen > 0 ? '' : 'zero'}>{stock ? Math.max(stock.almacen, 0) : '—'}</b></span>

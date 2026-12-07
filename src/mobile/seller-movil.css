@@ -112,7 +112,8 @@ html:has(.movil-app) {
 .movil-venta-catalogo .product-card .estado-pill { display: none; }
 .movil-venta-catalogo .product-card .product-visual { grid-area: 1 / 1; height: 56px !important; min-height: 0; width: 56px; margin: 12px 0 0 12px; border-radius: 12px; }
 .movil-venta-catalogo .product-card .product-visual svg { width: 30px; height: 30px; }
-.movil-venta-catalogo .product-card .product-visual img { width: 100%; height: 100%; object-fit: cover; }
+.movil-venta-catalogo .product-card .product-visual img { width: 100%; height: 100%; padding: 4px; background: transparent; object-fit: contain; }
+.movil-venta-catalogo .product-card[data-estado] .product-visual { background: rgba(var(--estado-rgb), .13); }
 .movil-venta-catalogo .product-info { grid-area: 1 / 2; display: flex; flex-direction: column; min-width: 0; padding: 10px 10px 8px 12px; position: relative; }
 .movil-venta-catalogo .product-info h3 { order: -2; padding-inline-end: 28px; font-size: 14px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin: 0 0 2px; }
 .movil-venta-catalogo .product-info p { order: -1; }

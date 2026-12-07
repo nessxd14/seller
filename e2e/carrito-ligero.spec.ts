@@ -76,6 +76,62 @@ test('Agregar anima la fila de Venta cada vez y respeta el movimiento reducido',
   await expect(page.locator('html')).toHaveAttribute('data-line-animations', '2')
 })
 
+test('el catálogo conserva una foto cuadrada y diferencia las cuatro disponibilidades', async ({ page }) => {
+  await fixture(page, { products: 4 })
+  await page.route('**/rest/v1/rpc/stock_vendible_lote', async (route) => {
+    const row = (producto_id: number) => ({ producto_id, vendible: 12, reservado: 0, motivo: null })
+    await route.fulfill({ json: { stock: [], overrides: [], vendible_tienda: [row(44), row(46)], vendible_almacen: [row(44), row(45)] } })
+  })
+  await page.goto('/')
+  const cards = page.locator('.product-card')
+  await expect(cards).toHaveCount(4)
+  const states = ['ambos', 'almacen', 'tienda', 'agotado']
+  for (const state of states) await expect(page.locator(`.product-card[data-estado="${state}"]`)).toHaveCount(1)
+  const geometry = await cards.evaluateAll((elements) => elements.map((card) => {
+    const visual = card.querySelector('.product-visual')!
+    const { width, height } = visual.getBoundingClientRect()
+    return { width, height, background: getComputedStyle(visual).backgroundImage }
+  }))
+  expect(new Set(geometry.map((item) => item.background)).size).toBe(4)
+  for (const item of geometry) expect(item.height).toBeCloseTo(item.width, 0)
+  await page.getByRole('button', { name: 'Agregar Material de Almacén QA', exact: true }).click()
+  const first = page.locator('.product-card[data-estado="ambos"] .product-visual')
+  await expect(first.getByText('En carrito × 1')).toBeVisible()
+})
+
+test('un ítem personalizado conserva el sector, la unidad SIN y su homologación al retomar la venta', async ({ page }) => {
+  await fixture(page)
+  await page.goto('/')
+  await page.keyboard.press('F10')
+  const dialog = page.getByRole('dialog', { name: 'Agregar ítem personalizado' })
+  await dialog.getByLabel('Descripción', { exact: true }).fill('Libro escolar QA')
+  await dialog.getByLabel('Precio unitario (Bs)', { exact: true }).fill('50')
+  await dialog.getByRole('button', { name: /^Unidad de medida:/ }).click()
+  await dialog.getByRole('button', { name: 'BOLSA', exact: true }).click()
+  const submit = dialog.getByRole('button', { name: 'Agregar al carrito', exact: true })
+  await expect(submit).toBeDisabled()
+  await expect(dialog.getByRole('combobox', { name: 'Código SIN de unidad' }).locator('option')).toHaveText(['Elige el código de BOLSA', '4 · BOLSA', '75 · BOLSA'])
+  await dialog.getByRole('combobox', { name: 'Código SIN de unidad' }).selectOption('75')
+  await expect(submit).toBeEnabled()
+
+  await dialog.getByRole('button', { name: /^Unidad de medida:/ }).click()
+  await dialog.getByRole('button', { name: 'UNIDAD (BIENES)', exact: true }).click()
+  await dialog.getByRole('combobox', { name: 'Sector fiscal' }).selectOption('8')
+  await expect(dialog.locator('.seller-fiscal-unit')).toContainText('57')
+  await dialog.locator('.seller-homologation summary').click()
+  await dialog.getByRole('searchbox', { name: 'Buscar código o producto SIN' }).fill('1001075')
+  await dialog.getByRole('button', { name: /1001075.*Libros o textos escolares/ }).click()
+  await submit.click()
+
+  await page.keyboard.press('F8')
+  await page.getByRole('button', { name: 'Restaurar venta suspendida', exact: true }).click()
+  await page.getByRole('button', { name: 'Editar Libro escolar QA', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Editar línea' })
+  await expect(editor.getByRole('combobox', { name: 'Sector fiscal' })).toHaveValue('8')
+  await expect(editor.locator('.seller-fiscal-unit')).toContainText('57')
+  await expect(editor.locator('.seller-homologation summary')).toContainText('1001075')
+})
+
 test.describe('Venta en celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 

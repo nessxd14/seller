@@ -15,7 +15,7 @@ export const ESTADOS_STOCK: readonly EstadoStock[] = ['ambos', 'almacen', 'tiend
 export const ESTADO_STOCK_CONFIG: Readonly<Record<EstadoStock, EstadoStockConfig>> = {
   ambos: { etiqueta: 'En ambos', rgb: '22,163,74', texto: '#15803d' },
   almacen: { etiqueta: 'Solo almacén', rgb: '37,99,235', texto: '#1d4ed8' },
-  tienda: { etiqueta: 'Sin reserva', rgb: '234,88,12', texto: '#c2410c' },
+  tienda: { etiqueta: 'Solo tienda', rgb: '234,88,12', texto: '#9a3412' },
   agotado: { etiqueta: 'Sin existencias', rgb: '220,38,38', texto: '#b91c1c' },
 }
 
