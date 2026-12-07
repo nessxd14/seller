@@ -127,7 +127,7 @@ describe('CartPanel — ítems personalizados se pueden cobrar', () => {
   })
 })
 
-describe('CartPanel — menú "+ Agregar" › Pedido de vendedor (Brief Caja pedido de vendedor)', () => {
+describe('CartPanel — acciones del carrito › Pedido de vendedor', () => {
   const renderPanel = (props: { pedidosVendedorEnEspera?: number; onOpenPedidosVendedor?: () => void }) => render(
     <PosProvider><CashSessionProvider><CartPanel notify={() => {}} onOpenDraftOrder={() => {}} onGoToCash={() => {}} {...props} /></CashSessionProvider></PosProvider>,
   )
@@ -137,7 +137,8 @@ describe('CartPanel — menú "+ Agregar" › Pedido de vendedor (Brief Caja ped
     renderPanel({ pedidosVendedorEnEspera: 3, onOpenPedidosVendedor: abrir })
     const link = await screen.findByRole('button', { name: /Pedido de vendedor/ }) as HTMLButtonElement
     expect(link.dataset.posAction).toBe('pedido-vendedor')
-    expect(screen.getByLabelText('3 en espera')).toBeTruthy()
+    expect(link.textContent).toContain('3 en espera')
+    expect(screen.getByLabelText('Acciones del carrito, 3 pedidos en espera')).toBeTruthy()
     await waitFor(() => expect(link.disabled).toBe(false))
     fireEvent.click(link)
     expect(abrir).toHaveBeenCalledOnce()

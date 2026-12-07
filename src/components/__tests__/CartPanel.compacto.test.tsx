@@ -187,17 +187,15 @@ describe('CartPanel compacto — canales no retail', () => {
   })
 })
 
-describe('CartPanel compacto — menú + Agregar', () => {
-  it('ofrece ítem personalizado, VTD y pedido con sus atajos y cierra al elegir', async () => {
+describe('CartPanel compacto — acciones del carrito', () => {
+  it('ofrece el ítem personalizado en el lateral y VTD en las acciones del carrito', async () => {
     renderPanel()
-    const menu = document.querySelector('details.cart-add-menu') as HTMLDetailsElement
-    expect(menu.querySelector('summary')?.textContent).toContain('+ Agregar')
-    expect([...menu.querySelectorAll('.cart-add-items > button')].map((b) => b.getAttribute('data-pos-action'))).toEqual(['custom-item', 'agregar-vtd'])
-    expect(menu.textContent).toContain('F10')
-    expect(menu.textContent).toContain('Alt+K')
-    menu.open = true
-    fireEvent.click(menu.querySelector('[data-pos-action="custom-item"]')!)
-    expect(menu.open).toBe(false)
+    expect(document.querySelector('.cart-toolbar summary')?.textContent).not.toBe('+ Agregar')
+    const menu = document.querySelector('details.cart-operation-menu') as HTMLDetailsElement
+    expect(menu.querySelector('[data-pos-action="agregar-vtd"]')?.textContent).toContain('Alt+K')
+    const custom = screen.getByRole('button', { name: /^Agregar ítem personalizado$/ })
+    expect(custom.getAttribute('title')).toContain('F10')
+    fireEvent.click(custom)
     expect(await screen.findByText('Agregar ítem personalizado')).toBeTruthy()
   })
 })

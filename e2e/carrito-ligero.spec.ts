@@ -154,6 +154,10 @@ test.describe('Venta en celular', () => {
     await expect(row).toContainText('Material de Almacén QA')
     await row.getByRole('button', { name: 'Editar Material de Almacén QA', exact: true }).tap()
     await expect(page.getByRole('heading', { name: 'Editar línea' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).tap()
+    await expect(page.locator('.cart-toolbar').getByText('+ Agregar', { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Agregar ítem personalizado', exact: true }).tap()
+    await expect(page.getByRole('heading', { name: 'Agregar ítem personalizado' })).toBeVisible()
   })
 })
 
@@ -240,11 +244,12 @@ test('F3 y F4 actúan sobre la línea activa (la última) aunque no esté selecc
   expect(writes.runtimeErrors).toEqual([])
 })
 
-test('F10 y Alt+K funcionan con el menú + Agregar cerrado', async ({ page }) => {
+test('F10 y Alt+K funcionan sin un botón Agregar dentro del carrito', async ({ page }) => {
   const writes = await fixture(page)
   await page.goto('/')
   await expect(page.locator('[data-pos-action="agregar-vtd"]')).toBeEnabled()
-  await expect(page.locator('.cart-add-items')).toBeHidden()
+  await expect(page.locator('.cart-toolbar').getByText('+ Agregar', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.cart-document-actions')).toBeHidden()
   await page.keyboard.press('F10')
   await expect(page.getByRole('heading', { name: 'Agregar ítem personalizado', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
