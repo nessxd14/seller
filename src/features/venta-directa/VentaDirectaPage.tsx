@@ -1,5 +1,7 @@
 import { AlertTriangle, Ban, HandCoins, Minus, Package, Printer, QrCode, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import { LegacyBlock } from '../../components/LegacyBlock'
+import { estadoCobroVtd } from './vtdKitMappers'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
 import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
 import { useTraySelection } from '../shared/useTraySelection'
@@ -29,13 +31,57 @@ const money = (cents: number) => (cents / 100).toLocaleString('es-BO', { minimum
  * = el turno" — un VTD huérfano de turno cerrado ya no lo puede tocar el cajero desde acá,
  * pasa a requerir gerente). Pestaña propia dentro de Ventas (B2), no mezclada con Pedidos.
  */
-export function VentaDirectaPage({ notify }: { notify: (message: string) => void }) {
+export function VentaDirectaPage({ notify, Bandeja, ModalCobro }: PaginaVtdProps) {
   const { sessionId } = useCashSession()
-  if (!sessionId) return <FeatureShell eyebrow="ALMACÉN" title="Venta Directa" subtitle="Ventas abiertas de este turno de caja"><FeatureState type="empty" text="Abrí la caja para ver la bandeja de venta directa" /></FeatureShell>
-  return <VentaDirectaBandeja key={sessionId} sessionId={sessionId} notify={notify} />
+  if (!sessionId) {
+    const cerrada = <FeatureShell eyebrow="ALMACÉN" title="Venta Directa" subtitle="Ventas abiertas de este turno de caja"><FeatureState type="empty" text="Abrí la caja para ver la bandeja de venta directa" /></FeatureShell>
+    return Bandeja ? <LegacyBlock bare>{cerrada}</LegacyBlock> : cerrada
+  }
+  return <VentaDirectaBandeja key={sessionId} sessionId={sessionId} notify={notify} Bandeja={Bandeja} ModalCobro={ModalCobro} />
 }
 
-function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify: (message: string) => void }) {
+type FilaVtd = { id: string; venta: VentaDirectaRecord | null; cobroAnterior: VtdPorCobrar | null }
+type FiltrosVtd = { payment: string; delivery: string; shortage: boolean }
+
+/** Lo que la bandeja del kit necesita de la página: filas ya filtradas y las acciones de siempre. */
+export interface BandejaVtd {
+  turno: 'actual' | 'otros'
+  cambiarTurno: (turno: 'actual' | 'otros') => void
+  cuentas: { actual: number; otros: number }
+  /** null mientras no se haya cargado la bandeja. */
+  metricas: { abiertas: number; porCobrar: number; porCobrarCents: number; faltantes: number } | null
+  visibles: FilaVtd[]
+  info: Map<string, VtdCajaAlmacenInfo>
+  busqueda: string
+  buscar: (value: string) => void
+  filtros: FiltrosVtd
+  filtrar: (patch: Partial<FiltrosVtd>) => void
+  seleccionada?: string
+  seleccionar: (id: string) => void
+  /** Acciones permitidas sobre la venta seleccionada. */
+  acciones: { pay: boolean; adjust: boolean; later: boolean; reject: boolean; delivery: boolean; ticket: boolean; cancel: boolean; cancelLabel: string }
+  ocupada: boolean
+  cobrar: () => void
+  ajustar: () => void
+  consultarEntrega: () => void
+  pagoPosterior: () => void
+  rechazar: () => void
+  anular: () => void
+  verTicket: () => void
+  error: string
+  refrescando: boolean
+  actualizar: () => void
+}
+
+type PaginaVtdProps = {
+  notify: (message: string) => void
+  Bandeja?: ComponentType<{ bandeja: BandejaVtd }>
+  ModalCobro?: typeof CobrarVtdPaymentModal
+}
+
+function VentaDirectaBandeja({ sessionId, notify, Bandeja, ModalCobro }: PaginaVtdProps & { sessionId: string }) {
+  const [filtros, setFiltros] = useState<FiltrosVtd>({ payment: '', delivery: '', shortage: false })
+  const Cobro = ModalCobro ?? CobrarVtdPaymentModal
   const [busqueda, setBusqueda] = useState('')
   const [turno, setTurno] = useState<'actual' | 'otros'>('actual')
   const [ventas, setVentas] = useState<VentaDirectaRecord[] | null>(null)
@@ -174,9 +220,13 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
   const rows = turno === 'actual'
     ? (ventas ?? []).map((venta) => ({ id: venta.id, venta, cobroAnterior: null }))
     : otrosTurnos.map((cobroAnterior) => ({ id: cobroAnterior.ventaId, venta: null, cobroAnterior }))
-  const visibles = rows.filter(({ venta, cobroAnterior }) => coincideBusqueda(venta
+  const visibles = rows.filter(({ id, venta, cobroAnterior }) => coincideBusqueda(venta
     ? [venta.numero, venta.customerName, ...venta.lines.map((line) => line.name)].join(' ')
-    : [cobroAnterior.numero, cobroAnterior.clienteNombre].join(' '), busqueda))
+    : [cobroAnterior.numero, cobroAnterior.clienteNombre].join(' '), busqueda)
+    // Los tres filtros solo los ofrece la bandeja del kit.
+    && (!filtros.payment || estadoCobroVtd(venta ?? undefined, cobroAnterior?.pagoPosterior) === filtros.payment)
+    && (!filtros.delivery || (info.get(id)?.entrega ?? (cobroAnterior?.estado === 'COMPLETADA' ? 'ENTREGADO' : '')) === filtros.delivery)
+    && (!filtros.shortage || Boolean(info.get(id)?.faltante)))
   const seleccion = useTraySelection(visibles)
   const venta = seleccion.active?.venta
   const anterior = seleccion.active?.cobroAnterior
@@ -194,6 +244,52 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
     cobro.clearError()
     setCobrando(registro)
   }
+
+  const porCobrar = (ventas ?? []).filter((fila) => fila.cobroExigible && fila.paidCents <= 0 && fila.totalCents > 0)
+  const ajustarSeleccionada = () => {
+    if (!venta) return
+    setAccionError('')
+    if (enOperacion) setAjusteOperacion(venta); else setAjustando(venta)
+  }
+  const modales = <>
+      {ajustando && <AjustarVentaModal venta={ajustando} onClose={() => setAjustando(null)} onDone={() => { setAjustando(null); load() }} notify={notify} />}
+      {anulando && <AnularVentaModal venta={{ id: anulando.id, numero: anulando.numero, total: anulando.totalCents / 100, cobrado: anulando.paidCents / 100 }} puedeAnular={puedeAnular} nota="Si pasó por Caja–Almacén, el sistema te indicará cómo resolverla." onDone={(result) => terminarAnulacion(anulando, result)} onClose={() => setAnulando(null)} />}
+      {ticketing && <VtdTicketPreviewModal venta={ticketing} onClose={() => setTicketing(null)} />}
+      {ajusteOperacion && <AjusteVtdModal vtd={aCajaAlmacenVtd(ajusteOperacion, info.get(ajusteOperacion.id))} paid={ajusteOperacion.paidCents > 0} busy={accionBusy} error={accionError} onCancel={() => setAjusteOperacion(null)} onConfirm={(payload) => ajustarEnOperacion(ajusteOperacion, payload)} />}
+      {rechazando && <RechazoVtdModal ventaNumero={rechazando.numero} paid={rechazando.paidCents > 0} busy={accionBusy} error={accionError} onCancel={() => setRechazando(null)} onConfirm={(data) => rechazarEnOperacion(rechazando, data)} />}
+      {cobrando && <Cobro ventas={[cobrando]} submitting={cobro.submitting} error={cobro.error} onClose={() => { cobro.clearError(); setCobrando(null) }} onConfirm={(payments) => void confirmarCobro(cobrando, payments)} />}
+      {pagoPosterior && <PagoPosteriorModal venta={pagoPosterior} cajaAlmacen={!!info.get(pagoPosterior.id)?.cajaAlmacen} onClose={() => setPagoPosterior(null)} onDone={() => { notify(`${pagoPosterior.numero} marcada como pago posterior`); setPagoPosterior(null); refrescar() }} />}
+      {cobro.ticketQueue.length > 0 && <VtdTicketPreviewModal venta={cobro.ticketQueue[0]} onClose={cobro.closeTicket} />}
+  </>
+
+  if (Bandeja) return <>
+    <Bandeja bandeja={{
+      turno, cambiarTurno: (value) => { seleccion.close(); setTurno(value) },
+      cuentas: { actual: ventas?.length ?? 0, otros: otrosTurnos.length },
+      metricas: ventas ? {
+        abiertas: ventas.length, porCobrar: porCobrar.length, porCobrarCents: porCobrar.reduce((sum, fila) => sum + fila.totalCents, 0),
+        faltantes: ventas.filter((fila) => Boolean(info.get(fila.id)?.faltante)).length,
+      } : null,
+      visibles, info, busqueda, buscar: setBusqueda, filtros, filtrar: (patch) => setFiltros((actual) => ({ ...actual, ...patch })),
+      seleccionada: seleccion.active?.id,
+      seleccionar: (id) => { const fila = visibles.find((item) => item.id === id); if (fila) seleccion.select(fila) },
+      acciones: {
+        pay: venta ? puedeCobrar : Boolean(anterior), adjust: Boolean(venta) && puedeAjustar, later: puedePagoPosterior,
+        reject: enOperacion && entregaSinCerrar, delivery: Boolean(venta), ticket: Boolean(venta), cancel: Boolean(venta),
+        cancelLabel: puedeAnular ? 'Anular' : 'Solicitar anulación',
+      },
+      ocupada: Boolean(venta) && busyId === venta?.id,
+      cobrar: () => { if (venta) cobrarVenta(aPorCobrar(venta)); else if (anterior) cobrarVenta(anterior) },
+      ajustar: ajustarSeleccionada,
+      consultarEntrega: () => { if (venta) void consultarEntrega(venta) },
+      pagoPosterior: () => { if (venta) setPagoPosterior(venta) },
+      rechazar: () => { if (venta) { setAccionError(''); setRechazando(venta) } },
+      anular: () => { if (venta) setAnulando(venta) },
+      verTicket: () => { if (venta) setTicketing(venta) },
+      error: loadError, refrescando: refreshing, actualizar: () => void load(),
+    }} />
+    {modales}
+  </>
 
   return (
     <FeatureShell className="vtd-workspace" eyebrow="ALMACÉN" title="Venta Directa" subtitle="Cobros y entregas de las ventas de almacén"
@@ -233,7 +329,7 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
           state={seleccion.active && <EstadoCobroVtd venta={venta ?? undefined} pagoPosterior={anterior?.pagoPosterior} />}
           actions={venta ? <>
             <button className="secondary-button" disabled={busyId === venta.id} onClick={() => setTicketing(venta)}><Printer /> Ticket</button>
-            {puedeAjustar && <button className="secondary-button" disabled={busyId === venta.id} onClick={() => { setAccionError(''); if (enOperacion) setAjusteOperacion(venta); else setAjustando(venta) }}><Minus /> Ajustar</button>}
+            {puedeAjustar && <button className="secondary-button" disabled={busyId === venta.id} onClick={ajustarSeleccionada}><Minus /> Ajustar</button>}
             {puedeCobrar && <button className="primary-button" disabled={busyId === venta.id} onClick={() => cobrarVenta(aPorCobrar(venta))}><HandCoins /> Cobrar</button>}
             {puedePagoPosterior && <button className="secondary-button" disabled={busyId === venta.id} onClick={() => setPagoPosterior(venta)}>Pago posterior…</button>}
             {enOperacion && entregaSinCerrar && <button className="secondary-button" disabled={busyId === venta.id} onClick={() => { setAccionError(''); setRechazando(venta) }}>Rechazar</button>}
@@ -257,14 +353,7 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
           </> : <p>Selecciona una venta directa para ver sus datos.</p>}
         </SellerTrayPreview>
       </div>
-      {ajustando && <AjustarVentaModal venta={ajustando} onClose={() => setAjustando(null)} onDone={() => { setAjustando(null); load() }} notify={notify} />}
-      {anulando && <AnularVentaModal venta={{ id: anulando.id, numero: anulando.numero, total: anulando.totalCents / 100, cobrado: anulando.paidCents / 100 }} puedeAnular={puedeAnular} nota="Si pasó por Caja–Almacén, el sistema te indicará cómo resolverla." onDone={(result) => terminarAnulacion(anulando, result)} onClose={() => setAnulando(null)} />}
-      {ticketing && <VtdTicketPreviewModal venta={ticketing} onClose={() => setTicketing(null)} />}
-      {ajusteOperacion && <AjusteVtdModal vtd={aCajaAlmacenVtd(ajusteOperacion, info.get(ajusteOperacion.id))} paid={ajusteOperacion.paidCents > 0} busy={accionBusy} error={accionError} onCancel={() => setAjusteOperacion(null)} onConfirm={(payload) => ajustarEnOperacion(ajusteOperacion, payload)} />}
-      {rechazando && <RechazoVtdModal ventaNumero={rechazando.numero} paid={rechazando.paidCents > 0} busy={accionBusy} error={accionError} onCancel={() => setRechazando(null)} onConfirm={(data) => rechazarEnOperacion(rechazando, data)} />}
-      {cobrando && <CobrarVtdPaymentModal ventas={[cobrando]} submitting={cobro.submitting} error={cobro.error} onClose={() => { cobro.clearError(); setCobrando(null) }} onConfirm={(payments) => void confirmarCobro(cobrando, payments)} />}
-      {pagoPosterior && <PagoPosteriorModal venta={pagoPosterior} cajaAlmacen={!!info.get(pagoPosterior.id)?.cajaAlmacen} onClose={() => setPagoPosterior(null)} onDone={() => { notify(`${pagoPosterior.numero} marcada como pago posterior`); setPagoPosterior(null); refrescar() }} />}
-      {cobro.ticketQueue.length > 0 && <VtdTicketPreviewModal venta={cobro.ticketQueue[0]} onClose={cobro.closeTicket} />}
+      {modales}
     </FeatureShell>
   )
 }

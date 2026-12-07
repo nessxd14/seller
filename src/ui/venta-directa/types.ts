@@ -35,6 +35,16 @@ export interface VtdSale {
   later?: { reason: string; contact: string }
   cancelRequested?: string
   timeline: Array<{ label: string; at: string }>
+  /* Opcionales para datos reales. */
+  /** Número visible cuando `id` es una clave interna. */
+  number?: string
+  /** Total registrado (con descuentos, o sin líneas). */
+  total?: number
+  /** Reemplaza la etapa de entrega; null = la venta no tiene seguimiento. */
+  delivery?: { label: string; tone: Tone } | null
+  shortageText?: string
+  /** Acciones permitidas; sin esto se deducen del estado. */
+  actions?: { pay: boolean; adjust: boolean; later: boolean; reject: boolean; delivery: boolean; ticket: boolean; cancel: boolean; cancelLabel: string }
 }
 
-export const vtdTotal = (sale: VtdSale) => sale.lines.reduce((sum, l) => sum + l.qty * l.price, 0)
+export const vtdTotal = (sale: VtdSale) => sale.total ?? sale.lines.reduce((sum, l) => sum + l.qty * l.price, 0)
