@@ -45,6 +45,7 @@ export async function fixture(page:Page, options: { openVtd?: boolean; products?
     if(name==='cliente')data=[{id:83,nombre:'Cliente de prueba',tipo_precio:'mayorista',documento:'TEST',activo:true}]
     if(name==='consultar_hermes_pos')data=body.p_operacion==='saldo'?{saldo_confirmado:100,saldo_provisional:40,situacion:'DEUDOR'}:[]
     if(name==='pedidos_cobro_cliente')data=[{id:5,numero:'PED-2026-0005',pendiente:40}]
+    if(name==='cuenta_cobro_cliente')data={sinCuenta:false,pedidos:[{pedidoId:5,numero:'PED-2026-0005',fecha:'2026-10-01',pendiente:40,enRevision:0,partidas:[{partidaId:501,pendiente:40}]}],partidasSinPedido:[],pendienteTotal:40,aFavorLibre:0,enRevision:0}
     if(name==='estado_banco_qr')data={en_linea:false}
     if(['registrar_venta','cobrar_vtd','cobrar_pedido_vendedor'].includes(name)) throw Error('El navegador intentó un cobro separado: '+name)
     if(name==='checkout_caja'){

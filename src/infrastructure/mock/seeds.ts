@@ -7,7 +7,7 @@ export const customerSeeds: CustomerRecord[] = [
 ]
 
 export const quoteSeeds: QuoteDraft[] = [
-  { id: 'q1', number: 'COT-2026-0042', customerId: 'c2', customerName: 'Colegio Nueva Esperanza', channel: 'institucional', status: 'approved', validUntil: '2026-08-10', terms: 'Entrega en 7 días · 50% anticipo', notes: 'Campaña escolar segundo semestre', generalDiscountCents: 0, createdAt: '2026-07-22T14:30:00Z', lines: [{ id: 'ql1', productId: '1', name: 'Cuaderno TUKI 50 hojas', sku: 'CUA-TUK-050', quantity: 120, unitPriceCents: 1580, discountBasisPoints: 0 }] },
+  { id: 'q1', number: 'COT-2026-0042', customerId: 'c2', customerName: 'Colegio Nueva Esperanza', channel: 'institucional', status: 'approved', solicitanteId: 'sol-mock-1', solicitanteNombre: 'Dirección académica', conditionPago: 'CREDITO', validUntil: '2026-08-10', terms: 'Entrega en 7 días · 50% anticipo', notes: 'Campaña escolar segundo semestre', generalDiscountCents: 0, createdAt: '2026-07-22T14:30:00Z', lines: [{ id: 'ql1', productId: '1', name: 'Cuaderno TUKI 50 hojas', sku: 'CUA-TUK-050', quantity: 120, unitPriceCents: 1580, discountBasisPoints: 0 }] },
   { id: 'q2', number: 'COT-2026-0041', customerId: 'c1', customerName: 'Librería San Marcos', channel: 'mayoreo', status: 'sent', validUntil: '2026-08-05', terms: 'Crédito 15 días', notes: '', generalDiscountCents: 5000, createdAt: '2026-07-21T10:00:00Z', lines: [{ id: 'ql2', productId: '4', name: 'Resma Bond Carta', sku: 'RES-BON-C75', quantity: 20, unitPriceCents: 5350, discountBasisPoints: 500 }] },
 ]
 
