@@ -1,9 +1,9 @@
-import { AlertTriangle, ArrowUpDown, Copy, Eye, LoaderCircle, Plus, ShoppingCart, X } from 'lucide-react'
+import { AlertTriangle, Copy, Eye, FileText, LoaderCircle, Plus, ShoppingCart, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { QuoteDraft, QuoteWorkflowStatus } from '../../application/shared/models'
 import { orderService, quoteService, sensitiveOperations } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
-import { FeatureShell, FeatureState, FeatureToolbar, condicionPagoLabel, statusChipClass, statusLabel } from '../shared/FeatureShell'
+import { FeatureShell, FeatureState, FeatureToolbar, statusChipClass, statusLabel } from '../shared/FeatureShell'
 import { DraftOrderEditor } from './DraftOrderEditor'
 import { DocumentoExportable } from '../../components/DocumentoExportable'
 import { Modal } from '../../components/Modal'
@@ -47,9 +47,16 @@ const DAY_MS = 86_400_000
 // Days until validUntil is reached; negative once past. Used to flag near/past expiry.
 const daysUntil = (validUntil: string) => Math.ceil((new Date(validUntil).getTime() - Date.now()) / DAY_MS)
 
-function SortTh({ label, sortkey, activeKey, onToggle }: { label: string; sortkey: SortKey; activeKey: SortKey; onToggle: (key: SortKey) => void }) {
-  return <button className={`sortable-th ${activeKey === sortkey ? 'active' : ''}`} onClick={() => onToggle(sortkey)}>{label}<ArrowUpDown size={11} /></button>
-}
+const ordenCotizacion = {
+  'number:desc': 'Recientes primero',
+  'number:asc': 'Antiguas primero',
+  'customerName:asc': 'Cliente A–Z',
+  'status:asc': 'Por estado',
+  'validUntil:asc': 'Por vigencia',
+  'total:desc': 'Mayor importe',
+  'total:asc': 'Menor importe',
+  'createdAt:desc': 'Fecha más reciente',
+} as const
 
 export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initialDraft = null, onInitialDraftConsumed }: { notify: (message: string) => void; onOrderCreated: () => void; readOnly?: boolean; initialDraft?: QuoteDraft | null; onInitialDraftConsumed?: () => void }) {
   const [quotes, setQuotes] = useState<QuoteDraft[]>([])
@@ -133,7 +140,6 @@ export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initi
     return () => { cancelled = true; setEditingLoading(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- editingIsExisting se lee pero no debe reprogramar el efecto en cada toggle propio
   }, [route])
-  const toggleSort = (key: SortKey) => { if (sortKey === key) setSortDir((d) => d === 'asc' ? 'desc' : 'asc'); else { setSortKey(key); setSortDir('asc') } }
   const filtered = useMemo(() => {
     const list = quotes.filter((quote) =>
       (filter === 'all' || quote.status === filter) &&
@@ -231,44 +237,57 @@ export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initi
     onOrderCreated()
     notify('Pedido creado desde cotización')
   }
-  return <FeatureShell className="quotations-page" eyebrow="GESTIÓN COMERCIAL" title="Cotizaciones" subtitle="Propuestas para clientes mayoristas, institucionales y corporativos" action={!readOnly && <button className="primary-button" onClick={create}><Plus /> Nueva cotización</button>}>
-    <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar número, cliente, asunto o solicitante…">
-      <select aria-label="Filtrar por estado" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-        <option value="all">Todos los estados</option>
-        {estadosCotizacion.map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}
-      </select>
-      <input type="date" aria-label="Fecha del documento" title="Fecha del documento" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-      {(query || filter !== 'all' || fecha) && <button type="button" className="secondary-button" onClick={() => {
-        setQuery('')
-        setFilter('all')
-        setFecha('')
-      }}><X size={15} aria-hidden />Limpiar filtros</button>}
-    </FeatureToolbar>
-    {status === 'ready' && <div className="commercial-results">
-      <h2>Cotizaciones registradas</h2><span role="status">{filtered.length} de {quotes.length}</span>
-    </div>}
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando cotizaciones" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filtered.length ? <FeatureState type={quotes.length ? 'no-results' : 'empty'} text="No hay cotizaciones" /> : <div className="feature-table quotations-table sticky-head">
-      <div className="table-head"><SortTh label="Número / fecha" sortkey="number" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Cliente" sortkey="customerName" activeKey={sortKey} onToggle={toggleSort} /><span>Asunto</span><SortTh label="Estado" sortkey="status" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Vigencia" sortkey="validUntil" activeKey={sortKey} onToggle={toggleSort} /><SortTh label="Total" sortkey="total" activeKey={sortKey} onToggle={toggleSort} /><span>Acciones</span></div>
-      {filtered.map((quote) => {
-        const days = daysUntil(quote.validUntil)
-        const nearExpiry = days <= 7 && !['expired', 'rejected', 'converted'].includes(quote.status)
-        return <article key={quote.id}>
-          <RowLink href={cotizacionPath(quote.id)} label={`Ver cotización ${quote.number}`} />
-          <div><strong className="doc-number-cell">{quote.number}</strong><small>{new Date(quote.createdAt).toLocaleDateString('es-BO')}</small></div>
-          <div><strong>{quote.customerName}</strong><small className="channel-chip">{quote.channel}</small>{quote.solicitanteNombre && <small className="channel-chip">Solicitante: {quote.solicitanteNombre}</small>}</div>
-          <span>{quote.asunto || '—'}</span>
-          <span><span className={`status-chip ${statusChipClass(quote.status)}`}>{statusLabel[quote.status]}</span>{quote.conditionPago && <small className="channel-chip">{condicionPagoLabel[quote.conditionPago]}</small>}</span>
-          <span>{nearExpiry ? <span className="vigencia-warning"><AlertTriangle />{days < 0 ? 'Vencida' : `${quote.validUntil} (${days} d)`}</span> : quote.validUntil}</span>
-          <strong>{formatMoney(money(Math.max(0,listTotal(quote))))}</strong>
-          <div className="row-actions">
-            <button title="Vista previa / exportar" disabled={previewLoadingId === quote.id} onClick={() => void openPreview(quote.id)}>{previewLoadingId === quote.id ? <LoaderCircle className="spin" /> : <Eye />}</button>
-            <button title="Duplicar" disabled={duplicateLoadingId !== null} onClick={() => void duplicate(quote.id)}>{duplicateLoadingId === quote.id ? <LoaderCircle className="spin" /> : <Copy />}</button>
-            <button title="Editar" onClick={() => navigate(cotizacionPath(quote.id))}>{quote.status === 'draft' ? 'Editar' : 'Ver'}</button>
-            {!readOnly && quote.status === 'approved' && <button title={quote.customerId ? 'Convertir en pedido' : 'Sin cliente — abrí la cotización y elegí uno'} onClick={() => navigate(cotizacionPath(quote.id))}><ShoppingCart /></button>}
-          </div>
-        </article>
-      })}
-    </div>}
+  return <FeatureShell className="quotations-page" eyebrow="GESTIÓN COMERCIAL" title="Cotizaciones" subtitle="Prepara cotizaciones para tus clientes y conviértelas en pedidos."
+    action={!readOnly && <button className="primary-button" onClick={create}><Plus /> Nueva cotización</button>}>
+    <section className="cotizaciones-bandeja" aria-labelledby="cotizaciones-bandeja-titulo">
+      <header className="cotizaciones-bandeja-cabecera">
+        <h2 id="cotizaciones-bandeja-titulo"><span><FileText size={17} aria-hidden /></span>Bandeja</h2>
+        {status === 'ready' && <small role="status">{filtered.length} {filtered.length === 1 ? 'cotización' : 'cotizaciones'}</small>}
+      </header>
+      <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar número, cliente, asunto o solicitante…">
+        <select aria-label="Filtrar por estado" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+          <option value="all">Todos los estados</option>
+          {estadosCotizacion.map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}
+        </select>
+        <input type="date" aria-label="Fecha del documento" title="Fecha del documento" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+        <select aria-label="Ordenar cotizaciones" value={`${sortKey}:${sortDir}`} onChange={(e) => {
+          const [key, direction] = e.target.value.split(':') as [SortKey, SortDir]
+          setSortKey(key)
+          setSortDir(direction)
+        }}>{Object.entries(ordenCotizacion).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+        {(query || filter !== 'all' || fecha) && <button type="button" className="secondary-button" onClick={() => {
+          setQuery('')
+          setFilter('all')
+          setFecha('')
+        }}><X size={15} aria-hidden />Limpiar filtros</button>}
+      </FeatureToolbar>
+      {status === 'loading' ? <FeatureState type="skeleton" text="Cargando cotizaciones" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !filtered.length
+        ? <FeatureState type={quotes.length ? 'no-results' : 'empty'} text="No hay cotizaciones" />
+        : <div className="cotizaciones-tarjetas">
+          {filtered.map((quote) => {
+            const days = daysUntil(quote.validUntil)
+            const nearExpiry = days <= 7 && !['expired', 'rejected', 'converted'].includes(quote.status)
+            return <article key={quote.id}>
+              <RowLink href={cotizacionPath(quote.id)} label={`Ver cotización ${quote.number}`} />
+              <span className="cotizacion-tarjeta-icono"><FileText size={18} aria-hidden /></span>
+              <div className="cotizacion-tarjeta-identidad">
+                <strong>{quote.asunto || quote.customerName || 'Cotización sin cliente'}</strong>
+                <small>{[quote.number, quote.asunto && quote.customerName, quote.solicitanteNombre].filter(Boolean).join(' · ')}</small>
+                {nearExpiry && <small className="cotizacion-vigencia"><AlertTriangle size={13} aria-hidden />{days < 0 ? 'Vigencia concluida' : `Vence en ${days} d`}</small>}
+              </div>
+              <div className="cotizacion-tarjeta-estado">
+                <strong>{formatMoney(money(Math.max(0, listTotal(quote))))}</strong>
+                <span className={`status-chip ${statusChipClass(quote.status)}`}>{statusLabel[quote.status]}</span>
+              </div>
+              <div className="row-actions cotizacion-tarjeta-acciones">
+                <button type="button" aria-label={`Vista previa de ${quote.number}`} title="Vista previa / exportar" disabled={previewLoadingId === quote.id} onClick={() => void openPreview(quote.id)}>{previewLoadingId === quote.id ? <LoaderCircle className="spin" /> : <Eye />}</button>
+                {!readOnly && <button type="button" aria-label={`Duplicar ${quote.number}`} title="Duplicar" disabled={duplicateLoadingId !== null} onClick={() => void duplicate(quote.id)}>{duplicateLoadingId === quote.id ? <LoaderCircle className="spin" /> : <Copy />}</button>}
+                {!readOnly && quote.status === 'approved' && <button type="button" aria-label={`Convertir ${quote.number} en pedido`} title="Convertir en pedido" onClick={() => navigate(cotizacionPath(quote.id))}><ShoppingCart /></button>}
+              </div>
+            </article>
+          })}
+        </div>}
+    </section>
     {editingLoading && <Modal title="Cargando cotización" onClose={closeEditor}><FeatureState type="skeleton" text="Cargando cotización" /></Modal>}
     {editing && <DraftOrderEditor key={`${editingIsExisting ? 'guardada' : 'nueva'}:${editing.id}`} quote={editing} readOnly={readOnly} isExistingQuote={editingIsExisting} onClose={closeEditor} onSave={save} onCreateOrder={createOrderDirect} onConvert={editingIsExisting ? convert : undefined} />}
     {preview && <DocumentoExportable mode="cotizacion" doc={{ number: preview.number, createdAt: preview.createdAt, status: preview.status, solicitanteNombre: preview.solicitanteNombre, terms: preview.terms, notes: preview.notes, subtotalCents: preview.subtotalCents, totalCents: preview.totalCents, customerId: preview.customerId, customerName: preview.customerName, channel: preview.channel, lines: preview.lines, validUntil: preview.validUntil, conditionPago: preview.conditionPago, medioPago: preview.medioPago, asunto: preview.asunto, documentDate: preview.documentDate, generalDiscountCents: preview.generalDiscountCents, creadoPor: preview.creadoPor }} onClose={() => setPreview(null)} />}

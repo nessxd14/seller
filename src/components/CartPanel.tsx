@@ -1,4 +1,4 @@
-import { FileText, HandCoins, MoreHorizontal, RotateCcw, ShoppingCart, Truck, Warehouse } from 'lucide-react'
+import { ChevronDown, FileText, HandCoins, MoreHorizontal, Plus, RotateCcw, ShoppingCart, Truck, Warehouse } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { usePos, type CartCustomer } from '../context/PosContext'
 import { useCajaAlmacen } from '../context/CajaAlmacenContext'
@@ -77,7 +77,7 @@ function AnticipoPago({ cliente, onClose, notify }: { cliente: CartCustomer | nu
   return <PagoModal initialCustomer={record ?? undefined} initialTab="anticipo" onClose={onClose} notify={notify} />
 }
 
-export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, onRequestTransfer, pedidosVendedorEnEspera = 0, onOpenPedidosVendedor, onTrasladoCreado }: { notify: (message: string) => void; onOpenDraftOrder: (draft: QuoteDraft) => void; onGoToCash: () => void; sellerName?: string; onRequestTransfer?: (request: PendingTransferRequest) => void; pedidosVendedorEnEspera?: number; onOpenPedidosVendedor?: () => void; /** Solo la versión celular lo pasa: muestra su ticket térmico con QR en lugar de la ventana del QR. Sin él, todo igual que siempre. */ onTrasladoCreado?: (traslado: TransferRecord) => void }) {
+export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, onRequestTransfer, pedidosVendedorEnEspera = 0, onOpenPedidosVendedor, onTrasladoCreado, desktopLayout = false }: { desktopLayout?: boolean; notify: (message: string) => void; onOpenDraftOrder: (draft: QuoteDraft) => void; onGoToCash: () => void; sellerName?: string; onRequestTransfer?: (request: PendingTransferRequest) => void; pedidosVendedorEnEspera?: number; onOpenPedidosVendedor?: () => void; /** Solo la versión celular lo pasa: muestra su ticket térmico con QR en lugar de la ventana del QR. Sin él, todo igual que siempre. */ onTrasladoCreado?: (traslado: TransferRecord) => void }) {
   const { warehouseLocked, warehousePaid, pedidoEnCarrito, vtdsEnCarrito: vtdCobroSeleccionadas = [], setVtdsEnCarrito: setVtdCobroSeleccionadas, vendedorId, setVendedorId, channel, cart, subtotal, total, discount, setDiscount, operationNumber, operationId, clearOperation, loadSuspendedSale, updateItem, addCustomItem, customer, mode, setMode, trasladoMotivo, trasladoOrigenId, trasladoDestinoId, setTrasladoDireccion, loadTrasladoDraft, vtdUbicacionId, setVtdUbicacionId, vtdPrecobrado, setVtdPrecobrado, loadVtdDraft, notifyVentaSuspendida, setSelectedLineId, lastRemoved, undoLastRemove } = usePos()
   const { sessionId } = useCashSession()
   // Pedido de vendedor de canal ALMACEN: se cobra como venta directa (cobrar_pedido_vendedor_vtd), nunca en el carrito de venta.
@@ -528,18 +528,39 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
     // Escritorio: Venta · Venta directa · Traslado. Celular: el orden del menú de siempre.
     return conAtajo ? <>{venta}{ventaDirecta}{traslado}</> : <>{venta}{traslado}{ventaDirecta}</>
   }
+  const ModeIcon = mode === 'traslado' ? Truck : mode === 'ventaDirecta' ? Warehouse : ShoppingCart
+  const vendedorPicker = <details className="cart-seller-details">
+          <summary title={sellerLabel}>{!desktopLayout && <>Vend.: </>}<strong>{sellerLabel}</strong></summary>
+          <div className="cart-seller-field"><label>Venta realizada por{pedidoEnCarrito ? <strong>{pedidoEnCarrito.pedido.vendedor}</strong> : <select aria-label="Venta realizada por" disabled={warehousePaid} value={vendedorId ?? ''} onChange={e => setVendedorId(e.target.value || undefined)}><option value="">Sin vendedor asignado</option>{vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}</select>}</label></div>
+        </details>
   return <aside className={`cart-panel ${mode !== 'traslado' ? 'cart-panel-light' : ''} ${creditorCustomer ? 'cart-acreedor' : ''}`}>
     <CajaAlmacenPanel notify={notify} onGoToCash={onGoToCash} />
     {borradorPendiente && !warehouseLocked && <BorradorBanner guardadoEn={borradorPendiente.guardadoEn} onRetomar={retomarBorrador} onDescartar={descartarBorrador} />}
     <div className="cart-header">
-      <h2>{modeLabel} <b>#{operationNumber}</b></h2>
-      {mode === 'venta' && <span className="channel-badge">{channelNames[channel]}</span>}
-      {mode === 'venta' && (
-        <details className="cart-seller-details">
-          <summary title={sellerLabel}>Vend.: <strong>{sellerLabel}</strong></summary>
-          <div className="cart-seller-field"><label>Venta realizada por{pedidoEnCarrito ? <strong>{pedidoEnCarrito.pedido.vendedor}</strong> : <select aria-label="Venta realizada por" disabled={warehousePaid} value={vendedorId ?? ''} onChange={e => setVendedorId(e.target.value || undefined)}><option value="">Sin vendedor asignado</option>{vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}</select>}</label></div>
+      {desktopLayout && <div className="seller-cart-mode" data-mode={mode}>
+        <button type="button" className="seller-cart-mode-main" title="Cambiar entre Venta y VTD. Mayús + clic para Traslado"
+          aria-label={`Modo actual: ${modeLabel}`}
+          disabled={!!pedidoAlmacen || hasDocuments}
+          onClick={(event) => {
+            if (event.shiftKey) setMode(mode === 'traslado' ? 'venta' : 'traslado')
+            else if (mode === 'venta' && featureFlags.ventaDirectaAlmacen) setMode('ventaDirecta')
+            else if (mode !== 'venta') setMode('venta')
+          }}><ModeIcon key={mode} aria-hidden /></button>
+        <details className="seller-action-disclosure" onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+        }}>
+          <summary aria-label="Modos del carrito"><ChevronDown size={15} aria-hidden /></summary>
+          <div className="seller-action-options" role="group" aria-label="Modo de operación" onClick={(event) => {
+            if ((event.target as HTMLElement).closest('button:not(:disabled)')) {
+              const menu = event.currentTarget.closest('details')
+              if (menu) { menu.open = false; menu.querySelector('summary')?.focus() }
+            }
+          }}>{modeButtons(true)}</div>
         </details>
-      )}
+      </div>}
+      <h2>{desktopLayout && mode === 'venta' ? 'Carrito' : modeLabel} <b>#{operationNumber}</b></h2>
+      {mode === 'venta' && <span className="channel-badge">{channelNames[channel]}</span>}
+      {mode === 'venta' && !desktopLayout && vendedorPicker}
       {esCelular && <details className="cart-operation-menu">
         <summary aria-label="Cambiar modo de operación" title="Cambiar modo de operación"><MoreHorizontal /></summary>
         <div className="modo-group" role="group" aria-label="Modo de operación" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) event.currentTarget.closest('details')?.removeAttribute('open') }}>
@@ -547,13 +568,16 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
         </div>
       </details>}
     </div>
-    {!esCelular && <div className="modo-group modo-group-visible" role="group" aria-label="Modo de operación">{modeButtons(true)}</div>}
+    {!esCelular && !desktopLayout && <div className="modo-group modo-group-visible" role="group" aria-label="Modo de operación">{modeButtons(true)}</div>}
     {mode === 'traslado'
       ? <TrasladoTargetPicker origenId={trasladoOrigenId} destinoId={trasladoDestinoId} isAdmin={isAdmin} onInvertir={() => setTrasladoDireccion(trasladoDestinoId, trasladoOrigenId)} />
       : mode === 'ventaDirecta'
         ? <><VtdUbicacionPicker value={vtdUbicacionId} onChange={setVtdUbicacionId} />{pedidoAlmacen ? <p className="cash-closed-notice">Venta de almacén de {pedidoAlmacen.pedido.vendedor}: se cobra ahora y sale como VTD para que almacén entregue.</p> : almacen.managed ? <p className="cash-closed-notice">Solicita el material y continúa con la VTA en esta misma operación. Cobrarás todo junto.</p> : <div className="vtd-modo-cobro" role="group" aria-label="Modo de cobro"><button type="button" className={vtdPrecobrado ? 'active' : ''} onClick={() => setVtdPrecobrado(true)}>Cobrar ahora</button><button type="button" className={!vtdPrecobrado ? 'active' : ''} onClick={() => setVtdPrecobrado(false)}>Cobrar después en caja</button></div>}</>
         : <div className="cart-toolbar">
-            <CustomerPicker channel={channel} notify={notify} />
+            {desktopLayout ? <>
+              <div className="seller-cart-customer"><span>Cliente</span><CustomerPicker channel={channel} notify={notify} /></div>
+              <div className="seller-cart-vendor"><span>Vendedor</span>{vendedorPicker}</div>
+            </> : <CustomerPicker channel={channel} notify={notify} />}
             <details className="cart-add-menu">
               <summary>+ Agregar{pedidosVendedorEnEspera > 0 && showPedidoAction && <span className="cart-add-badge" aria-hidden="true">{pedidosVendedorEnEspera}</span>}</summary>
               <div className="cart-add-items" role="group" aria-label="Agregar a la venta" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) event.currentTarget.closest('details')?.removeAttribute('open') }}>
@@ -568,6 +592,8 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       {creditorCustomer && <div className="credit-cart-notice" role="status"><HandCoins /><div><strong>Cliente con saldo a favor</strong><span>Confirmado: Bs {money(Math.abs(customerBalance!.saldoConfirmado))}</span><small>Disponible para esta venta: Bs {money(customerBalance!.disponible)}</small></div></div>}
       {sellerError && <small className="cart-seller-error" role="alert">{sellerError} <button type="button" onClick={() => setSellerRetry(n => n+1)}>Reintentar</button></small>}
     </>}
+    {desktopLayout && mode === 'venta' && <button type="button" className="seller-cart-custom" aria-label="Agregar ítem personalizado"
+      title="Agregar ítem personalizado (F10)" disabled={warehousePaid} onClick={() => setCustomItemOpen(true)}><Plus size={18} aria-hidden /></button>}
     {mode !== 'venta' && <div className="cart-list-heading"><span>{mode === 'traslado' ? 'Detalle del traslado' : 'Detalle de la venta directa'}</span><b>{cart.reduce((sum, item) => sum + item.cantidad, 0)} artículos</b></div>}<div className="cart-list">{cart.length ? cart.map((item) => <CartItem item={item} key={item.id} onEdit={(viaKeyboard) => { editViaKeyboard.current = viaKeyboard; setEditing(item) }} originStock={mode === 'venta' ? originStock[item.id] : undefined} onSetOrigin={mode === 'venta' ? (loc) => updateItem(item.id, { ubicacion: loc, origenManual: true }) : undefined} onRequestTransfer={mode === 'venta' && onRequestTransfer ? (shortfall) => onRequestTransfer({ productId: String(item.id), productName: item.nombre, productSku: item.sku, quantity: shortfall }) : undefined} trasladoDisponible={mode === 'traslado' ? trasladoDisponibleFor(item.id) : undefined} almacenDisponible={mode === 'ventaDirecta' && originStock[item.id] ? { vendible: originStock[item.id].almacenVendible, reservado: originStock[item.id].almacenReservado } : undefined} />) : !hasDocuments ? <div className="empty-cart"><div><ShoppingCart /></div><h3>Tu carrito está vacío</h3><p>Agrega productos del catálogo para comenzar {mode === 'traslado' ? 'un traslado' : mode === 'ventaDirecta' ? 'una venta directa' : 'una venta'}.</p></div> : null}
       {(mode === 'venta' || pedidoAlmacen) && pedidoEnCarrito && <section className="cart-pedido-group"><header><i className="cart-add-square cart-add-square-pedido" aria-hidden="true" /><strong>{pedidoEnCarrito.pedido.codigo}</strong><span>· {pedidoEnCarrito.pedido.vendedor} · {verified.length} de {pedidoEnCarrito.lineas.filter(l => !l.quitada).length} verificadas</span><button type="button" onClick={onOpenPedidosVendedor}>Revisar</button></header>{verified.map(l => <div className="checkout-pedido-line" key={l.key}><span><strong>{l.nombre}</strong><small>✓ Verificado · {l.cantidad} {l.presentacionNombre ?? l.unidadMedida ?? 'unidades'}</small></span><b>Bs {money(totalLineaCents(l)/100)}</b></div>)}{pedidoBloqueo && <p role="status">{pedidoBloqueo}</p>}</section>}
       {mode === 'venta' && vtdCobroSeleccionadas.map((v) => (
@@ -603,7 +629,12 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
             <div className="discount-line"><label>Descuento</label><span>Bs <NumberField ariaLabel="Descuento general" min={0} max={subtotal} placeholder="0.00" value={discount} onCommit={setDiscount} /></span></div>
           </div>
         </div>
-        <div className="grand-total">
+        <div className={`grand-total${desktopLayout ? ' seller-grand-total' : ''}`}>
+          {desktopLayout && <dl className="seller-grand-total-breakdown">
+            <div><dt>Subtotal</dt><dd>Bs {money(subtotal)}</dd></div>
+            <div><dt>Descuento</dt><dd>Bs {money(discount)}</dd></div>
+            {mode === 'venta' && hasDocuments && <div><dt>Pedido / VTD</dt><dd>Bs {money(checkoutTotal - total)}</dd></div>}
+          </dl>}
           <span>Total</span>
           <strong>Bs {money(mode === 'venta' || pedidoAlmacen ? checkoutTotal : total)}</strong>
         </div>

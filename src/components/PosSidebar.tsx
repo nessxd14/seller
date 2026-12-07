@@ -1,6 +1,7 @@
-import { ArrowLeftRight, BarChart3, Boxes, ClipboardList, FileText, LayoutGrid, PackageSearch, PauseCircle, Percent, Receipt, Save, Settings, ShoppingBag, Users, WalletCards, Warehouse } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Boxes, ClipboardList, FileText, LayoutGrid, PauseCircle, Percent, Receipt, Save, Settings, ShoppingBag, Users, WalletCards, Warehouse } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { empresaStore as empresa } from '../config/empresaStore'
+import sellerMark from '../assets/seller-marca.png'
 import { useCashSession } from '../context/CashSessionContext'
 import { turnoService } from '../infrastructure/services'
 import { featureFlags } from '../config/featureFlags'
@@ -11,13 +12,12 @@ const navigation = [
     items: [
       ['Venta', ShoppingBag], ['Suspendidas', PauseCircle], ['Borradores', Save],
       ['Cotizaciones', FileText], ['Pedidos', ClipboardList], ['Venta Directa', Warehouse],
-      ['Clientes', Users], ['Pagos', Receipt],
     ],
   },
   {
     label: 'Operaciones',
     items: [
-      ['Productos', LayoutGrid], ['Inventario', Boxes], ['Traslados', ArrowLeftRight],
+      ['Clientes', Users], ['Pagos', Receipt], ['Productos', LayoutGrid], ['Inventario', Boxes], ['Traslados', ArrowLeftRight],
       ['Caja', WalletCards], ['Reportes', BarChart3], ['Comisiones', Percent], ['Configuración', Settings],
     ],
   },
@@ -47,8 +47,8 @@ export function PosSidebar({ active = 'Venta', onNavigate = () => undefined }: {
   const turnoLabel = useTurnoFooterLabel(sessionId)
   return <aside className="sidebar">
     <div className="brand">
-      <div className="brand-mark" aria-hidden="true"><PackageSearch /></div>
-      <div><strong>Seller</strong><span>{[empresa.razonSocial, empresa.ciudad].filter(Boolean).join(' · ')}</span></div>
+      <div className="brand-mark" aria-hidden="true"><img src={sellerMark} alt="" /></div>
+      <div><strong>Seller</strong><span>{['Cation', empresa.ciudad.split(' · ')[0]].filter(Boolean).join(' · ')}</span></div>
     </div>
     <nav aria-label="Navegación principal">
       {navigation.map(({ label, items }) => <div className="seller-nav-group" key={label} role="group" aria-label={label}>

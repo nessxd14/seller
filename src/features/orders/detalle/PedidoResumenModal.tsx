@@ -22,7 +22,7 @@ const estadosSurtido = {
   SIN_DESPACHAR: 'Por despachar',
 } as const
 
-export function PedidoResumenModal({ pedido, total, canal, cobro, resumen, revision, readOnly, onClose, onAbrir, onAdjuntar }: {
+interface ResumenProps {
   pedido: OrderView
   total: number
   canal: string
@@ -30,18 +30,42 @@ export function PedidoResumenModal({ pedido, total, canal, cobro, resumen, revis
   resumen?: ResumenPedido
   revision: number
   readOnly: boolean
-  onClose: () => void
   onAbrir: () => void
   onAdjuntar?: () => void
-}) {
+}
+
+export function PedidoResumenModal({ onClose, ...props }: ResumenProps & { onClose: () => void }) {
+  return <Modal side title={`Resumen del pedido ${props.pedido.number}`} subtitle={props.pedido.customerName}
+    className="pedido-resumen-modal" onClose={onClose}>
+    <ContenidoResumen {...props} />
+  </Modal>
+}
+
+export function PedidoResumenPanel(props: ResumenProps) {
+  return <aside className="pedido-resumen-inline" aria-label="Panel rápido del pedido">
+    <header className="pedido-resumen-cabecera">
+      <small>{props.pedido.number}</small>
+      <h2>{props.pedido.customerName}</h2>
+      <div>
+        <span className={`pedidos-canal-chip ${props.pedido.channel}`}>{props.canal}</span>
+        {props.pedido.conditionPago && <span className="pedidos-meta-chip">{condicionPagoLabel[props.pedido.conditionPago]}</span>}
+        {props.resumen && props.resumen.version > 1 && <span className="pedidos-meta-chip">Versión {props.resumen.version}</span>}
+      </div>
+    </header>
+    <ContenidoResumen {...props} />
+  </aside>
+}
+
+function ContenidoResumen({ pedido, total, canal, cobro, resumen, revision, readOnly, onAbrir, onAdjuntar }: ResumenProps) {
   const prefijo = useId()
   const [vista, setVista] = useState<Vista>('resumen')
   const tabs = useRef<HTMLDivElement>(null)
   const adjuntar = !readOnly && pedido.status !== 'cancelled'
   const puedeVerAdjuntos = onAdjuntar && (readOnly || adjuntar)
+  const saldo = cobro && ['pendiente', 'parcial', 'por_verificar', 'pagado', 'sin_pendiente'].includes(cobro.estado) ? cobro : null
 
-  return <Modal side title={`Resumen del pedido ${pedido.number}`} subtitle={pedido.customerName} className="pedido-resumen-modal" onClose={onClose}>
-    <div className="modal-body">
+  return <>
+    <div className="modal-body pedido-resumen-cuerpo">
       <div ref={tabs} className="pedido-resumen-tabs" data-vista={vista} role="tablist" aria-label="Vistas del pedido" onKeyDown={(event) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
         event.preventDefault()
@@ -57,7 +81,14 @@ export function PedidoResumenModal({ pedido, total, canal, cobro, resumen, revis
       </div>
       <div id={`${prefijo}-contenido`} role="tabpanel" aria-labelledby={`${prefijo}-${vista}`} tabIndex={0}>
         {vista === 'resumen' ? <div className="pedido-resumen-datos">
-          <div className="pedido-resumen-total"><span>Total del pedido</span><strong>{formatMoney(money(total))}</strong></div>
+          <div className="pedido-resumen-total">
+            <span>{saldo ? 'Saldo pendiente confirmado' : 'Total del pedido'}</span>
+            <strong>{formatMoney(money(saldo ? saldo.porCobrarCents : total))}</strong>
+            {saldo && <div className="pedido-resumen-total-detalle">
+              <span>Total del pedido<strong>{formatMoney(money(total))}</strong></span>
+              <span>Pagado<strong>{formatMoney(money(saldo.aplicadoCents))}</strong></span>
+            </div>}
+          </div>
           <dl>
             <div><dt>Estado</dt><dd><span className={`status-chip ${statusChipClass(pedido.status)}`}>{statusLabel[pedido.status]}</span></dd></div>
             <div><dt>Cobro</dt><dd><CobroPedidoBadge cobro={cobro} /></dd></div>
@@ -78,5 +109,5 @@ export function PedidoResumenModal({ pedido, total, canal, cobro, resumen, revis
       </button>}
       <button className="primary-button" onClick={onAbrir}><ExternalLink size={16} aria-hidden />Abrir pedido completo</button>
     </footer>
-  </Modal>
+  </>
 }

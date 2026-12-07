@@ -83,17 +83,17 @@ describe('OrdersPage — cobro visible y separado del estado de entrega', () => 
   it('muestra y filtra el cobro de cada pedido sin marcar como pagado una propuesta', async () => {
     window.history.pushState({}, '', '/')
     render(<CashSessionProvider><OrdersPage notify={() => {}} /></CashSessionProvider>)
-    const first = (await screen.findByText('PED-2026-00501')).closest('article')!
-    const second = (await screen.findByText('PED-2026-00503')).closest('article')!
+    const first = (await screen.findByRole('link', { name: 'Resumen rápido del pedido PED-2026-00501' })).closest('li')!
+    const second = (await screen.findByRole('link', { name: 'Resumen rápido del pedido PED-2026-00503' })).closest('li')!
     await waitFor(() => expect(within(first).getByText('Pagado')).toBeTruthy())
     expect(within(second).getByText('Por verificar')).toBeTruthy()
     expect(within(second).queryByText('Pagado')).toBeNull()
     fireEvent.change(screen.getByRole('combobox', { name: 'Filtrar por cobro' }), { target: { value: 'pagado' } })
-    expect(screen.queryByText('PED-2026-00503')).toBeNull()
-    expect(screen.getByText('PED-2026-00501')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Resumen rápido del pedido PED-2026-00503' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Resumen rápido del pedido PED-2026-00501' })).toBeTruthy()
     fireEvent.change(screen.getByRole('combobox', { name: 'Filtrar por cobro' }), { target: { value: 'por_verificar' } })
-    expect(screen.queryByText('PED-2026-00501')).toBeNull()
-    expect(screen.getByText('PED-2026-00503')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Resumen rápido del pedido PED-2026-00501' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Resumen rápido del pedido PED-2026-00503' })).toBeTruthy()
   })
 })
 
@@ -120,7 +120,10 @@ describe('OrdersPage — flag de atención de Almacén', () => {
     const flagTitle = 'Almacén rechazó o cambió un ítem — sin revisar'
     await screen.findByTitle(flagTitle)
 
-    navigate('/pedidos/503')
+    fireEvent.click(screen.getByRole('link', { name: 'Resumen rápido del pedido PED-2026-00503' }))
+    expect(window.location.pathname).toBe('/')
+    const panel = screen.getByRole('complementary', { name: 'Panel rápido del pedido' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Abrir pedido completo' }))
     await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith('503'))
     await waitFor(() => expect(marcarVistaMock).toHaveBeenCalledWith(503))
 

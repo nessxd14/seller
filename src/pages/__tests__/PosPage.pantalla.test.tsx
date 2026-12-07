@@ -20,7 +20,7 @@ vi.mock('../../context/PosContext', () => ({
 }))
 vi.mock('../../context/CashSessionContext', () => ({ CashSessionProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, useCashSession: () => ({ sessionId: mocks.sessionId.value }) }))
 vi.mock('../../components/CartPanel', () => ({ CartPanel: ({ pedidosVendedorEnEspera, onOpenPedidosVendedor }: { pedidosVendedorEnEspera?: number; onOpenPedidosVendedor?: () => void }) => <div data-testid="cart-panel" data-espera={pedidosVendedorEnEspera} data-enlace={onOpenPedidosVendedor ? 'si' : 'no'} /> }))
-vi.mock('../../components/PosHeader', () => ({ PosHeader: ({ search, setSearch }: { search: string; setSearch: (v: string) => void }) => <div data-testid="pos-header" className="global-search"><input aria-label="buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></div> }))
+vi.mock('../../components/PosHeader', () => ({ PosHeader: stub('pos-header') }))
 vi.mock('../../features/caja-pedidos/PedidoVendedorCobro', () => ({ PedidoVendedorCobro: ({ initialPedidoId }: { initialPedidoId?: string | null }) => <div data-testid="flujo-pedidos" data-pedido={initialPedidoId ?? ''} /> }))
 vi.mock('../../components/PosSidebar', () => ({ PosSidebar: stub('pos-sidebar') }))
 vi.mock('../../components/ProductCatalog', () => ({ ProductCatalog: stub('catalog') }))
