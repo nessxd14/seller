@@ -18,8 +18,18 @@ const motivoTabs: { id: TransferMotivo; label: string; note: string; icon: typeo
   { id: 'DEVOLUCION', label: 'Devolución', note: 'Vuelve a Almacén', icon: RotateCcw },
 ]
 
-export function SalesChannelTabs() {
+export function SalesChannelTabs({ compact = false }: { compact?: boolean } = {}) {
   const { channel, setChannel, mode, trasladoMotivo, setTrasladoMotivo } = usePos()
+  if (compact) return mode === 'traslado'
+    ? <label className="seller-catalog-choice"><span>Motivo</span><select aria-label="Motivo del traslado" value={trasladoMotivo}
+        onChange={(event) => setTrasladoMotivo(event.target.value as TransferMotivo)}>
+        {motivoTabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+    : <label className="seller-catalog-choice"><span>Precios</span><select aria-label="Canal comercial" value={channel}
+        onChange={(event) => setChannel(event.target.value as SalesChannel)}>
+        {tabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+
   if (mode === 'traslado') {
     return <div className="channel-wrap"><span className="eyebrow">MOTIVO DEL TRASLADO</span><div className="channel-tabs" role="group" aria-label="Motivo del traslado">{motivoTabs.map(({ id, label, note, icon: Icon }) => <button type="button" key={id} aria-pressed={trasladoMotivo === id} className={trasladoMotivo === id ? 'active' : ''} onClick={() => setTrasladoMotivo(id)}><Icon /><span><strong>{label}</strong><small>{note}</small></span></button>)}</div></div>
   }

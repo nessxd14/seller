@@ -20,10 +20,13 @@ vi.mock('../../context/PosContext', () => ({
 }))
 vi.mock('../../context/CashSessionContext', () => ({ CashSessionProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, useCashSession: () => ({ sessionId: mocks.sessionId.value }) }))
 vi.mock('../../components/CartPanel', () => ({ CartPanel: ({ pedidosVendedorEnEspera, onOpenPedidosVendedor }: { pedidosVendedorEnEspera?: number; onOpenPedidosVendedor?: () => void }) => <div data-testid="cart-panel" data-espera={pedidosVendedorEnEspera} data-enlace={onOpenPedidosVendedor ? 'si' : 'no'} /> }))
-vi.mock('../../components/PosHeader', () => ({ PosHeader: ({ search, setSearch }: { search: string; setSearch: (v: string) => void }) => <div data-testid="pos-header" className="global-search"><input aria-label="buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></div> }))
+vi.mock('../../components/PosHeader', () => ({ PosHeader: stub('pos-header') }))
 vi.mock('../../features/caja-pedidos/PedidoVendedorCobro', () => ({ PedidoVendedorCobro: ({ initialPedidoId }: { initialPedidoId?: string | null }) => <div data-testid="flujo-pedidos" data-pedido={initialPedidoId ?? ''} /> }))
 vi.mock('../../components/PosSidebar', () => ({ PosSidebar: stub('pos-sidebar') }))
-vi.mock('../../components/ProductCatalog', () => ({ ProductCatalog: stub('catalog') }))
+vi.mock('../../components/ProductCatalog', () => ({
+  ProductCatalog: ({ desktopHeader }: { desktopHeader?: (cantidad: number) => React.ReactNode }) =>
+    <div data-testid="catalog">{desktopHeader?.(0)}</div>,
+}))
 vi.mock('../../components/SalesChannelTabs', () => ({ SalesChannelTabs: stub('tabs') }))
 vi.mock('../../components/PagoModal', () => ({ PagoModal: stub('pago') }))
 vi.mock('../../components/ShortcutsModal', () => ({ ShortcutsModal: stub('shortcuts') }))
@@ -159,7 +162,7 @@ describe('PosPage — Modo tienda', () => {
 
 describe('PosPage — pedidos de vendedor en caja', () => {
   const escribirYEnter = (texto: string) => {
-    const input = screen.getByLabelText('buscar') as HTMLInputElement
+    const input = screen.getByRole('textbox', { name: 'Buscar productos' }) as HTMLInputElement
     fireEvent.change(input, { target: { value: texto } })
     fireEvent.keyDown(input, { key: 'Enter' })
     return input

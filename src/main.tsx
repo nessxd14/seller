@@ -57,6 +57,8 @@ import './styles/pos-carrito-compacto.css'
 import './styles/pos-indicador-stock.css'
 import './styles/seller-workspace.css'
 import './styles/seller-commercial.css'
+import './styles/seller-layout.css'
+import './styles/seller-trays.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -6,8 +6,7 @@ import { CartPanel } from '../components/CartPanel'
 import { PosHeader } from '../components/PosHeader'
 import { PagoModal } from '../components/PagoModal'
 import { PosSidebar } from '../components/PosSidebar'
-import { ProductCatalog } from '../components/ProductCatalog'
-import { SalesChannelTabs } from '../components/SalesChannelTabs'
+import { DesktopSale } from '../components/DesktopSale'
 import { QuotationsPage } from '../features/quotations/QuotationsPage'
 import { OrdersPage } from '../features/orders/OrdersPage'
 import { CustomersPage } from '../features/customers/CustomersPage'
@@ -60,7 +59,6 @@ const PantallaClientePage = lazy(() => import('../features/pantalla/PantallaClie
 const SellerMovil = lazy(() => import('../mobile/SellerMovil').then((m) => ({ default: m.SellerMovil })))
 const VentaMovil = lazy(() => import('../mobile/SellerMovil').then((m) => ({ default: m.VentaMovil })))
 
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 
 // TAREA 3: mapa explícito de permiso por módulo — antes cualquier módulo no listado en la
 // cadena de ternarios caía en `true` implícito, dejando Productos/Inventario/Traslados/
@@ -378,7 +376,7 @@ function PosContent() {
     setActiveModule('Venta')
   }
   const readOnly=session?.user.role==='auditor'||session?.user.role==='operario'
-  const page = activeModule === 'Cotizaciones' ? <QuotationsPage notify={notify} readOnly={readOnly} onOrderCreated={() => setActiveModule('Pedidos')} initialDraft={pendingDraft} onInitialDraftConsumed={() => setPendingDraft(null)} /> : activeModule === 'Pedidos' ? <OrdersPage notify={notify} readOnly={readOnly} canDispatch={hasPermission(session,'orders_dispatch')} /> : activeModule === 'Venta Directa' ? <VentaDirectaPage notify={notify} /> : activeModule === 'Borradores' ? <BorradoresPage notify={notify} onRetomado={() => setActiveModule('Venta')} /> : activeModule === 'Clientes' ? <CustomersPage notify={notify} onVerHistorialPagos={puedeVerPagos(session?.user.role) ? (c) => { setPagosCliente({ id: Number(c.id), nombre: c.name }); setActiveModule('Pagos') } : undefined} /> : activeModule === 'Pagos' ? <PagosPage clienteInicial={pagosCliente} /> : activeModule === 'Caja' ? <CashPage notify={notify} canCloseCash={!featureFlags.supabase || hasPermission(session, 'admin')} /> : activeModule === 'Suspendidas' ? <SuspendedSalesPage hasCurrentCart={Boolean(cart.length)} onRestore={restoreSale} notify={notify} /> : activeModule === 'Productos' ? <ProductsPage notify={notify} /> : activeModule === 'Inventario' ? <InventoryPage notify={notify} /> : activeModule === 'Traslados' ? <TransfersPage session={session} notify={notify} initialRequest={pendingTransfer} onInitialRequestConsumed={() => setPendingTransfer(null)} onRegistrarDevolucion={() => setActiveModule('Venta')} /> : activeModule === 'Reportes' ? <ReportsPage notify={notify} /> : activeModule === 'Comisiones' ? <ComisionesPage notify={notify} vendedorEmail={session?.user.email ?? ''} esGerente={!featureFlags.supabase || hasPermission(session, 'commissions_manage')} /> : activeModule === 'Configuración' ? <ConfigPage notify={notify} canEdit={!featureFlags.supabase || hasPermission(session, 'admin')} /> : <main className="catalog"><div className="catalog-title"><div><span className="eyebrow">PUNTO DE VENTA</span><h1>¿Qué vamos a vender hoy?</h1></div><p>{capitalize(new Date().toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div><SalesChannelTabs /><ProductCatalog search={search} category={category} setCategory={setCategory} /></main>
+  const page = activeModule === 'Cotizaciones' ? <QuotationsPage notify={notify} readOnly={readOnly} onOrderCreated={() => setActiveModule('Pedidos')} initialDraft={pendingDraft} onInitialDraftConsumed={() => setPendingDraft(null)} /> : activeModule === 'Pedidos' ? <OrdersPage notify={notify} readOnly={readOnly} canDispatch={hasPermission(session,'orders_dispatch')} /> : activeModule === 'Venta Directa' ? <VentaDirectaPage notify={notify} /> : activeModule === 'Borradores' ? <BorradoresPage notify={notify} onRetomado={() => setActiveModule('Venta')} /> : activeModule === 'Clientes' ? <CustomersPage notify={notify} onVerHistorialPagos={puedeVerPagos(session?.user.role) ? (c) => { setPagosCliente({ id: Number(c.id), nombre: c.name }); setActiveModule('Pagos') } : undefined} /> : activeModule === 'Pagos' ? <PagosPage clienteInicial={pagosCliente} /> : activeModule === 'Caja' ? <CashPage notify={notify} canCloseCash={!featureFlags.supabase || hasPermission(session, 'admin')} /> : activeModule === 'Suspendidas' ? <SuspendedSalesPage hasCurrentCart={Boolean(cart.length)} onRestore={restoreSale} notify={notify} /> : activeModule === 'Productos' ? <ProductsPage notify={notify} /> : activeModule === 'Inventario' ? <InventoryPage notify={notify} /> : activeModule === 'Traslados' ? <TransfersPage session={session} notify={notify} initialRequest={pendingTransfer} onInitialRequestConsumed={() => setPendingTransfer(null)} onRegistrarDevolucion={() => setActiveModule('Venta')} /> : activeModule === 'Reportes' ? <ReportsPage notify={notify} /> : activeModule === 'Comisiones' ? <ComisionesPage notify={notify} vendedorEmail={session?.user.email ?? ''} esGerente={!featureFlags.supabase || hasPermission(session, 'commissions_manage')} /> : activeModule === 'Configuración' ? <ConfigPage notify={notify} canEdit={!featureFlags.supabase || hasPermission(session, 'admin')} /> : null
   const blockKind = !session || session.user.hasProfile === false
     ? 'unauthorized'
     : !session.user.active
@@ -419,7 +417,29 @@ function PosContent() {
       onModoTienda={hasPermission(session, 'floor_order') && session ? () => { activarModoTienda(session.user.id); navigateTo(pisoPath) } : undefined}
       onCerrarSesion={featureFlags.supabase ? () => void supabaseAuthSessionProvider.signOut() : undefined} /></Suspense>
   }
-  return <div className={`app-shell pos-root ${activeModule !== 'Venta' || blocked ? 'module-mode' : ''}`} data-modo={mode}><PosSidebar active={activeModule} onNavigate={navigate} /><div className="workspace"><PosHeader search={search} setSearch={setSearch} onNew={handleNew} newBlocked={warehouseLocked} onRegistrarPago={() => setPagoModalOpen(true)} user={session?.user} onOpenSettings={() => navigate('Configuración')} onOpenShortcuts={() => setShortcutsOpen(true)} notify={notify} />{blockKind?<IntegrationState kind={blockKind}/>:!moduloPermitido?<main className="catalog"><div className="module-blocked" role="alert"><h2>Tu rol no permite abrir este módulo</h2></div></main>:page}</div>{activeModule === 'Venta'&&!blocked&&moduloPermitido && <CartPanel notify={notify} onOpenDraftOrder={(draft) => { setPendingDraft(draft); setActiveModule('Cotizaciones') }} onGoToCash={() => setActiveModule('Caja')} sellerName={session?.user.name} onRequestTransfer={(request) => { setPendingTransfer(request); setActiveModule('Traslados') }} pedidosVendedorEnEspera={enEspera} onOpenPedidosVendedor={puedeCobrarPedidos ? () => setPedidosVendedor({}) : undefined} />}{featureFlags.supabase ? <button className="logout-button" onClick={() => void supabaseAuthSessionProvider.signOut()}>Cerrar sesión{session?.user.name ? ` (${session.user.name})` : ''}</button> : <AuthDevSelector onChange={setSession}/>}{toast && <div className="toast">✓ <span>{toast}</span></div>}{pagoModalOpen && <PagoModal onClose={() => setPagoModalOpen(false)} notify={notify} />}{pedidosVendedor && sessionId && <PedidoVendedorCobro initialCart={pedidoEnCarrito} onCartChange={setPedidoEnCarrito} sessionId={sessionId} initialPedidoId={pedidosVendedor.pedidoId} notify={notify} onChanged={() => setRefrescoCola((n) => n + 1)} onClose={() => setPedidosVendedor(null)} />}{ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onPick={(product) => { setAmbiguousIds(null); void presentacionAlAgregar(product.id, 'tienda').then((permiso) => { if (!permiso.ok) { notify(permiso.mensaje); return } addProduct(product); notify(`${product.nombre} agregado`) }) }} onClose={() => setAmbiguousIds(null)} />}{shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}</div>
+  const esVenta = activeModule === 'Venta' && !blocked && moduloPermitido
+  return <div className={`app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-modo={mode}>
+    <PosSidebar active={activeModule} onNavigate={navigate} />
+    <div className="workspace">
+      <PosHeader active={activeModule} user={session?.user} onOpenSettings={() => navigate('Configuración')}
+        onOpenShortcuts={() => setShortcutsOpen(true)} notify={notify}
+        onRegistrarPago={esVenta ? undefined : () => setPagoModalOpen(true)}
+        onSignOut={featureFlags.supabase ? () => void supabaseAuthSessionProvider.signOut() : undefined} />
+      {blockKind ? <IntegrationState kind={blockKind} /> : !moduloPermitido
+        ? <main className="catalog"><div className="module-blocked" role="alert"><h2>Tu rol no permite abrir este módulo</h2></div></main>
+        : esVenta ? <DesktopSale
+          search={search} setSearch={setSearch} category={category} setCategory={setCategory}
+          cashOpen={Boolean(sessionId)} onOpenCash={() => navigate('Caja')}
+          onNew={handleNew} newBlocked={warehouseLocked} onRegistrarPago={() => setPagoModalOpen(true)}
+          cart={<CartPanel desktopLayout notify={notify} sellerName={session?.user.name}
+            onOpenDraftOrder={(draft) => { setPendingDraft(draft); setActiveModule('Cotizaciones') }}
+            onGoToCash={() => setActiveModule('Caja')}
+            onRequestTransfer={(request) => { setPendingTransfer(request); setActiveModule('Traslados') }}
+            pedidosVendedorEnEspera={enEspera} onOpenPedidosVendedor={puedeCobrarPedidos ? () => setPedidosVendedor({}) : undefined} />}
+        /> : page}
+    </div>
+    {!featureFlags.supabase && <AuthDevSelector onChange={setSession} />}
+    {toast && <div className="toast">✓ <span>{toast}</span></div>}{pagoModalOpen && <PagoModal onClose={() => setPagoModalOpen(false)} notify={notify} />}{pedidosVendedor && sessionId && <PedidoVendedorCobro initialCart={pedidoEnCarrito} onCartChange={setPedidoEnCarrito} sessionId={sessionId} initialPedidoId={pedidosVendedor.pedidoId} notify={notify} onChanged={() => setRefrescoCola((n) => n + 1)} onClose={() => setPedidosVendedor(null)} />}{ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onPick={(product) => { setAmbiguousIds(null); void presentacionAlAgregar(product.id, 'tienda').then((permiso) => { if (!permiso.ok) { notify(permiso.mensaje); return } addProduct(product); notify(`${product.nombre} agregado`) }) }} onClose={() => setAmbiguousIds(null)} />}{shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}</div>
 }
 
 export function PosPage() { return <PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider> }

@@ -1,7 +1,7 @@
-import { Boxes, ChevronLeft, ChevronRight, Info, Search, TrendingUp } from 'lucide-react'
+import { Boxes, ChevronLeft, ChevronRight, Info, LayoutGrid, Search, TrendingUp } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Product } from '../../types'
-import { productRepository, getStockByProduct } from '../../infrastructure/services'
+import { productRepository, getStockByProduct, getStockBySucursalBatch } from '../../infrastructure/services'
 import type { StockByLocation } from '../../infrastructure/supabase/ProductRepository.supabase'
 import { FeatureShell, FeatureState } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
@@ -25,12 +25,20 @@ const locationLabel = (row: StockByLocation) => {
 }
 
 const PAGE_SIZE = 50
+const canalesPrecio = [
+  ['Retail', 'precioRetail'], ['Mayoreo', 'precioMayoreo'],
+  ['Institucional', 'precioInstitucional'], ['Corporativo', 'precioCorporativo'],
+] as const
+type Disponibilidad = Awaited<ReturnType<typeof getStockBySucursalBatch>>
 
 export function ProductsPage({ notify }: { notify: (message: string) => void }) {
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
+  const [filtroStock, setFiltroStock] = useState('')
+  const [consultaDisponibilidad, setConsultaDisponibilidad] = useState<{ paginados: Product[]; datos?: Disponibilidad; error?: true }>()
+  const [intentoStock, setIntentoStock] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [selected, setSelected] = useState<Product | null>(null)
   const [stock, setStock] = useState<{ onHand: StockByLocation[]; saldoDisponible: number } | null>(null)
@@ -53,6 +61,24 @@ export function ProductsPage({ notify }: { notify: (message: string) => void }) 
     return () => { cancelled = true; clearTimeout(handle); searchRequestRef.current += 1 }
   }, [query])
 
+  useEffect(() => {
+    if (!products.length) return
+    let vigente = true
+    void getStockBySucursalBatch(products.map(({ id }) => id)).then(
+      (datos) => { if (vigente) setConsultaDisponibilidad({ paginados: products, datos }) },
+      () => { if (vigente) setConsultaDisponibilidad({ paginados: products, error: true }) },
+    )
+    return () => { vigente = false }
+  }, [products, intentoStock])
+
+  const consultaActual = consultaDisponibilidad?.paginados === products ? consultaDisponibilidad : undefined
+  const visibles = products.filter(({ id }) => {
+    if (!filtroStock) return true
+    const fila = consultaActual?.datos?.get(id)
+    if (!fila) return false
+    const tipo = fila.tiendaVendible > 0 ? 'tienda' : fila.almacenVendible > 0 ? 'almacen' : 'sin_stock'
+    return filtroStock === tipo
+  })
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const goToPage = (next: number) => { const clamped = Math.min(totalPages, Math.max(1, next)); setPage(clamped); void runSearch(query, clamped) }
 
@@ -65,20 +91,59 @@ export function ProductsPage({ notify }: { notify: (message: string) => void }) 
     void getStockByProduct(product.id).then((result) => { if (stockRequestRef.current === requestId) setStock(result) }).catch(() => { if (stockRequestRef.current === requestId) notify('No se pudo cargar el stock') }).finally(() => { if (stockRequestRef.current === requestId) setStockLoading(false) })
   }
 
-  return <FeatureShell className="products-workspace" eyebrow="CATÁLOGO" title="Productos" subtitle="Precios por canal y disponibilidad de inventario">
-    <div className="feature-toolbar"><label><Search /><input aria-label="Buscar producto por nombre, SKU o código de barras" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); void runSearch(query, 1) } }} placeholder="Nombre, SKU o código de barras…" /></label></div>
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !products.length ? <FeatureState type={query ? 'no-results' : 'empty'} text="No hay productos" /> : <div className="feature-table products-table sticky-head">
-      <div className="table-head"><span>Producto</span><span>Marca</span><span>Retail</span><span>Mayoreo</span><span>Institucional</span><span>Corporativo</span></div>
-      {products.map((product) => <article key={product.id} className="clickable-row" onClick={() => openProduct(product)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProduct(product) } }}>
-        <div className="product-row-name"><ProductVisual type={product.imagen} color={product.color} small imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} /><div><strong>{product.nombre}</strong><small>{product.sku}</small></div></div>
-        <span>{product.categoria || '—'}</span>
-        <span>{bs(product.precioRetail)}</span>
-        <span>{bs(product.precioMayoreo)}</span>
-        <span>{bs(product.precioInstitucional)}</span>
-        <span>{bs(product.precioCorporativo)}</span>
-      </article>)}
-      <div className="pagination-bar"><span>Página {page} de {totalPages} · {total} productos</span><button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button><button type="button" aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button></div>
-    </div>}
+  return <FeatureShell className="products-workspace" eyebrow="CATÁLOGO" title="Productos" subtitle="Compara precios por canal y consulta las existencias por ubicación.">
+    <section className="productos-bandeja" aria-labelledby="productos-bandeja-titulo">
+      <header className="productos-bandeja-cabecera">
+        <h2 id="productos-bandeja-titulo"><span><LayoutGrid size={18} aria-hidden /></span>Catálogo</h2>
+        {status === 'ready' && <small role="status">{filtroStock ? `${visibles.length} en esta página` : `${total} ${total === 1 ? 'producto' : 'productos'}`}</small>}
+      </header>
+      <div className="feature-toolbar">
+        <label><Search size={16} aria-hidden /><input type="search" aria-label="Buscar producto por nombre, SKU o código de barras" value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { setPage(1); void runSearch(query, 1) } }}
+          placeholder="Nombre, SKU o código de barras" /></label>
+        <select aria-label="Filtrar por disponibilidad" title="Filtra la página actual" value={filtroStock} onChange={(e) => setFiltroStock(e.target.value)}>
+          <option value="">Toda la disponibilidad</option>
+          <option value="tienda">Disponible en tienda</option>
+          <option value="almacen">Solo almacén</option>
+          <option value="sin_stock">Sin stock</option>
+        </select>
+      </div>
+      {consultaActual?.error && status === 'ready' && <p className="line-stock-error" role="alert">No se pudo consultar la disponibilidad.
+        {' '}<button type="button" className="secondary-button" onClick={() => { setConsultaDisponibilidad(undefined); setIntentoStock((n) => n + 1) }}>Reintentar</button>
+      </p>}
+      {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" />
+        : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar los productos" />
+          : filtroStock && products.length > 0 && !consultaActual ? <FeatureState type="loading" text="Consultando disponibilidad" />
+            : !visibles.length ? <FeatureState type={query || filtroStock ? 'no-results' : 'empty'} text={consultaActual?.error ? 'Disponibilidad sin verificar' : 'No hay productos para esta búsqueda'} />
+              : <>
+                <div className="productos-columnas productos-columnas-encabezado" aria-hidden="true">
+                  <span>Producto</span>{canalesPrecio.map(([canal]) => <span key={canal}>{canal}</span>)}<span>Disponibilidad</span><span />
+                </div>
+                <div className="productos-filas">
+                  {visibles.map((product) => {
+                    const disponibilidad = consultaActual?.datos?.get(product.id)
+                    return <article key={product.id} className="productos-columnas">
+                      <button type="button" className="productos-ficha-link" aria-label={`Ver ficha de ${product.nombre}`} onClick={() => openProduct(product)} />
+                      <div className="productos-identidad">
+                        <ProductVisual type={product.imagen} color={product.color} small imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} />
+                        <span><strong>{product.nombre}</strong><small>{[product.sku, product.codigoBarra].filter(Boolean).join(' · ')}</small></span>
+                      </div>
+                      {canalesPrecio.map(([canal, precio]) => <span className="productos-columna-precio" key={precio}><small>{canal}</small><strong>{bs(product[precio])}</strong></span>)}
+                      <span className="productos-existencias">{disponibilidad ? <>
+                        <span data-tono={disponibilidad.tiendaVendible > 0 ? 'verde' : undefined}>Tienda {Math.max(0, disponibilidad.tiendaVendible).toLocaleString('es-BO')}</span>
+                        <span data-tono={disponibilidad.almacenVendible > 0 ? 'azul' : undefined}>Almacén {Math.max(0, disponibilidad.almacenVendible).toLocaleString('es-BO')}</span>
+                      </> : <small>{consultaActual?.error ? 'Sin verificar' : 'Consultando…'}</small>}</span>
+                      <ChevronRight className="productos-flecha" size={15} aria-hidden />
+                    </article>
+                  })}
+                </div>
+              </>}
+      {status === 'ready' && total > 0 && <div className="pagination-bar"><span>Página {page} de {totalPages} · {total} productos</span>
+        <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button>
+        <button type="button" aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button>
+      </div>}
+    </section>
     {selected && <Modal title="Ficha del producto" subtitle="Consulta sus precios y disponibilidad." onClose={() => setSelected(null)} wide className="commercial-modal product-detail-modal">
       {featureFlags.supabase && <div className="channel-tabs product-modal-tabs" aria-label="Vista de producto">
         <button type="button" aria-pressed={modalTab === 'general'} className={modalTab === 'general' ? 'active' : ''} onClick={() => setModalTab('general')}><Boxes /><span>Información general</span></button>
