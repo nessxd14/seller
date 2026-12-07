@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { fixture, normalItem, addVtd } from './checkout.fixture'
+import { fixture, normalItem, addVtd, openCartActions } from './checkout.fixture'
 
 test('VTA vinculada habilitada, recuperación y cierre pendiente de Almacén', async ({ page }) => {
   const writes = await fixture(page, { openVtd: true })
@@ -12,6 +12,8 @@ test('VTA vinculada habilitada, recuperación y cierre pendiente de Almacén', a
   await page.reload()
   await expect(page.locator('.grand-total')).toContainText('170,00')
   await page.setViewportSize({ width: 1280, height: 720 })
+  // El carrito crece con sus filas (#190): con el panel de Almacén, el cobro queda al final del scroll.
+  await page.getByRole('button', { name: /Cobrar todo/ }).scrollIntoViewIfNeeded()
   await expect(page.getByRole('button', { name: /Cobrar todo/ })).toBeInViewport()
   await page.screenshot({ path: '.ui-review.local/caja-almacen-operacion.png', fullPage: true })
   await page.getByRole('button', { name: /Cobrar todo/ }).click()
@@ -36,6 +38,7 @@ test('VTA vinculada habilitada, recuperación y cierre pendiente de Almacén', a
 test('solicitar material conserva la operación y permite añadir VTA antes de cobrar', async ({ page }) => {
   const writes=await fixture(page,{products:true})
   await page.goto('/')
+  await openCartActions(page)
   await page.getByRole('button',{name:'Venta directa de almacén',exact:true}).click()
   await page.getByRole('button',{name:'Agregar Material de Almacén QA',exact:true}).click()
   await page.getByRole('button',{name:/Solicitar a Almacén/}).click()
@@ -45,7 +48,7 @@ test('solicitar material conserva la operación y permite añadir VTA antes de c
   await ticket.getByRole('button',{name:'Cerrar',exact:true}).first().click()
   await expect(ticket).toHaveCount(0)
   await expect(page.locator('.caja-almacen-panel')).toContainText('Continúa esta operación')
-  await expect(page.locator('.catalog-chips')).not.toContainText('Material de Almacén QA')
+  await expect(page.locator('.seller-sale-line').filter({hasText:'Material de Almacén QA'})).toHaveCount(0)
   await normalItem(page)
   await expect(page.locator('.grand-total')).toContainText('170,00')
   expect(writes).toHaveLength(1)
