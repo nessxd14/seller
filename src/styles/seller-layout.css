@@ -267,7 +267,7 @@
     box-shadow: 0 11px 34px #27487910;
   }
 
-  .seller-sale-grid > .cart-panel[data-mode="venta"] { height: max(565px, calc(100dvh - 224px)); }
+  .seller-sale-grid > .cart-panel[data-mode="venta"] { max-height: none; }
   .seller-sale .cart-panel.cart-panel-light .cart-header { display: flex; justify-content: flex-start; min-height: 63px; gap: 8px; padding: 9px 13px; }
   .seller-sale .cart-panel .cart-header h2 { line-height: 1.25; margin-inline-start: 0; }
   .seller-sale .cart-panel.cart-panel-light .cart-header h2 b { display: block; margin-top: 2px; font-size: 11px; }
@@ -305,6 +305,7 @@
   .seller-sale .cart-panel.cart-panel-light .cart-toolbar .cart-add-menu > summary { min-height: 29px; border-color: #d6e2f2; background: #eef5ff; color: #1e4089; }
   .seller-line-help { min-width: 0; color: #526279; font-size: 10px; line-height: 1.35; }
   .seller-sale .cart-panel.cart-panel-light .cart-list { flex: 1 1 auto; min-height: 70px; padding-inline: 12px; overscroll-behavior-y: contain; }
+  .seller-sale .cart-panel.cart-panel-light[data-mode="venta"] .cart-list { flex: none; min-height: 0; padding: 0 13px; overflow: visible; }
   .seller-sale .cart-panel .empty-cart { min-height: 125px; }
   .seller-sale .cart-panel .seller-cart-list-start { position: relative; flex: none; height: 0; z-index: 3; }
   .seller-cart-custom {
@@ -419,7 +420,7 @@
 
   @media (max-width: 850px) {
     .seller-sale-grid { grid-template-columns: minmax(0, 1fr); }
-    .seller-sale-grid > .cart-panel, .seller-sale-grid > .cart-panel[data-mode="venta"] { grid-column: 1; grid-row: 2; position: static; height: auto; max-height: none; scroll-margin-top: 10px; }
+    .seller-sale-grid > .cart-panel { grid-column: 1; grid-row: 2; position: static; height: auto; max-height: none; scroll-margin-top: 10px; }
     .seller-sale .cart-panel .seller-cart-list-start { height: 38px; margin: 5px 0 0 12px; }
     .seller-sale .cart-panel .seller-cart-custom { width: 38px; height: 35px; border-radius: 10px; transform: none; }
     .seller-sale .cart-panel .seller-cart-custom svg { opacity: 1; }
@@ -432,7 +433,7 @@
   }
 
   @media (max-height: 655px) {
-    .seller-sale-grid > .cart-panel, .seller-sale-grid > .cart-panel[data-mode="venta"] { position: relative; height: auto; max-height: none; }
+    .seller-sale-grid > .cart-panel { position: relative; height: auto; max-height: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -451,7 +452,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 4px;
+  gap: 5px;
   padding: 8px 7px;
   border-top: 1px solid #dce5f1;
   border-bottom: 0;
@@ -474,7 +475,7 @@
   align-items: start;
   padding: 0;
 }
-.cart-panel.cart-panel-light .seller-sale-line .cart-line-name { font-weight: 750; color: #142033; }
+.pos-root .cart-panel.cart-panel-light .seller-sale-line .cart-line-name { display: block; overflow: visible; font-weight: 750; line-height: 1.4; color: #142033; }
 .cart-panel.cart-panel-light .seller-sale-line .cart-line-meta { gap: 2px 5px; color: #526279; }
 .cart-panel.cart-panel-light .seller-sale-line .cart-line-meta > :not(:first-child):not(.line-equivalence)::before { content: none; }
 .pos-root .cart-panel.cart-panel-light .seller-sale-line .cart-line-row .line-total { width: auto; max-width: 12ch; text-align: end; color: #142033; white-space: normal; overflow-wrap: anywhere; }
@@ -488,6 +489,11 @@
   border: 0;
   border-radius: 5px;
   font-size: 11px;
+}
+@media (min-width: 768px) and (pointer: fine) {
+  .seller-sale .cart-panel.cart-panel-light .seller-sale-line { padding: 10px 0 9px; }
+  .seller-sale .cart-panel.cart-panel-light .seller-sale-line .cart-line-meta { gap: 2px 4px; margin-top: 0; font-size: 10px; line-height: 1.5; }
+  .seller-sale .cart-panel.cart-panel-light .seller-sale-line .price-inline-display { min-height: 15px; padding-block: 0; font-size: inherit; }
 }
 .cart-panel.cart-panel-light .seller-sale-line select.cart-presentacion-select { height: 26px; min-height: 26px; max-width: min(100%, 135px); border: 1px solid #d6e2f2; border-radius: 7px; background-color: #fff; color: #1e4a9d; }
 .seller-line-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px; margin-top: 4px; border-radius: 6px; background: #e7f6ee; color: #176343; font-size: 10px; font-weight: 700; }

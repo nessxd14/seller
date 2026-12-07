@@ -230,6 +230,7 @@ function PosContent() {
         const current = selectedLineId != null ? ids.indexOf(selectedLineId) : -1
         const next = event.key === 'ArrowUp' ? Math.max(0, (current < 0 ? ids.length : current) - 1) : Math.min(ids.length - 1, current + 1)
         setSelectedLineId(ids[next])
+        requestAnimationFrame(() => document.querySelector('.seller-sale .seller-sale-line.cart-item-selected')?.scrollIntoView({ block: 'nearest' }))
       }
       // Línea objetivo de +/-, F4, *, F3: la seleccionada o, si no hay, la última (se
       // resalta antes de actuar). Supr nunca cae a la última: no se borra lo que no se ve.
