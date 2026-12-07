@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Clock3, Lock } from 'lucide-react'
 import { Dialog } from '../primitives/Dialog'
 import { Button } from '../primitives/Button'
@@ -34,6 +35,13 @@ export interface CloseShiftDialogProps {
   canContinue: boolean
   busy?: boolean
   error?: string
+  /** Aviso arriba del paso actual (p. ej. una entrega ya registrada). */
+  notice?: ReactNode
+  /** Contenido extra del paso «Confirmar». */
+  confirmExtra?: ReactNode
+  /** Cuando ya hubo una entrega, el paso 2 no se ofrece. */
+  skipDeliverStep?: boolean
+  backDisabled?: boolean
 }
 
 /** Cierre de turno en tres pasos: Contar → Entregar → Confirmar. */
@@ -45,13 +53,14 @@ export function CloseShiftDialog(p: CloseShiftDialogProps) {
     <Dialog open={p.open} onClose={p.onClose} title="Cerrar turno" subtitle={STEPS[index][2]} icon={Lock} error={p.error}
       onSubmit={() => (p.step === 'confirm' ? p.onConfirm() : p.onNext())}
       footer={<>
-        {p.step === 'count' ? <Button onClick={p.onClose}>Cancelar</Button> : <Button onClick={p.onBack}>Volver</Button>}
+        {p.step === 'count' ? <Button onClick={p.onClose}>Cancelar</Button> : <Button disabled={p.busy || p.backDisabled} onClick={p.onBack}>Volver</Button>}
         {p.step === 'deliver' && <Button onClick={p.onSkipDeliver}>No entrego nada</Button>}
         <Button type="submit" variant="primary" disabled={!p.canContinue || p.busy}>{p.step === 'confirm' ? (p.busy ? 'Cerrando…' : 'Confirmar cierre') : 'Continuar'}</Button>
       </>}>
       <ol className={s.steps} aria-label="Pasos del cierre">
-        {STEPS.map(([key, label], i) => <li key={key} aria-current={key === p.step ? 'step' : undefined}>{i + 1}. {label}</li>)}
+        {STEPS.filter(([key]) => !p.skipDeliverStep || key !== 'deliver').map(([key, label], i) => <li key={key} aria-current={key === p.step ? 'step' : undefined}>{i + 1}. {label}</li>)}
       </ol>
+      {p.notice}
       {p.step === 'count' && <CashCountForm counts={p.counted} onCount={p.onCounted} drawerEmpty={p.drawerEmpty} onDrawerEmpty={p.onDrawerEmpty} totalLabel="Total contado" />}
       {p.step === 'deliver' && <>
         <CashCountForm counts={p.delivered} onCount={p.onDelivered} limits={p.counted} verb="Entregar" hideZero drawerEmpty={false} onDrawerEmpty={() => undefined} totalLabel="Total que entregas" />
@@ -63,6 +72,7 @@ export function CloseShiftDialog(p: CloseShiftDialogProps) {
           {delivered > 0 && <DataPair label={`Entregas a ${p.receiver || '—'}`} value={money(delivered)} />}
         </dl>
         <TotalBand label="Queda en el cajón" value={money(counted - delivered)} />
+        {p.confirmExtra}
       </div>}
     </Dialog>
   )

@@ -74,6 +74,7 @@ export interface BreakdownGroup {
   /** «Mostrador (VTA)», «Ventas directas (VTD)», «Pagos y anticipos de clientes» */
   title: string
   amount: number
-  count: number
+  /** Sin cantidad no se muestra la fila «Cobros registrados». */
+  count?: number
   methods: Array<{ method: string; amount: number }>
 }

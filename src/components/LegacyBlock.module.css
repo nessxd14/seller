@@ -1,0 +1,18 @@
+/* La especificidad extra es para ganarle a `.app-shell.pos-root.seller-shell.module-mode`. */
+.block:global(.app-shell.pos-root.seller-shell.module-mode)[data-seller-legacy] {
+  display: block;
+  width: auto;
+  height: auto;
+  margin-top: 16px;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.block:global(.pos-root.seller-shell)[data-seller-legacy] > :global(.feature-page) {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}

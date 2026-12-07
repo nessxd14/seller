@@ -18,6 +18,8 @@ export interface KitShellProps {
   notify: (message: string) => void
   /** Venta usa la grilla propia; el resto de los módulos lleva `module-mode`. */
   esVenta: boolean
+  /** La pantalla ya es del kit: no se envuelve en las clases anteriores. */
+  pantallaKit?: boolean
   modo: string
   /** Pantalla actual. */
   children: ReactNode
@@ -30,7 +32,7 @@ export interface KitShellProps {
  * estilos y variables de `.app-shell.pos-root.seller-shell`, así que conservan esas clases
  * dentro del marco hasta que cada una pase al kit.
  */
-export function KitShell({ active, onNavigate, isEnabled, user, onOpenShortcuts, onRegistrarPago, onSignOut, notify, esVenta, modo, children, extras }: KitShellProps) {
+export function KitShell({ active, onNavigate, isEnabled, user, onOpenShortcuts, onRegistrarPago, onSignOut, notify, esVenta, pantallaKit, modo, children, extras }: KitShellProps) {
   const { sessionId } = useCashSession()
   const turnoLabel = useTurnoFooterLabel(sessionId)
 
@@ -43,7 +45,7 @@ export function KitShell({ active, onNavigate, isEnabled, user, onOpenShortcuts,
   </>
 
   return <SellerShell
-    flush
+    flush={!pantallaKit}
     active={active as ModuleKey}
     onNavigate={onNavigate}
     isEnabled={isEnabled}
@@ -51,9 +53,11 @@ export function KitShell({ active, onNavigate, isEnabled, user, onOpenShortcuts,
     branch={{ name: 'Sucursal Central', detail: turnoLabel, online: Boolean(sessionId) }}
     topEnd={topEnd}
   >
-    <div className={`${s.legacy} app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-seller-legacy="" data-modo={modo}>
+    {pantallaKit
+      ? <>{children}<div className={`${s.soloExtras} pos-root seller-shell`}>{extras}</div></>
+      : <div className={`${s.legacy} app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-seller-legacy="" data-modo={modo}>
       <div className="workspace">{children}</div>
       {extras}
-    </div>
+    </div>}
   </SellerShell>
 }
