@@ -12,8 +12,7 @@ import { CartItem } from './CartItem'
 import { Modal } from './Modal'
 import { EditCartItemModal } from './EditCartItemModal'
 import { focusPosSearch } from '../lib/focusPosSearch'
-import { UnitOfMeasureField } from './UnitOfMeasureField'
-import { normalizeUnit } from '../domain/sales/unitOfMeasure'
+import { SellerCustomItemDialog } from './SellerCustomItemDialog'
 import { PaymentModal } from './PaymentModal'
 import { TicketPreviewModal } from './TicketPreviewModal'
 import { VtdTicketPreviewModal } from './VtdTicketPreviewModal'
@@ -606,7 +605,8 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       ))}
       {showUndoBar && <div className="cart-undo-bar" role="status"><span>Quitaste <strong>{lastRemoved.item.nombre}</strong></span><button type="button" onClick={() => undoLastRemove()}>Deshacer <kbd>Ctrl+Z</kbd></button></div>}
     </div>
-    {customItemOpen && <CustomItemModal onClose={() => setCustomItemOpen(false)} onAdd={(input) => { addCustomItem(input); setCustomItemOpen(false) }} />}
+    {customItemOpen && <SellerCustomItemDialog title="Agregar ítem personalizado" subtitle="Venta de mostrador · Sin movimiento de inventario"
+      action="Agregar al carrito" onClose={() => setCustomItemOpen(false)} onConfirm={addCustomItem} />}
     {mode === 'traslado' ? (
       <div className="cart-summary cart-summary-traslado">
         <div><span>Líneas</span><strong>{cart.length}</strong></div>
@@ -691,22 +691,4 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
     {anticipoOpen && <AnticipoPago cliente={customer} onClose={() => setAnticipoOpen(false)} notify={notify} />}
     {reviewOpen && <CartReview items={cart} channel={channel} originStock={originStock} customer={customer} subtotal={subtotal} discount={discount} total={total} onClose={() => setReviewOpen(false)} onCheckout={() => { setReviewOpen(false); setPaymentOpen(true) }} />}
   </aside>
-}
-
-// Brief S11 Bloque C: sin producto de catálogo — solo descripción, cantidad y precio.
-function CustomItemModal({ onClose, onAdd }: { onClose: () => void; onAdd: (input: { descripcion: string; cantidad: number; precio: number; unidadMedida: string }) => void }) {
-  const [descripcion, setDescripcion] = useState('')
-  const [cantidad, setCantidad] = useState(1)
-  const [unidadMedida, setUnidadMedida] = useState('UNIDAD')
-  const [precio, setPrecio] = useState(0)
-  const valid = descripcion.trim().length > 0 && cantidad > 0 && precio > 0
-  return <Modal title="Agregar ítem personalizado" subtitle="Sin producto de catálogo — no mueve inventario" onClose={onClose}>
-    <div className="modal-body form-grid">
-      <label className="full">Descripción<input autoFocus value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Ej. Sello de goma a medida" /></label>
-      <label>Cantidad<NumberField min={1} allowDecimals={false} value={cantidad} onCommit={setCantidad} /></label>
-      <label>Unidad de medida<UnitOfMeasureField value={unidadMedida} onChange={setUnidadMedida} /></label>
-      <label>Precio unitario (Bs)<NumberField min={0} step={0.01} value={precio} onCommit={setPrecio} /></label>
-    </div>
-    <footer className="modal-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button><button className="primary-button" disabled={!valid} onClick={() => onAdd({ descripcion: descripcion.trim(), cantidad, precio, unidadMedida: normalizeUnit(unidadMedida) })}>Agregar al carrito</button></footer>
-  </Modal>
 }

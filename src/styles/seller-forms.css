@@ -1,0 +1,96 @@
+.modal.commercial-modal.seller-form-modal {
+  --form-muted: #526279;
+  --line: #dce5f1;
+  --orange: #2563eb;
+  color: #142033;
+  border-color: #dce5f1;
+  background: #f3f6fa;
+  font-family: 'Manrope Variable', sans-serif;
+}
+.modal.seller-form-modal > header { gap: 10px; }
+.seller-form-modal .modal-heading-with-icon { display: flex; align-items: center; min-width: 0; gap: 11px; }
+.seller-form-modal .modal-heading-with-icon > div { min-width: 0; overflow-wrap: anywhere; }
+.seller-form-modal .section-icon { background: #e8f0ff; color: #1e4db4; }
+.modal.seller-form-modal > header > button { width: 44px; height: 44px; background: #eff5ff; color: #1e4db4; }
+.modal.seller-form-modal > .modal-body { padding: 20px; }
+.seller-form-modal .form-grid label, .seller-form-modal .seller-unit-picker > span { color: #142033; font-size: 13px; font-weight: 700; }
+.modal.seller-form-modal :is(.form-grid, .ped-motivo, .ped-campo) :is(input:not([type="checkbox"],[type="radio"]), select, textarea) {
+  min-height: 44px;
+  border-color: #cbd9ed;
+  background-color: #fff;
+  color: #142033;
+  font-size: 16px;
+}
+.seller-form-modal :is(input, button, select, textarea, a):focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.seller-form-modal .modal-actions button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.seller-form-modal .modal-actions .primary-button { background: #2563eb; border: 1px solid #2563eb; box-shadow: none; color: #fff; }
+.seller-form-modal .modal-actions .secondary-button { margin-right: 0; background: #fff; border: 1px solid #d6e2f2; color: #142033; }
+.seller-form-modal .modal-actions .primary-button:disabled { background: #e9edf3; border-color: #e9edf3; color: #526279; opacity: 1; }
+.seller-form-modal :is(.modal-actions, .form-grid) .seller-form-repeat { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #142033; font-size: 13px; }
+.seller-form-repeat input { width: 17px; height: 17px; margin: 0; accent-color: #2563eb; }
+.seller-form-modal .modal-actions .seller-form-repeat { margin-right: auto; }
+.seller-form-destination { min-width: 0; padding: 0; margin: 0; border: 0; }
+.seller-form-hint, .seller-form-error { margin: 0; font-size: 13px; color: #526279; }
+.seller-form-error { padding: 10px; border-radius: 10px; background: #fce9e5; color: #923d34; }
+.seller-form-modal .seller-item-body { display: grid; gap: 14px; }
+.seller-form-modal .seller-form-fields { gap: 10px 12px; }
+.seller-form-total { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 13px; border-radius: 10px; color: #fff; background: #14243c; font-size: 13px; }
+.seller-form-total strong { font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: end; }
+
+.seller-unit-picker { display: grid; gap: 5px; min-width: 0; }
+.seller-unit-trigger { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #cbd9ed; border-radius: 10px; color: #142033; background: #fff; text-align: start; }
+.seller-unit-trigger svg, .seller-unit-search svg, .seller-unit-description > svg { flex: none; color: #1e4db4; }
+.seller-unit-trigger[aria-expanded="true"] { border-color: #2563eb; }
+.seller-unit-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.seller-unit-choices:not([hidden]) { display: grid; gap: 7px; padding: 7px; border: 1px solid #cbd9ed; border-radius: 12px; background: #fff; }
+.seller-form-modal label.seller-unit-search { display: flex; flex-direction: row; align-items: center; gap: 8px; padding-inline: 9px; border: 1px solid #dce5f1; border-radius: 9px; background: #f7faff; }
+.modal.seller-form-modal .seller-unit-search input[type="search"] { flex: 1 1 auto; min-width: 0; border: 0; margin: 0; padding: 4px; background: transparent; box-shadow: none; }
+.seller-form-modal .seller-unit-search input:focus-visible { outline-offset: -3px; }
+.seller-unit-results { max-height: min(177px, 28dvh); overflow: auto; padding: 3px; scrollbar-width: thin; }
+.seller-unit-results h4 { margin: 8px 5px 3px; color: #526279; font-size: 11px; }
+.seller-unit-results p { padding: 6px; font-size: 13px; }
+.seller-unit-results ul { display: grid; gap: 2px; list-style: none; padding: 0; margin: 0; }
+.seller-unit-results li { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
+.seller-unit-option, .seller-unit-info { min-height: 44px; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: #fff; color: #142033; }
+.seller-unit-option { width: 100%; text-align: start; overflow-wrap: anywhere; font-size: 13px; }
+.seller-unit-info { display: grid; width: 44px; place-items: center; color: #1e4db4; }
+.seller-unit-option[aria-pressed="true"], .seller-unit-info[aria-pressed="true"] { border-color: #cbd9ed; background: #eff5ff; color: #1e4db4; }
+.seller-unit-results :is(.seller-unit-option, .seller-unit-info):focus-visible { outline-offset: -3px; }
+.seller-unit-description { display: flex; gap: 7px; align-items: flex-start; padding: 8px 9px; border: 1px solid #dce5f1; border-radius: 9px; background: #eff5ff; color: #142033; font-size: 12px; }
+.seller-unit-description p { margin: 3px 0 0; color: #526279; line-height: 1.4; }
+.seller-unit-legacy { color: #526279; font-size: 12px; }
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .seller-form-modal .form-grid select, .seller-form-modal .form-grid select::picker(select) { appearance: base-select; }
+  .seller-form-modal .form-grid select::picker(select) { max-block-size: min(340px, 50dvh); margin-block: 5px; padding: 5px; border: 1px solid #cbd9ed; border-radius: 11px; color: #142033; background: #fff; box-shadow: 0 10px 30px #142a5033; }
+  .seller-form-modal .form-grid select::picker-icon { color: #1e4db4; }
+  .seller-form-modal .form-grid select:open::picker-icon { rotate: 180deg; }
+  .seller-form-modal .form-grid option { min-height: 36px; padding: 7px 9px; border-radius: 7px; }
+  .seller-form-modal .form-grid option:not(:disabled):is(:hover, :focus-visible, :checked) { background: #eff5ff; color: #1e4db4; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .seller-form-modal :is(.seller-unit-trigger, .seller-unit-option, .seller-unit-info):hover { background: #eff5ff; color: #1e4db4; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seller-form-modal :is(button, input, select, textarea) { transition: color 160ms, background-color 160ms, border-color 160ms, box-shadow 160ms; }
+  .seller-form-modal .seller-unit-trigger svg { transition: transform 160ms; }
+  .seller-form-modal :is(.seller-unit-choices:not([hidden]), .seller-unit-description) { animation: adjunto-entrada 180ms ease-out both; }
+  .seller-form-modal .modal-actions button:not(:disabled):active { transform: translateY(1px) scale(.98); }
+}
+@media (max-width: 520px) {
+  .modal.seller-form-modal > :is(header, .modal-body, .modal-actions) { padding: 12px; }
+  .seller-form-modal .modal-actions .seller-form-repeat { flex-basis: 100%; min-height: 38px; }
+  .seller-form-modal .modal-actions > button { flex: 1 1 auto; }
+}
+
+.seller-order-edit .ped-sesion { background: #14243c; }
+.seller-order-edit .ped-sesion small { color: #d5e4f7; }
+.seller-order-edit .ped-sesion .ped-btn-primario { background: #2563eb; border-color: #2563eb; }
+.seller-order-edit .ped-sesion .ped-btn-primario:disabled { border-color: #8393ab; background: #8393ab; color: #14243c; }
+.seller-order-edit .ped-sesion-acciones { flex-wrap: wrap; }
+.seller-order-edit .ped-tarjeta { border-color: #dce5f1; }
+.seller-order-edit .seller-order-data h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.seller-order-edit .seller-order-data .section-icon { background: #e8f0ff; color: #1e4db4; }
+.seller-order-edit .seller-order-data .ped-campo-etiqueta { color: #526279; font-size: 12px; text-transform: none; letter-spacing: 0; }
+.seller-order-edit .seller-order-data :is(input, select) { min-height: 44px; border-color: #cbd9ed; color: #142033; font-size: 16px; }
+.seller-order-edit :is(button, input, select):focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }

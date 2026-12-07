@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ellipsis, Lock, PackagePlus, TriangleAlert, X } from 'lucide-react'
+import { ClipboardCheck, Ellipsis, FileText, Lock, PackagePlus, TriangleAlert, X } from 'lucide-react'
 import { NumberField } from '../../../components/NumberField'
 import { PrecioBajoAviso } from '../../../components/PrecioBajoAviso'
 import { ProductQuickAdd } from '../../../components/ProductQuickAdd'
@@ -280,12 +280,12 @@ export function EditarPedidoView({ pedidoId, notify, onGuardado }: {
   const datos = resultado.datos
   const chips = cambios.flatMap((cambio) => (cambio.op === 'agregar' && cambio.producto_id != null ? [{ productId: cambio.producto_id, nombre: cambio.nombre ?? 'Producto', cantidad: cambio.cantidad_presentacion }] : []))
 
-  return <FeatureShell className="orders-page ped-edicion" eyebrow="PEDIDOS" title={`Editar ${pedido.numero}`} subtitle={`${pedido.cliente_nombre} · versión ${pedido.version}`}>
+  return <FeatureShell className="orders-page ped-edicion seller-order-edit" eyebrow="PEDIDOS" title={`Editar ${pedido.numero}`} subtitle={`${pedido.cliente_nombre} · versión ${pedido.version}`}>
     <div className="ped-sesion" role="region" aria-label="Sesión de edición">
-      <div><strong>Editando {pedido.numero}</strong><small>Basado en la versión {pedido.version} · nada se guarda hasta que confirmes</small></div>
+      <div><strong>Sesión de edición</strong><small>Los cambios se guardan al confirmar la revisión.</small></div>
       <div className="ped-sesion-acciones">
         <button type="button" className="ped-btn ped-btn-contorno" onClick={descartar}>Descartar</button>
-        <button type="button" className="ped-btn ped-btn-primario" disabled={!puedeRevisar} onClick={() => setConfirmando(true)}>Revisar cambios ({cambios.length})</button>
+        <button type="button" className="ped-btn ped-btn-primario" disabled={!puedeRevisar} onClick={() => setConfirmando(true)}><ClipboardCheck aria-hidden /> Revisar cambios ({cambios.length})</button>
       </div>
     </div>
     {resultado.errores.length > 0 && <ul className="ped-errores" role="alert">{resultado.errores.map((error, i) => <li key={i}><TriangleAlert aria-hidden />{error.texto}</li>)}</ul>}
@@ -326,17 +326,17 @@ export function EditarPedidoView({ pedidoId, notify, onGuardado }: {
             </li>)}
           </ul>}
         </section>
-        <section className="ped-tarjeta">
-          <h4>Datos del pedido</h4>
+        <section className="ped-tarjeta seller-order-data" aria-labelledby="seller-order-data-title">
+          <h4 id="seller-order-data-title"><span className="section-icon"><FileText aria-hidden /></span>Datos del pedido</h4>
           <div className="ped-datos">
+            <label className="ped-campo"><span className="ped-campo-etiqueta">Asunto del pedido</span>
+              <input value={datos.referencia ?? ''} onChange={(e) => setDatos({ ...datos, referencia: e.target.value || null })} placeholder="Ej. Material de oficina" />
+            </label>
             <label className="ped-campo"><span className="ped-campo-etiqueta">Descuento general (Bs)</span>
               <NumberField ariaLabel="Descuento general" min={0} step={0.01} value={datos.descuento_general} onCommit={(valor) => setDatos({ ...datos, descuento_general: valor })} />
             </label>
             <label className="ped-campo"><span className="ped-campo-etiqueta">Condición de pago</span>
               <select value={datos.condicion_pago ?? ''} onChange={(e) => setDatos({ ...datos, condicion_pago: (e.target.value || null) as 'CONTADO' | 'CREDITO' | null })}><option value="">Sin especificar</option><option value="CONTADO">Contado</option><option value="CREDITO">Crédito</option></select>
-            </label>
-            <label className="ped-campo"><span className="ped-campo-etiqueta">Referencia</span>
-              <input value={datos.referencia ?? ''} onChange={(e) => setDatos({ ...datos, referencia: e.target.value || null })} placeholder="Asunto del pedido" />
             </label>
           </div>
           <div className="ped-cliente">

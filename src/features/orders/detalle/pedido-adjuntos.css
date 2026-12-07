@@ -296,8 +296,8 @@ ul.ped-adjunto-error { padding-left: 18px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .modal-backdrop:has(> .ped-adjunto-bandeja) { animation: adjunto-velo 200ms ease-out; }
-  .modal-backdrop > .ped-adjunto-bandeja { animation: adjunto-entrada 245ms cubic-bezier(.2,.7,.25,1); }
+  .modal-backdrop:has(> :is(.ped-adjunto-bandeja, .seller-form-modal)) { animation: adjunto-velo 200ms ease-out; }
+  .modal-backdrop > :is(.ped-adjunto-bandeja, .seller-form-modal) { animation: adjunto-entrada 245ms cubic-bezier(.2,.7,.25,1); }
   .ped-adjunto-bandeja :is(button, summary, .ped-adjunto-zona, .ped-adjunto-zona-grafico span:last-child) { transition: background-color 160ms, border-color 160ms, box-shadow 160ms, transform 160ms; }
   .ped-adjunto-bandeja :is(button:not(:disabled), summary):active { transform: translateY(1px) scale(.98); }
   .ped-adjunto-bandeja :is(button, summary) svg { transition: transform 160ms; }

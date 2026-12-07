@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackageCheck, PackagePlus, Paperclip, Trash2, Truck, XCircle, RotateCcw, FileDown, ClipboardList, List, Store, Boxes, CircleDollarSign, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, HandCoins, PackageCheck, PackagePlus, Paperclip, Trash2, Truck, XCircle, RotateCcw, FileDown, ClipboardList, List, Store, Boxes, CircleDollarSign, RefreshCw, Ban } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useId, type FormEvent } from 'react'
 import type { OrderView, OrderWorkflowStatus, WorkflowLine } from '../../application/shared/models'
 import { authSessionProvider, cashService, orderService, pedidoAdjuntosRepository, pedidoEdicionService, productRepository, sensitiveOperations } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
@@ -321,19 +321,14 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
     }
   }
   const registerAdvance = async (amountCents: number, method: PosPaymentMethodExt, destino: CobroDestino | null) => {
-    if (!selected || !sessionId) return
-    try {
-      const resultado = await sensitiveOperations.ejecutarIdempotente('register_payment', advanceOperationId, JSON.stringify([selected.id, amountCents, method, sessionId]), key => cashService.registerAdvance(selected.id, amountCents, method, sessionId, key))
-      await aplicarDestinoCobro(destino, resultado?.movementId, notify)
-      setAdvanceOperationId(crypto.randomUUID())
-      setAdvanceOpen(false)
-      notify('Anticipo registrado')
-    } catch (error) {
-      // PT422: el servidor rechaza un anticipo mayor al pedido si el cliente tiene otros pedidos abiertos; se muestra su mensaje.
-      notify(error instanceof Error ? error.message : 'No se pudo registrar el anticipo')
-      return
-    }
-    setAdvances(await cashService.getAdvancesForOrder(selected.id))
+    if (!selected || !sessionId) throw new Error('No hay una sesión de caja activa para registrar el anticipo.')
+    const resultado = await sensitiveOperations.ejecutarIdempotente('register_payment', advanceOperationId, JSON.stringify([selected.id, amountCents, method, sessionId]), key => cashService.registerAdvance(selected.id, amountCents, method, sessionId, key))
+    await aplicarDestinoCobro(destino, resultado?.movementId, notify)
+    setAdvanceOperationId(crypto.randomUUID())
+    setAdvanceOpen(false)
+    notify('Anticipo registrado')
+    try { setAdvances(await cashService.getAdvancesForOrder(selected.id)) }
+    catch { notify('El anticipo se registró. Actualiza el pedido para consultar los pagos.') }
     refreshCobros()
   }
   // El mensaje distingue MISMA_PARTIDA de PARTIDA_HIJA: una entrega nueva nace cuando el
@@ -619,7 +614,7 @@ export function OrdersPage({ notify, canDispatch = true, readOnly = false }: { n
       {<><h3>Anticipos</h3>{advances.length ? <div className="timeline">{advances.map((advance) => <div key={advance.id}><HandCoins /><span><strong>{formatMoney(money(advance.amountCents))} · {advance.method ? (metodoPagoLabel[advance.method] ?? advance.method) : '—'}</strong><small>{new Date(advance.at).toLocaleString('es-BO')}</small></span></div>)}</div> : <FeatureState type="empty" text="Sin anticipos registrados" />}{featureFlags.supabase && !sessionId && <p className="mock-note">Caja cerrada — abrí la caja para poder registrar un anticipo.</p>}</>}
     </div>{pedidoFooter}</Modal>}
     {balanceOpen && selected && selected.customerId && sessionId && <SaldoPedidoModal key={selected.id} pedidoId={selected.id} clienteId={selected.customerId} numero={selected.number} sesionId={sessionId} onClose={() => setBalanceOpen(false)} onSuccess={() => { setBalanceOpen(false); notify('Saldo a favor aplicado al pedido'); void cashService.getAdvancesForOrder(selected.id).then(setAdvances) }} />}
-    {advanceOpen && selected && <AdvanceModal onClose={()=>setAdvanceOpen(false)} onConfirm={registerAdvance}/>}
+    {advanceOpen && selected && <AdvanceModal orderNumber={selected.number} onClose={()=>setAdvanceOpen(false)} onConfirm={registerAdvance}/>}
     {addItemsOpen && selected && <AddItemsModal orderNumber={selected.number} channel={selected.channel} onClose={()=>setAddItemsOpen(false)} onConfirm={submitAddItems}/>}
     {reasonModal && <ReasonModal action={reasonModal.action} orderNumber={reasonModal.order.number} onClose={()=>setReasonModal(null)} onConfirm={confirmReason}/>}
     {/* Brief "documentos diferenciados": la nota de entrega es un documento propio del
@@ -645,9 +640,9 @@ function ReasonModal({ action, orderNumber, onClose, onConfirm }: { action: 'can
   const title = action === 'cancel' ? 'Anular pedido' : 'Restaurar pedido'
   const valid = motivo.trim().length > 0 && confirmed
   const submit = async () => { setSaving(true); try { await onConfirm(motivo.trim()) } finally { setSaving(false) } }
-  return <Modal title={title} subtitle={orderNumber} onClose={onClose} className="commercial-modal"><div className="modal-body form-grid">
-    <label className="full">Motivo<textarea rows={3} autoFocus placeholder={action === 'cancel' ? 'Ej. cliente canceló el pedido' : 'Ej. anulación por error, se repone'} value={motivo} onChange={(e)=>setMotivo(e.target.value)}/></label>
-    <label className="full custom-modal-add-another"><input type="checkbox" checked={confirmed} onChange={(e)=>setConfirmed(e.target.checked)}/> {action === 'cancel' ? `Confirmo que quiero anular ${orderNumber}` : `Confirmo que quiero restaurar ${orderNumber}`}</label>
+  return <Modal title={title} titleIcon={action === 'cancel' ? Ban : RotateCcw} subtitle={orderNumber} onClose={() => { if (!saving) onClose() }} className="commercial-modal seller-form-modal"><div className="modal-body form-grid">
+    <label className="full">Motivo<textarea rows={3} autoFocus disabled={saving} placeholder={action === 'cancel' ? 'Ej. cliente canceló el pedido' : 'Ej. anulación por error, se repone'} value={motivo} onChange={(e)=>setMotivo(e.target.value)}/></label>
+    <label className="full seller-form-repeat"><input type="checkbox" disabled={saving} checked={confirmed} onChange={(e)=>setConfirmed(e.target.checked)}/> {action === 'cancel' ? `Confirmo que quiero anular ${orderNumber}` : `Confirmo que quiero restaurar ${orderNumber}`}</label>
   </div><footer className="modal-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button><button className={action === 'cancel' ? 'danger-button' : 'primary-button'} disabled={!valid || saving} onClick={()=>void submit()}>{title}</button></footer></Modal>
 }
 
@@ -656,16 +651,46 @@ function ReasonModal({ action, orderNumber, onClose, onConfirm }: { action: 'can
 const metodoAnticipoLabels: Record<PosPaymentMethodExt, string> = { cash: 'Efectivo', qr: 'QR', deposit: 'Depósito', transfer: 'Transferencia', sigep: 'SIGEP', check: 'Cheque' }
 const metodoAnticipoOrder: PosPaymentMethodExt[] = ['cash', 'qr', 'deposit', 'transfer', 'sigep', 'check']
 
-export function AdvanceModal({onClose,onConfirm}:{onClose:()=>void;onConfirm:(amountCents:number,method:PosPaymentMethodExt,destino:CobroDestino|null)=>void}) {
-  const [amount,setAmount]=useState(0)
-  const [method,setMethod]=useState<PosPaymentMethodExt|null>(null)
+export function AdvanceModal({ orderNumber, onClose, onConfirm }: {
+  orderNumber?: string
+  onClose: () => void
+  onConfirm: (amountCents: number, method: PosPaymentMethodExt, destino: CobroDestino | null) => void | Promise<void>
+}) {
+  const formId = useId()
+  const [amount, setAmount] = useState('')
+  const [method, setMethod] = useState<PosPaymentMethodExt | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const { esEncargado, destino, setDestino } = useCobroDestino()
-  const valid = amount > 0 && method !== null && !destinoPendiente(esEncargado, method, destino)
-  return <Modal title="Registrar anticipo" subtitle="Registra el importe recibido y su método de pago." onClose={onClose} className="commercial-modal"><div className="modal-body form-grid">
-    <label className="full">Monto (Bs)<NumberField autoFocus min={0} step={0.01} value={amount/100} onCommit={(bs)=>setAmount(Math.round(bs*100))}/></label>
-    <label className="full">Método<select value={method ?? ''} onChange={(e)=>{ setMethod((e.target.value || null) as PosPaymentMethodExt | null); setDestino(null) }}><option value="" disabled>Elige un método…</option>{metodoAnticipoOrder.map((m) => <option key={m} value={m}>{metodoAnticipoLabels[m]}</option>)}</select></label>
-    {destinoObligatorio(esEncargado, method) && <CobroDestinoField value={destino} onChange={setDestino} />}
-  </div><footer className="modal-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button><button className="primary-button" disabled={!valid} onClick={()=>{ if (method) onConfirm(amount,method,destinoObligatorio(esEncargado, method) ? destino : null) }}>Confirmar</button></footer></Modal>
+  const cents = Math.round(Number(amount) * 100)
+  const valid = Number.isSafeInteger(cents) && cents > 0 && Math.abs(Number(amount) * 100 - cents) < 0.000001 &&
+    method !== null && !destinoPendiente(esEncargado, method, destino)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!valid || !method || saving) return
+    setSaving(true)
+    setError('')
+    try { await onConfirm(cents, method, destinoObligatorio(esEncargado, method) ? destino : null) }
+    catch (err) { setError(err instanceof Error ? err.message : 'No se pudo registrar el anticipo') }
+    finally { setSaving(false) }
+  }
+  return <Modal title="Registrar anticipo" titleIcon={HandCoins} subtitle={orderNumber} onClose={() => { if (!saving) onClose() }}
+    className="commercial-modal seller-form-modal">
+    <form id={formId} className="modal-body form-grid seller-form-fields" onSubmit={(event) => void submit(event)}>
+      <label>Monto (Bs)<input autoFocus type="number" inputMode="decimal" required min="0.01" step="0.01" placeholder="0,00"
+        disabled={saving} value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+      <label>Método<select required disabled={saving} value={method ?? ''} onChange={(e) => {
+        setMethod((e.target.value || null) as PosPaymentMethodExt | null)
+        setDestino(null)
+      }}><option value="" disabled>Elige un método…</option>{metodoAnticipoOrder.map((m) => <option key={m} value={m}>{metodoAnticipoLabels[m]}</option>)}</select></label>
+      {destinoObligatorio(esEncargado, method) && <fieldset className="full seller-form-destination" disabled={saving}><CobroDestinoField value={destino} onChange={setDestino} /></fieldset>}
+      {error && <p className="full seller-form-error" role="alert">{error}</p>}
+    </form>
+    <footer className="modal-actions">
+      <button type="button" className="secondary-button" disabled={saving} onClick={onClose}>Cancelar</button>
+      <button type="submit" form={formId} className="primary-button" disabled={!valid || saving}><CheckCircle2 aria-hidden /> {saving ? 'Registrando…' : 'Confirmar'}</button>
+    </footer>
+  </Modal>
 }
 
 // Brief S-I: mismo selector de productos que la cotización (ProductQuickAdd) para armar
@@ -721,7 +746,7 @@ function AddItemsModal({ orderNumber, channel, onClose, onConfirm }: {
   const valid = lines.length > 0
   const submit = async () => { setSaving(true); try { await onConfirm(lines, motivo.trim()) } finally { setSaving(false) } }
 
-  return <Modal title="Agregar productos al pedido" subtitle={`${orderNumber} · ${channelNames[channel] ?? 'Retail'}`} onClose={onClose} className="commercial-modal"><div className="modal-body form-grid">
+  return <Modal title="Agregar productos al pedido" titleIcon={PackagePlus} subtitle={`${orderNumber} · ${channelNames[channel] ?? 'Retail'}`} onClose={() => { if (!saving) onClose() }} className="commercial-modal seller-form-modal"><div className="modal-body form-grid">
     <div className="full">
       {searchError && <p className="field-error" role="alert">{searchError}</p>}
       <ProductQuickAdd
@@ -749,19 +774,19 @@ function AddItemsModal({ orderNumber, channel, onClose, onConfirm }: {
 function DeletePedidoModal({ orderNumber, check, onClose, onConfirm }: { orderNumber: string; check: PuedeEliminarsePedido | null; onClose: () => void; onConfirm: (motivo: string) => void | Promise<void> }) {
   const [motivo, setMotivo] = useState('')
   const [saving, setSaving] = useState(false)
-  if (!check) return <Modal title="Eliminar pedido" subtitle={orderNumber} onClose={onClose}><div className="modal-body"><FeatureState type="loading" text="Consultando si se puede eliminar" /></div></Modal>
+  if (!check) return <Modal title="Eliminar pedido" titleIcon={Trash2} subtitle={orderNumber} onClose={onClose} className="commercial-modal seller-form-modal"><div className="modal-body"><FeatureState type="loading" text="Consultando si se puede eliminar" /></div></Modal>
   // domain/orders/deletionDecision.ts: mismo mapeo jsonb -> decisión de UI que se testea
   // sin red — acá solo se renderiza el resultado.
   const decision = decidirEliminacionPedido(check)
   if (decision.kind === 'blocked') {
-    return <Modal title="No se puede eliminar" subtitle={orderNumber} onClose={onClose}>
+    return <Modal title="No se puede eliminar" titleIcon={AlertTriangle} subtitle={orderNumber} onClose={onClose} className="commercial-modal seller-form-modal">
       <div className="modal-body"><p>{decision.reason}</p></div>
       <footer className="modal-actions"><button className="secondary-button" onClick={onClose}>Cerrar</button></footer>
     </Modal>
   }
   const valid = motivo.trim().length > 0
   const submit = async () => { setSaving(true); try { await onConfirm(motivo.trim()) } finally { setSaving(false) } }
-  return <Modal title="Eliminar pedido" subtitle={orderNumber} onClose={onClose}>
+  return <Modal title="Eliminar pedido" titleIcon={Trash2} subtitle={orderNumber} onClose={onClose} className="commercial-modal seller-form-modal">
     <div className="modal-body form-grid">
       <p className="full">Se va a eliminar el pedido {orderNumber} ({check.lineas} línea{check.lineas === 1 ? '' : 's'}, sin despachos). Esta acción no se puede deshacer.</p>
       <label className="full">Motivo<textarea rows={3} autoFocus placeholder="Ej. pedido duplicado por error" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
