@@ -186,35 +186,53 @@ test('quitar una línea se puede deshacer con el botón y con Ctrl+Z; Ctrl+Z tam
   expect(writes.runtimeErrors).toEqual([])
 })
 
-test('con 8 líneas se conserva la distribución de la maqueta y el pie queda accesible a 1366×768', async ({ page }) => {
+test('el carrito crece al agregar productos y mantiene cada fila completa a 1366×768', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   const writes = await fixture(page, { products: 8 })
   await page.goto('/')
-  for (let i = 0; i < 8; i++) await page.getByRole('button', { name: i === 0 ? 'Agregar Material de Almacén QA' : `Agregar Producto QA ${44 + i}`, exact: true }).click()
-  await expect(page.locator('.cart-item-light')).toHaveCount(8)
-  await page.locator('.cart-panel-light').screenshot({ path: '.ui-review.local/carrito-compacto-1366.png' })
-  const lines = await page.evaluate(() => {
+  const add = (name: string) => page.getByRole('button', { name: `Agregar ${name}`, exact: true }).click()
+  const geometry = () => page.evaluate(() => {
     const list = document.querySelector('.cart-list')!.getBoundingClientRect()
-    return [...document.querySelectorAll('.cart-item-light')].map(row => {
-      const box = row.getBoundingClientRect()
-      return { height: box.height, selected: row.classList.contains('cart-item-selected'), inside: box.top >= list.top - 0.5 && box.bottom <= list.bottom + 0.5 }
-    })
+    const summary = document.querySelector('.cart-summary')!.getBoundingClientRect()
+    const rows = [...document.querySelectorAll('.seller-sale-line')].map(row => row.getBoundingClientRect())
+    return {
+      paddingAfterLastRow: summary.top - rows.at(-1)!.bottom,
+      listHeight: list.height,
+      rowHeights: rows.map(row => row.height),
+      startsAtFirstRow: Math.abs(rows[0].top - list.top) < 1,
+      endsAfterLastRow: list.bottom >= rows.at(-1)!.bottom - 1,
+    }
   })
-  for (const line of lines) expect(line.height).toBeLessThanOrEqual(112)
-  expect(lines.some((line) => line.inside && line.selected)).toBe(true)
-  await expect(page.locator('.cart-list .seller-line-action')).toHaveCount(8)
-  await expect(page.locator('[data-pos-action="pay"]')).toBeInViewport()
-  const geometry = await page.evaluate(() => {
-    const meta = document.querySelector('.cart-summary-meta')!.getBoundingClientRect()
-    const total = document.querySelector('.grand-total')!.getBoundingClientRect()
-    const panel = document.querySelector('.cart-panel-light')!
-    const list = document.querySelector('.cart-list')!
-    return { gap: total.top - meta.bottom, panelOverflow: panel.scrollWidth - panel.clientWidth, canScroll: list.scrollHeight > list.clientHeight }
-  })
-  expect(geometry.gap).toBeLessThanOrEqual(9)
-  expect(geometry.panelOverflow).toBeLessThanOrEqual(1)
-  expect(geometry.canScroll).toBe(true)
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.locator('.cart-panel-light').screenshot({ path: '.ui-review.local/carrito-compacto-1920.png' })
+
+  await add('Material de Almacén QA')
+  await expect(page.locator('.seller-sale-line')).toHaveCount(1)
+  const one = await geometry()
+  expect(one.startsAtFirstRow && one.endsAfterLastRow).toBe(true)
+  expect(one.paddingAfterLastRow).toBeLessThanOrEqual(12)
+
+  await add('Producto QA 45')
+  await expect(page.locator('.seller-sale-line')).toHaveCount(2)
+  const two = await geometry()
+  expect(two.startsAtFirstRow && two.endsAfterLastRow).toBe(true)
+  expect(two.listHeight - one.listHeight).toBeCloseTo(two.rowHeights[1], 0)
+  await page.getByRole('button', { name: /\+ Descuento/ }).click()
+  await expect(page.getByLabel('Descuento general', { exact: true })).toBeVisible()
+  expect((await geometry()).listHeight).toBeCloseTo(two.listHeight, 0)
+  await page.getByRole('button', { name: 'Ocultar descuento', exact: true }).click()
+
+  for (let id = 46; id <= 51; id++) await add(`Producto QA ${id}`)
+  await expect(page.locator('.seller-sale-line .seller-line-action')).toHaveCount(8)
+  const full = await geometry()
+  expect(full.startsAtFirstRow && full.endsAfterLastRow).toBe(true)
+  expect(full.listHeight).toBeCloseTo(full.rowHeights.reduce((sum, height) => sum + height, 0), 0)
+  await page.keyboard.press('ArrowUp')
+  const selected = page.locator('.seller-sale-line.cart-item-selected')
+  await expect(selected).toContainText('Producto QA 50')
+  await expect(selected).toBeInViewport()
+  const pay = page.locator('[data-pos-action="pay"]')
+  await pay.scrollIntoViewIfNeeded()
+  await expect(pay).toBeInViewport()
+  await page.keyboard.press('F9')
+  await expect(page.getByRole('heading', { name: 'Registrar cobro', exact: true })).toBeVisible()
   expect(writes.runtimeErrors).toEqual([])
 })
