@@ -9,7 +9,7 @@ import { Button } from '../primitives/Button'
 import { Segmented, SelectField, type Option } from '../primitives/Inputs'
 import { money, plural } from '../format'
 import { DataPair } from '../primitives/Display'
-import { EndCell, LineItems, MainCell, MetricsRow, StatusTiles, TableList, TrayLayout, TrayPanel } from '../shared/Tray'
+import { EndCell, LineItems, MainCell, MetricsRow, StatusTiles, StackCell, TableList, TrayLayout, TrayPanel } from '../shared/Tray'
 import { CHANNEL_TONE, ONLINE_STAGES, STATUS_TONE, type OnlineOrder, type OrderChannel, type OrderRecord } from './types'
 import s from './Pedidos.module.css'
 
@@ -29,7 +29,7 @@ export interface OrderFilters {
   onlyIssues: boolean
 }
 
-export interface PedidosViewProps {
+export interface PedidosBaseProps {
   tab: OrdersTab
   onTab: (t: OrdersTab) => void
   syncLabel: string
@@ -37,7 +37,16 @@ export interface PedidosViewProps {
   headerExtra?: ReactNode
   /* Pedidos (Todos/Retail/Wholesale) */
   orders: OrderRecord[]
-  metrics: { orders: number; withIssues: number; onlineToVerify: number }
+  metrics: { orders: number | string; withIssues: number | string; onlineToVerify: number | string }
+  /** Rótulo y destino de la tercera cifra cuando no es la de pagos online. */
+  verifyMetric?: { label: string; onClick: () => void }
+  sortOptions?: Option[]
+  extraFilters?: ReactNode
+  showIssuesFilter?: boolean
+  rowLabel?: (order: OrderRecord) => string
+  emptyState?: ReactNode
+  /** Contenido de la pestaña Documentos del resumen cuando la lista no trae los archivos. */
+  summaryDocuments?: ReactNode
   filters: OrderFilters
   onFilters: (patch: Partial<OrderFilters>) => void
   statusOptions: Option[]
@@ -48,11 +57,14 @@ export interface PedidosViewProps {
   onSummaryTab: (t: SummaryTab) => void
   onOpenDetail: (id: string) => void
   onAttach: (id: string) => void
-  onAdvance: (id: string) => void
-  onEdit: (id: string) => void
-  onPrint: (id: string) => void
+  onAdvance?: (id: string) => void
+  onEdit?: (id: string) => void
+  onPrint?: (id: string) => void
   onReviewIssues: (id: string) => void
-  /* Online */
+}
+
+/** Pestaña Online: sin estas props no se ofrece. */
+export interface PedidosOnlineProps {
   online: OnlineOrder[]
   onlineMetrics: { toVerify: number; expiring: number; inWarehouse: number; ready: number }
   onlineView: 'list' | 'board'
@@ -66,6 +78,9 @@ export interface PedidosViewProps {
   onAdvanceOnline: (id: string) => void
 }
 
+export type PedidosViewProps = PedidosBaseProps & Partial<PedidosOnlineProps>
+type OnlineSectionProps = PedidosBaseProps & PedidosOnlineProps
+
 const TABS = [
   { key: 'all' as const, label: 'Todos', icon: List }, { key: 'online' as const, label: 'Online', icon: Globe },
   { key: 'retail' as const, label: 'Retail', icon: Store }, { key: 'wholesale' as const, label: 'Wholesale', icon: Boxes },
@@ -73,7 +88,8 @@ const TABS = [
 
 /** Pedidos: bandeja con resumen rápido; en la pestaña Online, lista o tablero con verificación de pagos. */
 export function PedidosView(p: PedidosViewProps) {
-  const online = p.tab === 'online'
+  const hasOnline = p.online !== undefined
+  const online = hasOnline && p.tab === 'online'
   return (
     <>
       <PageHeader title={online ? 'Pedidos Online' : 'Pedidos'} description="Seguimiento de pedidos, despacho y cobros." actions={
@@ -81,14 +97,14 @@ export function PedidosView(p: PedidosViewProps) {
           <div className={s.sync}>{online ? 'WhatsApp · demo' : p.syncLabel}<Button size="lg" icon={RefreshCw} onClick={p.onRefresh}>{online ? 'Actualizar pedidos' : 'Actualizar cobros'}</Button></div>
           {p.headerExtra}
         </div>} />
-      <Segmented className={s.channels} label="Canal" value={p.tab} onChange={p.onTab} items={TABS} />
-      {online ? <OnlineSection {...p} /> : <OrdersSection {...p} />}
+      <Segmented className={s.channels} label="Canal" value={p.tab} onChange={p.onTab} items={TABS.filter((t) => hasOnline || t.key !== 'online')} />
+      {online ? <OnlineSection {...(p as OnlineSectionProps)} /> : <OrdersSection {...p} />}
     </>
   )
 }
 
 /* ============================ Pedidos ============================ */
-function OrdersSection(p: PedidosViewProps) {
+function OrdersSection(p: PedidosBaseProps) {
   const order = p.orders.find((o) => o.id === p.selectedId)
   const f = p.filters
   return (
@@ -96,7 +112,7 @@ function OrdersSection(p: PedidosViewProps) {
       <MetricsRow>
         <MetricCard icon={ClipboardList} value={p.metrics.orders} label="Pedidos" />
         <MetricCard icon={TriangleAlert} tone="amber" value={p.metrics.withIssues} label="Con avisos de almacén" onClick={() => p.onFilters({ onlyIssues: true })} />
-        <MetricCard icon={Coins} tone="violet" value={p.metrics.onlineToVerify} label="Pagos online por verificar" onClick={() => p.onTab('online')} />
+        <MetricCard icon={Coins} tone="violet" value={p.metrics.onlineToVerify} label={p.verifyMetric?.label ?? 'Pagos online por verificar'} onClick={p.verifyMetric?.onClick ?? (() => p.onTab('online'))} />
       </MetricsRow>
       <TrayLayout variant="wide" side={order ? <OrderSummary order={order} {...p} /> : <Surface><EmptyState icon={ClipboardList} title="Elige un pedido" /></Surface>}>
         <TrayPanel title="Bandeja de pedidos" footer={<span>{plural(p.orders.length, 'pedido')}</span>}
@@ -104,45 +120,54 @@ function OrdersSection(p: PedidosViewProps) {
           filters={<>
             <SelectField autoWidth aria-label="Estado" options={p.statusOptions} value={f.status} onChange={(e) => p.onFilters({ status: e.target.value })} />
             <SelectField autoWidth aria-label="Cobro" options={p.paymentOptions} value={f.payment} onChange={(e) => p.onFilters({ payment: e.target.value })} />
-            <SelectField autoWidth aria-label="Orden" options={[{ value: 'activity', label: 'Reciente' }, { value: 'number', label: 'Número' }, { value: 'total', label: 'Total' }]} value={f.sort} onChange={(e) => p.onFilters({ sort: e.target.value })} />
-            <Button size="lg" icon={TriangleAlert} aria-pressed={f.onlyIssues} variant={f.onlyIssues ? 'soft' : 'default'} onClick={() => p.onFilters({ onlyIssues: !f.onlyIssues })}>Con avisos</Button>
+            <SelectField autoWidth aria-label="Orden" options={p.sortOptions ?? [{ value: 'activity', label: 'Reciente' }, { value: 'number', label: 'Número' }, { value: 'total', label: 'Total' }]} value={f.sort} onChange={(e) => p.onFilters({ sort: e.target.value })} />
+            {p.showIssuesFilter !== false && <Button size="lg" icon={TriangleAlert} aria-pressed={f.onlyIssues} variant={f.onlyIssues ? 'soft' : 'default'} onClick={() => p.onFilters({ onlyIssues: !f.onlyIssues })}>Con avisos</Button>}
+            {p.extraFilters}
           </>}>
-          <TableList label="Pedidos" rows={p.orders} rowKey={(o) => o.id} selectedKey={p.selectedId} onSelect={(o) => p.onSelect(o.id)}
+          <TableList label="Pedidos" rows={p.orders} rowKey={(o) => o.id} selectedKey={p.selectedId} onSelect={(o) => p.onSelect(o.id)} rowLabel={p.rowLabel}
             template="minmax(0,1.6fr) minmax(110px,.8fr) minmax(110px,.9fr) minmax(100px,.8fr) 40px"
             columns={[{ label: 'Pedido / cliente' }, { label: 'Canal', hideSm: true }, { label: 'Estado' }, { label: 'Total', align: 'end' }, { label: <Paperclip className={s.attachHead} aria-label="Documentos" />, align: 'end', hideSm: true }]}
             cells={(o) => [
-              <MainCell title={o.customer} subtitle={`${o.id} · ${o.date}`} />,
+              <MainCell title={o.customer} subtitle={`${o.number ?? o.id} · ${o.date}`} />,
               <ChannelBadge channel={o.channel} />,
-              <Badge tone={STATUS_TONE[o.status]} icon={o.issues.length ? TriangleAlert : undefined}>{o.status}</Badge>,
+              <StackCell>
+                <Badge tone={o.statusTone ?? STATUS_TONE[o.status]} icon={o.issues.length ? TriangleAlert : undefined}>{o.status}</Badge>
+                {o.warning && <span title={o.warning.title}><Badge tone="amber" icon={TriangleAlert}>{o.warning.label}</Badge></span>}
+              </StackCell>,
               <EndCell value={o.total == null ? '—' : money(o.total)} note={o.payment.label} />,
-              <Button size="sm" className={s.attach} icon={Paperclip} aria-label={`Documentos de ${o.id}`} onClick={(e) => { e.stopPropagation(); p.onAttach(o.id) }}>{o.documents.length || ''}</Button>,
+              o.canAttach === false ? <span /> : <Button size="sm" className={s.attach} icon={Paperclip} aria-label={o.attachLabel ?? `Documentos de ${o.id}`} onClick={(e) => { e.stopPropagation(); p.onAttach(o.id) }}>{(o.documentCount ?? o.documents.length) || ''}</Button>,
             ]}
-            empty={<EmptyState icon={ClipboardList} title="Sin pedidos para estos filtros" />} />
+            empty={p.emptyState ?? <EmptyState icon={ClipboardList} title="Sin pedidos para estos filtros" />} />
         </TrayPanel>
       </TrayLayout>
     </>
   )
 }
 
-function OrderSummary({ order: o, ...p }: { order: OrderRecord } & PedidosViewProps) {
+function OrderSummary({ order: o, ...p }: { order: OrderRecord } & PedidosBaseProps) {
   const balance = o.total == null || o.status === 'Cancelado' ? null : Math.max(0, o.total - o.paid)
   return (
     <Surface aria-label="Panel rápido del pedido">
       <div className={s.summary}>
         <div className={s.summaryHead}>
-          <small>{o.id}</small><h3>{o.customer}</h3>
-          <div><ChannelBadge channel={o.channel} /><Badge>{o.condition}</Badge>{o.version && <Badge>Versión {o.version}</Badge>}</div>
+          <small>{o.number ?? o.id}</small><h3>{o.customer}</h3>
+          <div><ChannelBadge channel={o.channel} />{o.condition && <Badge>{o.condition}</Badge>}{o.version && <Badge>Versión {o.version}</Badge>}</div>
         </div>
         <Segmented label="Panel del pedido" value={p.summaryTab} onChange={p.onSummaryTab}
-          items={[{ key: 'overview', label: 'Resumen rápido', icon: List }, { key: 'documents', label: 'Documentos', icon: Paperclip, count: o.documents.length }]} />
+          items={[{ key: 'overview', label: 'Resumen rápido', icon: List }, { key: 'documents', label: 'Documentos', icon: Paperclip, count: o.documentCount ?? o.documents.length }]} />
         {p.summaryTab === 'overview' ? <>
-          {o.total != null && (
+          {o.amounts ? (
+            <div className={s.money}>
+              <div><small>{o.amounts.label}</small><strong className="sx-num">{money(o.amounts.value)}</strong></div>
+              {o.amounts.detail.length > 0 && <div>{o.amounts.detail.map((d) => <span key={d.label}><small>{d.label}</small><strong className="sx-num">{money(d.value)}</strong></span>)}</div>}
+            </div>
+          ) : o.total != null && (
             <div className={s.money}>
               <div><small>Saldo pendiente</small><strong className="sx-num">{balance == null ? '—' : money(balance)}</strong></div>
               <div><span><small>Total del pedido</small><strong className="sx-num">{money(o.total)}</strong></span><span><small>Pagado</small><strong className="sx-num">{money(o.paid)}</strong></span></div>
             </div>
           )}
-          <StatusTiles tiles={[
+          <StatusTiles tiles={o.tiles ?? [
             { label: 'Comercial', value: o.status === 'Cancelado' ? 'Cerrado' : 'Abierto' },
             { label: 'Surtido', value: `${o.picked[0]} de ${o.picked[1]} líneas`, progress: o.picked[1] ? o.picked[0] / o.picked[1] : 0 },
             { label: 'Cobro', value: o.payment.label, progress: o.total ? o.paid / o.total : undefined, tone: 'green' },
@@ -155,8 +180,8 @@ function OrderSummary({ order: o, ...p }: { order: OrderRecord } & PedidosViewPr
             </section>
           )}
           {o.issues.length > 0 && <p className={s.alert}><TriangleAlert aria-hidden />{plural(o.issues.length, 'aviso de almacén', 'avisos de almacén')}<button type="button" onClick={() => p.onReviewIssues(o.id)}>Revisar</button></p>}
-          <section><h4 className={s.eyebrow}>Última actividad</h4><ul className={s.activity}>{o.activity.slice(0, 2).map((a) => <li key={a.text}>{a.text}<small>{a.at}</small></li>)}</ul></section>
-        </> : (
+          {o.activity.length > 0 && <section><h4 className={s.eyebrow}>Última actividad</h4><ul className={s.activity}>{o.activity.slice(0, 2).map((a) => <li key={a.text}>{a.text}<small>{a.at}</small></li>)}</ul></section>}
+        </> : p.summaryDocuments ?? (
           <div className={s.docs}>
             {o.documents.length ? o.documents.map((d) => (
               <div key={d.key} className={s.doc}><FileText aria-hidden style={{ width: 16, color: 'var(--sx-blue-text)' }} /><span><strong>{d.type}</strong><small>{d.name} · {d.size}{d.reference ? ` · ${d.reference}` : ''}</small></span></div>
@@ -166,17 +191,17 @@ function OrderSummary({ order: o, ...p }: { order: OrderRecord } & PedidosViewPr
       </div>
       <div className={s.summaryActions}>
         <Button variant="primary" size="lg" icon={ArrowUpRight} onClick={() => p.onOpenDetail(o.id)}>Abrir pedido completo</Button>
-        <Button size="lg" variant="soft" icon={Paperclip} onClick={() => p.onAttach(o.id)}>Adjuntar</Button>
-        <Button size="lg" icon={Coins} disabled={!balance} onClick={() => p.onAdvance(o.id)}>Registrar anticipo</Button>
-        <Button size="lg" icon={FilePenLine} onClick={() => p.onEdit(o.id)}>Editar</Button>
-        <Button size="lg" icon={Printer} onClick={() => p.onPrint(o.id)}>Imprimir A4</Button>
+        {o.canAttachFromSummary !== false && <Button size="lg" variant="soft" icon={Paperclip} onClick={() => p.onAttach(o.id)}>Adjuntar</Button>}
+        {p.onAdvance && <Button size="lg" icon={Coins} disabled={!balance} onClick={() => p.onAdvance?.(o.id)}>Registrar anticipo</Button>}
+        {p.onEdit && <Button size="lg" icon={FilePenLine} onClick={() => p.onEdit?.(o.id)}>Editar</Button>}
+        {p.onPrint && <Button size="lg" icon={Printer} onClick={() => p.onPrint?.(o.id)}>Imprimir A4</Button>}
       </div>
     </Surface>
   )
 }
 
 /* ============================ Online ============================ */
-function OnlineSection(p: PedidosViewProps) {
+function OnlineSection(p: OnlineSectionProps) {
   const sel = p.online.find((o) => o.id === p.onlineSelectedId)
   const m = p.onlineMetrics
   const f = p.filters
@@ -226,7 +251,7 @@ function OnlineSection(p: PedidosViewProps) {
   )
 }
 
-function OnlineSummary({ order: o, ...p }: { order: OnlineOrder } & PedidosViewProps) {
+function OnlineSummary({ order: o, ...p }: { order: OnlineOrder } & OnlineSectionProps) {
   const stage = ONLINE_STAGES[o.stage]
   return (
     <Surface aria-label="Detalle online">

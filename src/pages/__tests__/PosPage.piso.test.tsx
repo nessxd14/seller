@@ -42,6 +42,7 @@ vi.mock('../../components/ShortcutsModal', () => ({ ShortcutsModal: stub('shortc
 vi.mock('../../components/AmbiguousScanPicker', () => ({ AmbiguousScanPicker: stub('ambiguous') }))
 vi.mock('../../features/quotations/QuotationsPage', () => ({ QuotationsPage: stub('quotations') }))
 vi.mock('../../features/orders/OrdersPage', () => ({ OrdersPage: stub('orders') }))
+vi.mock('../../features/orders/OrdersPageKit', () => ({ OrdersPageKit: stub('orders') }))
 vi.mock('../../features/customers/CustomersPage', () => ({ CustomersPage: stub('customers') }))
 vi.mock('../../features/cash/CashPage', () => ({ CashPage: stub('cash') }))
 vi.mock('../../features/suspended-sales/SuspendedSalesPage', () => ({ SuspendedSalesPage: stub('suspended') }))
