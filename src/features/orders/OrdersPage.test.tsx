@@ -52,7 +52,7 @@ vi.mock('../../infrastructure/services', () => ({
   sensitiveOperations: { execute: vi.fn() },
 }))
 // Estas pruebas cubren el detalle de siempre: con el flag de edición de pedidos apagado la
-// pantalla tiene que seguir exactamente igual (es el camino de vuelta atrás).
+// detalle tiene que conservar sus funciones y cargar las líneas por id.
 vi.mock('../../config/featureFlags', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../config/featureFlags')>()
   return { featureFlags: { ...original.featureFlags, edicionPedido: false } }
@@ -107,6 +107,22 @@ describe('OrdersPage — abrir por URL trae el pedido fresco', () => {
 
     window.history.pushState({}, '', '/')
   })
+  it('mantiene una sola ventana de detalle y la pestaña activa al cerrar los adjuntos', async () => {
+    window.history.pushState({}, '', '/pedidos/501?tab=documentos')
+    render(<CashSessionProvider><OrdersPage notify={() => {}} /></CashSessionProvider>)
+
+    const nombre = 'Pedido PED-2026-00501'
+    const detalle = await screen.findByRole('dialog', { name: nombre })
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Adjuntar', exact: true }))
+    const adjuntos = await screen.findByRole('dialog', { name: 'Documentos del pedido' })
+    fireEvent.keyDown(adjuntos, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog', { name: 'Documentos del pedido' })).toBeNull()
+    expect(screen.getAllByRole('dialog', { name: nombre })).toEqual([detalle])
+    expect(within(detalle).getByRole('tab', { name: 'Documentos' }).getAttribute('aria-selected')).toBe('true')
+    window.history.pushState({}, '', '/')
+  })
+
 })
 
 // Brief: Almacén rechazó/cambió una línea → pedido.alerta_lineas_en se marca en Cation.

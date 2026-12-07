@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 // suppress its own Escape handler while the inner one is open — otherwise a single
 // Escape press would fire BOTH modals' window keydown listeners and close both at
 // once, when the intent is only to close the topmost one.
-export function Modal({ title, titleIcon: TitleIcon, subtitle, onClose, children, wide = false, side = false, escapeToClose = true, className = '' }: { title: string; titleIcon?: LucideIcon; subtitle?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; side?: boolean; escapeToClose?: boolean; className?: string }) {
+export function Modal({ title, titleIcon: TitleIcon, subtitle, headerContent, onClose, children, wide = false, side = false, escapeToClose = true, className = '' }: { title: string; titleIcon?: LucideIcon; subtitle?: ReactNode; headerContent?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; side?: boolean; escapeToClose?: boolean; className?: string }) {
   const dialogRef = useRef<HTMLElement>(null)
   const returnFocusRef = useRef(typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const closeCurrent = useEffectEvent(() => { if (escapeToClose) onClose() })
@@ -55,7 +55,7 @@ export function Modal({ title, titleIcon: TitleIcon, subtitle, onClose, children
     }
   }, [])
   return createPortal(
-    <div className={`modal-backdrop ${side ? 'side-backdrop' : ''}`} role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} tabIndex={-1} className={`modal ${wide ? 'wide' : ''} ${side ? 'side-panel' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title}><header>{TitleIcon ? <div className="modal-heading-with-icon"><span className="section-icon"><TitleIcon aria-hidden /></span><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></div> : <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>}<button type="button" onClick={onClose} aria-label="Cerrar"><X /></button></header>{children}</section></div>,
+    <div className={`modal-backdrop ${side ? 'side-backdrop' : ''}`} role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} tabIndex={-1} className={`modal ${wide ? 'wide' : ''} ${side ? 'side-panel' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title}><header>{headerContent ?? (TitleIcon ? <div className="modal-heading-with-icon"><span className="section-icon"><TitleIcon aria-hidden /></span><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></div> : <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>)}<button type="button" onClick={onClose} aria-label="Cerrar"><X /></button></header>{children}</section></div>,
     document.body
   )
 }

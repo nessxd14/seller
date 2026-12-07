@@ -21,3 +21,6 @@ export const cobroNoDisponible: CobroPedido = {
   estado: 'no_disponible', totalCents: 0, aplicadoCents: 0, enRevisionCents: 0,
   pendienteCents: 0, porCobrarCents: 0, partidas: 0,
 }
+
+const estadosConMontos = new Set<EstadoCobroPedido>(['pagado', 'parcial', 'pendiente', 'por_verificar', 'sin_pendiente'])
+export const cobroConMontos = (cobro: CobroPedido | null) => cobro && estadosConMontos.has(cobro.estado) ? cobro : null

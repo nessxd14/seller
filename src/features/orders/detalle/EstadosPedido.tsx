@@ -31,8 +31,10 @@ export function EstadosPedido({ estados, total }: { estados: PedidoEstados; tota
   const devolucion = DEVOLUCION[estados.devolucion]
   return <ul className="ped-estados" aria-label="Estados del pedido">
     <li><span className="ped-estado-titulo">Comercial</span><Chip tone={comercial.tono}>{comercial.texto}</Chip></li>
-    <li><span className="ped-estado-titulo">Surtido</span><Chip tone={surtido.tono}>{surtido.texto}</Chip><small>{estados.lineas_despachadas} de {estados.lineas_total} líneas despachadas</small></li>
-    <li><span className="ped-estado-titulo">Pago</span><Chip tone={pago.tono}>{pago.texto}</Chip><small>{bs(estados.pagado)} de {bs(total)}</small></li>
+    <li><span className="ped-estado-titulo">Surtido</span><Chip tone={surtido.tono}>{surtido.texto}</Chip><small>{estados.lineas_despachadas} de {estados.lineas_total} líneas despachadas</small>
+      {estados.lineas_total > 0 && <progress aria-label="Líneas despachadas" value={estados.lineas_despachadas} max={estados.lineas_total} />}</li>
+    <li><span className="ped-estado-titulo">Cobro</span><Chip tone={pago.tono}>{pago.texto}</Chip><small>{bs(estados.pagado)} de {bs(total)}</small>
+      {total > 0 && estados.comercial !== 'CANCELADO' && <progress className="pedido-detalle-progreso-pago" aria-label="Importe pagado" value={estados.pagado} max={total} />}</li>
     <li><span className="ped-estado-titulo">Devolución</span><Chip tone={devolucion.tono}>{devolucion.texto}</Chip></li>
   </ul>
 }
