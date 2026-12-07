@@ -1,17 +1,26 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { ArrowLeftRight, Boxes, ChevronLeft, ChevronRight, PackageCheck, Search, Store, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Product } from '../../types'
 import { featureFlags } from '../../config/featureFlags'
 import { productRepository, getStockByProduct, getStockByProductsBatch } from '../../infrastructure/services'
 import type { StockByLocation } from '../../infrastructure/supabase/ProductRepository.supabase'
-import { FeatureShell, FeatureState, statusChipClass } from '../shared/FeatureShell'
-import { Modal } from '../../components/Modal'
+import { FeatureShell, FeatureState } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayOptions, SellerTrayPreview } from '../shared/SellerTray'
+import { useTraySelection } from '../shared/useTraySelection'
+import { ProductVisual } from '../../components/ProductVisual'
+import { useEsCelular } from '../../mobile/useEsCelular'
 import { aggregateStockBySucursal } from './stockAggregation'
 
 const PAGE_SIZE = 50
 // No stock_min/punto_reorden column is exposed on Product yet — using a fixed low-stock
 // heuristic (total < 10) as a pragmatic threshold until a real reorder point exists.
 const LOW_STOCK_THRESHOLD = 10
+const UBICACION_SUCURSAL: Record<number, string> = { 1: 'Almacén Central', 2: 'Tienda' }
+
+function nombreUbicacion(row: StockByLocation): string {
+  const sucursalId = featureFlags.supabase ? row.sucursalId : row.ubicacionId
+  return sucursalId === undefined ? 'Sin sucursal' : UBICACION_SUCURSAL[sucursalId] ?? 'Sucursal ' + sucursalId
+}
 
 type RowStock = { tienda: number; almacen: number; total: number; hasSucursalSplit: boolean }
 
@@ -19,7 +28,7 @@ type RowStock = { tienda: number; almacen: number; total: number; hasSucursalSpl
 // A's constraint) — for a real Supabase-backed 1000+ row catalog this means Tienda/Almacén/
 // Total columns are only populated for the 50 rows currently on screen, refetched on page
 // change. Mock mode skips the fetch entirely: Product already carries stockTienda/stockAlmacen.
-export function InventoryPage({ notify }: { notify: (message: string) => void }) {
+export function InventoryPage({ onIrTraslados }: { onIrTraslados: () => void }) {
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -30,10 +39,9 @@ export function InventoryPage({ notify }: { notify: (message: string) => void })
   const [errorStockPagina, setErrorStockPagina] = useState(false)
   const [revisionStock, setRevisionStock] = useState(0)
   const solicitudLista = useRef(0)
-  const solicitudDetalle = useRef(0)
-  const [selected, setSelected] = useState<Product | null>(null)
-  const [detailStock, setDetailStock] = useState<{ onHand: StockByLocation[]; saldoDisponible: number } | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [ubicacion, setUbicacion] = useState<'todas' | 'tienda' | 'almacen'>('todas')
+  const [detalle, setDetalle] = useState<{ id: number; stock: { onHand: StockByLocation[]; saldoDisponible: number } | null }>()
+  const celular = useEsCelular()
 
   const runSearch = (value: string, pageNumber: number) => {
     const solicitud = ++solicitudLista.current
@@ -76,65 +84,111 @@ export function InventoryPage({ notify }: { notify: (message: string) => void })
     return () => { cancelled = true }
   }, [products, revisionStock])
 
-  const rows = useMemo(() => products.map((product) => {
+  const filasPagina = useMemo(() => products.map((product) => {
     const stock = rowStock[product.id]
-    const state = stock ? stock.total <= 0 ? 'no-stock' : stock.total < LOW_STOCK_THRESHOLD ? 'low-stock' : 'ok' : null
-    return { product, stock, state }
-  }).filter((row) => stockFilter === 'all' || row.state === stockFilter), [products, rowStock, stockFilter])
-  const consultandoStock = products.length > 0 && !Object.keys(rowStock).length && !errorStockPagina
+    const state: 'no-stock' | 'low-stock' | 'ok' | null = stock ? stock.total <= 0 ? 'no-stock' : stock.total < LOW_STOCK_THRESHOLD ? 'low-stock' : 'ok' : null
+    return { id: product.id, product, stock, state }
+  }), [products, rowStock])
+  const filas = filasPagina.filter(({ state, stock }) => (stockFilter === 'all' || state === stockFilter) &&
+    (ubicacion === 'todas' || (stock?.hasSucursalSplit && stock[ubicacion] > 0)))
+  const consultandoStock = products.length > 0 && Object.keys(rowStock).length < products.length && !errorStockPagina
+  const cargado = status === 'ready' && !consultandoStock && !errorStockPagina
+  const seleccion = useTraySelection(filas)
+  const seleccionado = seleccion.active
+  const idDetalle = status === 'ready' && (!celular || seleccion.mobileOpen) ? seleccionado?.id : undefined
 
-  const openProduct = (product: Product) => {
-    const solicitud = ++solicitudDetalle.current
-    setSelected(product)
-    setDetailStock(null)
-    setDetailLoading(true)
-    void getStockByProduct(product.id)
-      .then((result) => { if (solicitud === solicitudDetalle.current) setDetailStock(result) })
-      .catch(() => { if (solicitud === solicitudDetalle.current) notify('No se pudo cargar el stock') })
-      .finally(() => { if (solicitud === solicitudDetalle.current) setDetailLoading(false) })
-  }
-  const detailSummary = useMemo(() => detailStock ? aggregateStockBySucursal(detailStock.onHand) : null, [detailStock])
-  const stateLabel: Record<string, string> = { 'no-stock': 'Sin stock', 'low-stock': 'Stock bajo', ok: 'OK' }
+  useEffect(() => {
+    if (idDetalle === undefined) return
+    let vigente = true
+    void getStockByProduct(idDetalle).then(
+      (stock) => { if (vigente) setDetalle({ id: idDetalle, stock }) },
+      () => { if (vigente) setDetalle({ id: idDetalle, stock: null }) },
+    )
+    return () => { vigente = false }
+  }, [idDetalle])
 
-  return <FeatureShell className="inventory-workspace" eyebrow="OPERACIONES" title="Inventario" subtitle="Disponibilidad por producto y ubicación">
-    <div className="feature-toolbar"><label><Search /><input aria-label="Buscar inventario por nombre o SKU" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); void runSearch(query, 1) } }} placeholder="Buscar producto por nombre o SKU... (Enter para buscar de inmediato)" /></label></div>
-    <div className="filter-toggle-row" role="group" aria-label="Stock en esta página">
-      {(['all', 'no-stock', 'low-stock'] as const).map((tipo) => <button type="button" key={tipo}
-        aria-pressed={stockFilter === tipo} className={`filter-toggle ${stockFilter === tipo ? 'active' : ''}`}
-        onClick={() => setStockFilter(tipo)}
-      >{tipo === 'all' ? 'Todos' : stateLabel[tipo]}</button>)}
+  const detalleActual = detalle?.id === idDetalle ? detalle?.stock : undefined
+  const estadoLabel = { 'no-stock': ['Sin stock', 'neutral'], 'low-stock': ['Stock bajo', 'amber'], ok: ['Disponible', 'green'] } as const
+  const fmt = (valor: number) => valor.toLocaleString('es-BO', { maximumFractionDigits: 2 })
+  const unidades = filasPagina.reduce((total, { stock }) => total + (stock?.total ?? 0), 0)
+  const deCadaEstado = (state: (typeof filasPagina)[number]['state']) => filasPagina.filter((fila) => fila.state === state).length
+  const filtrado = ubicacion !== 'todas' || stockFilter !== 'all'
+  const badge = (estado: (typeof filasPagina)[number]['state']) => estado
+    ? <span className="seller-tray-state" data-tone={estadoLabel[estado][1]}>{estadoLabel[estado][0]}</span>
+    : <small>{errorStockPagina ? 'Sin verificar' : 'Consultando…'}</small>
+
+  return <FeatureShell className="inventory-workspace" eyebrow="OPERACIONES" title="Inventario" subtitle="Consulta cuánto hay en Tienda y Almacén Central."
+    action={<div className="seller-tray-hero"><button type="button" className="secondary-button" onClick={onIrTraslados}><ArrowLeftRight size={16} /> Ir a Traslados</button></div>}>
+    <div className="seller-metrics" aria-label="Resumen de esta página">
+      {([
+        ['Unidades en esta página', unidades, Boxes],
+        ['Productos con stock', deCadaEstado('ok') + deCadaEstado('low-stock'), PackageCheck],
+        ['Stock bajo', deCadaEstado('low-stock'), TriangleAlert],
+        ['Sin stock', deCadaEstado('no-stock'), Store],
+      ] as const).map(([label, value, Icon]) => <div key={label}>
+        <span className="seller-tray-icon"><Icon size={17} aria-hidden /></span>
+        <span>{label}</span><strong>{cargado ? fmt(value) : '—'}</strong>
+      </div>)}
     </div>
-    {errorStockPagina && <p className="line-stock-error" role="alert">
-      No se pudo consultar el stock de esta página. <button type="button" className="secondary-button" onClick={() => {
-        setErrorStockPagina(false); setRevisionStock((value) => value + 1)
-      }}>Reintentar</button>
-    </p>}
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : stockFilter !== 'all' && consultandoStock ? <FeatureState type="loading" text="Consultando stock" /> : !rows.length
-      ? <FeatureState type={products.length ? 'no-results' : 'empty'} text={errorStockPagina ? 'Stock sin verificar' : 'No hay productos para esta vista'} /> : <div className="feature-table inventory-table sticky-head">
-      <div className="table-head"><span>Producto</span><span>Tienda</span><span>Almacén</span><span>Total</span><span>Estado</span></div>
-      {rows.map(({ product, stock, state }) => <article key={product.id} className="clickable-row" onClick={() => openProduct(product)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openProduct(product) }}>
-        <div><strong>{product.nombre}</strong><small>{product.sku}</small></div>
-        <span>{stock?.hasSucursalSplit ? stock.tienda : '—'}</span>
-        <span>{stock?.hasSucursalSplit ? stock.almacen : '—'}</span>
-        <span>{stock ? stock.total : '…'}</span>
-        {state ? <span className={`status-chip ${statusChipClass(state)}`}>{state === 'low-stock' && <AlertTriangle size={10} />} {stateLabel[state]}</span>
-          : <span>{errorStockPagina ? 'Sin verificar' : 'Consultando…'}</span>}
-      </article>)}
-    </div>}
-    {status === 'ready' && total > 0 && <div className="pagination-bar inventory-pagination">
-      <span>Página {page} de {totalPages} · {total} productos</span>
-      <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button>
-      <button type="button" aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button>
-    </div>}
-    {selected && <Modal title={selected.nombre} subtitle={`SKU ${selected.sku}`} onClose={() => { solicitudDetalle.current += 1; setSelected(null) }} side><div className="modal-body">
-      {detailLoading ? <FeatureState type="loading" text="Cargando stock" /> : !detailSummary ? <FeatureState type="error" text="No se pudo cargar el stock" /> : <div className="stock-breakdown">
-        <div className="stock-total"><span>Saldo disponible</span><strong>{detailStock?.saldoDisponible ?? 0}</strong></div>
-        {detailSummary.hasSucursalSplit
-          ? <div className="customer-metrics"><div><span>Tienda</span><strong>{detailSummary.tienda}</strong></div><div><span>Almacén</span><strong>{detailSummary.almacen}</strong></div></div>
-          : <div className="customer-metrics"><div><span>Disponible</span><strong>{detailSummary.total}</strong></div></div>}
-        <h3>Por ubicación</h3>
-        <div className="stock-by-location">{detailStock?.onHand.length ? detailStock.onHand.map((row) => <div key={row.ubicacionId}><span>{row.sucursalId === 2 ? 'Tienda' : row.sucursalId === 1 ? 'Almacén Central' : 'Sucursal'} · Ubicación {row.ubicacionId}</span><strong>{row.cantidadBase}</strong></div>) : <span className="empty-hint">Sin stock registrado</span>}</div>
-      </div>}
-    </div></Modal>}
+    <div className="seller-tray-layout is-narrow-preview">
+      <SellerTray title="Disponibilidad por producto" icon={Boxes} count={status === 'ready' ? `${filas.length} en esta página` : undefined}
+        filters={<div className="feature-toolbar">
+          <label><Search aria-hidden /><input aria-label="Buscar inventario por nombre o SKU" value={query} onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { setPage(1); void runSearch(query, 1) } }} placeholder="Nombre, SKU o código de barras" /></label>
+          <select aria-label="Ubicación" value={ubicacion} onChange={(e) => setUbicacion(e.target.value as typeof ubicacion)}>
+            <option value="todas">Todas las ubicaciones</option><option value="tienda">Tienda con stock</option><option value="almacen">Almacén con stock</option>
+          </select>
+          <SellerTrayOptions label="Stock en esta página" value={stockFilter}
+            options={[['all', 'Todos'], ['low-stock', 'Stock bajo'], ['no-stock', 'Sin stock']]} onChange={setStockFilter} />
+        </div>}>
+        {errorStockPagina && <p className="line-stock-error" role="alert">No se pudo consultar el stock de esta página. <button type="button" className="secondary-button" onClick={() => {
+          setErrorStockPagina(false); setRevisionStock((value) => value + 1)
+        }}>Reintentar</button></p>}
+        {status === 'loading' ? <FeatureState type="skeleton" text="Cargando productos" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar los productos" />
+          : filtrado && consultandoStock ? <FeatureState type="loading" text="Consultando stock" />
+            : !filas.length ? <FeatureState type={products.length ? 'no-results' : 'empty'} text={errorStockPagina ? 'Stock sin verificar' : 'No hay productos para esta vista'} />
+              : <>
+                <div className="seller-inventory-columns seller-inventory-head" aria-hidden="true"><span>Producto</span><span>Tienda</span><span>Almacén</span><span>Total</span><span>Estado</span></div>
+                <ul className="seller-tray-list seller-inventory-rows">{filas.map((fila) => <li key={fila.id}>
+                  <button type="button" className="seller-tray-row seller-inventory-columns" aria-current={seleccionado?.id === fila.id ? 'true' : undefined} onClick={() => seleccion.select(fila)}>
+                    <span className="seller-inventory-identity">
+                      <ProductVisual inline small type={fila.product.imagen} color={fila.product.color} imagenUrl={fila.product.imagenUrl} miniaturaUrl={fila.product.imagenMiniaturaUrl} />
+                      <span className="seller-tray-row-main"><strong>{fila.product.nombre}</strong><small>{fila.product.sku}</small></span>
+                    </span>
+                    <span><small>Tienda</small>{fila.stock?.hasSucursalSplit ? fmt(fila.stock.tienda) : '—'}</span>
+                    <span><small>Almacén</small>{fila.stock?.hasSucursalSplit ? fmt(fila.stock.almacen) : '—'}</span>
+                    <strong><small>Total</small>{fila.stock ? fmt(fila.stock.total) : '…'}</strong>
+                    {badge(fila.state)}
+                  </button>
+                </li>)}</ul>
+              </>}
+        {status === 'ready' && total > 0 && <div className="pagination-bar inventory-pagination">
+          <span>Página {page} de {totalPages} · {total} productos</span>
+          <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft size={14} /></button>
+          <button type="button" aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRight size={14} /></button>
+        </div>}
+      </SellerTray>
+      <SellerTrayPreview title="Detalle de stock" icon={Boxes} mobileOpen={seleccion.mobileOpen} onClose={seleccion.close}
+        state={seleccionado && badge(seleccionado.state)}>
+        {seleccionado ? <>
+          <div className="seller-inventory-identity"><ProductVisual small type={seleccionado.product.imagen} color={seleccionado.product.color}
+            imagenUrl={seleccionado.product.imagenUrl} miniaturaUrl={seleccionado.product.imagenMiniaturaUrl} />
+            <div className="seller-preview-identity"><h3>{seleccionado.product.nombre}</h3><p>{seleccionado.product.sku}</p></div>
+          </div>
+          <div className="seller-preview-total"><span>Saldo disponible</span><strong>{detalleActual ? fmt(detalleActual.saldoDisponible) : '—'}</strong></div>
+          {seleccionado.stock?.hasSucursalSplit && <dl className="seller-preview-meta">
+            <div><dt>Tienda</dt><dd>{fmt(seleccionado.stock.tienda)}</dd></div>
+            <div><dt>Almacén Central</dt><dd>{fmt(seleccionado.stock.almacen)}</dd></div>
+          </dl>}
+          {detalleActual === undefined ? <p role="status">Consultando ubicaciones…</p> : detalleActual === null ? <p role="alert">No se pudo cargar el detalle de stock.</p> : <section>
+            <h4>Por ubicación</h4>
+            {detalleActual.onHand.length ? <ul className="seller-preview-line-list">{detalleActual.onHand.map((row) => <li key={row.ubicacionId}>
+              <span><strong>{nombreUbicacion(row)}</strong><small>Ubicación {row.ubicacionId}{row.excluyeDisponible && ' · Fuera del disponible'}</small></span><strong>{fmt(row.cantidadBase)}</strong>
+            </li>)}</ul> : <p>Sin stock registrado.</p>}
+          </section>}
+          {seleccionado.product.codigoBarra && <dl className="seller-preview-meta"><div><dt>Código de barras</dt><dd>{seleccionado.product.codigoBarra}</dd></div></dl>}
+        </> : <p>Selecciona un producto para ver las existencias.</p>}
+      </SellerTrayPreview>
+    </div>
   </FeatureShell>
 }

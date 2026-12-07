@@ -10,7 +10,7 @@ import { formatDocumentDate as fechaFmt, formatDocumentQuantity as fmtQty } from
 import { nombreArchivoDocumento } from '../domain/documents/nombreArchivoDocumento'
 import { DocumentPrintPages, DocumentTableColumns } from './DocumentPrintPages'
 import { DocQr } from './DocQr'
-import { qrContentForTraslado } from '../domain/documents/qrContent'
+import { qrContentForTraslado, tryDocumentQr } from '../domain/documents/qrContent'
 
 // Brief S8: un componente nuevo, no un cuarto modo de DocumentoExportable — un traslado
 // no tiene cliente, canal ni precios, tiene origen→destino y tres cantidades por línea.
@@ -68,6 +68,7 @@ export function TrasladoExportable({ transfer, onClose }: { transfer: TransferRe
     document.title = nombreArchivoDocumento(numero)
     return () => { document.title = previousTitle }
   }, [numero])
+  const enlace = tryDocumentQr(() => qrContentForTraslado(transfer.id))
   const lineasIncompletas = mode === 'guia' && transfer.lines.some((line) => line.cantidadDespachada != null && line.cantidadDespachada < line.cantidadBase)
 
   return (
@@ -87,7 +88,7 @@ export function TrasladoExportable({ transfer, onClose }: { transfer: TransferRe
               {empresa.nit && <span>NIT: {empresa.nit}</span>}
             </div>
           </div>
-          <div className="doc-id-block"><strong>{title}</strong><span className="doc-number-mono">{numero}</span><DocQr content={qrContentForTraslado(transfer.id)} margin={4} /></div>
+          <div className="doc-id-block"><strong>{title}</strong><span className="doc-number-mono">{numero}</span>{enlace ? <DocQr content={enlace} margin={4} /> : <small>Sin QR de Almacén</small>}</div>
         </header>
         <section className="doc-meta">
           <p><b>Origen:</b> {sucursalLabel[transfer.sucursalOrigenId] ?? `Sucursal ${transfer.sucursalOrigenId}`} <b>→ Destino:</b> {sucursalLabel[transfer.sucursalDestinoId] ?? `Sucursal ${transfer.sucursalDestinoId}`}</p>

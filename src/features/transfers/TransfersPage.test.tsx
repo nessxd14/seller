@@ -14,7 +14,7 @@ const session = (role: AuthSession['user']['role'], sucursalId?: number): AuthSe
 const record: TransferRecord = { id: '1', numero: 'TRA-QA', motivo: 'REPOSICION', estado: 'SOLICITADO', sucursalOrigenId: 1, sucursalDestinoId: 2, solicitadoPor: 'QA', solicitadoEn: '2026-10-01', creadoEn: '2026-10-01', lines: [{ id: '11', productId: '1', name: 'Cajas QA', sku: 'QA', cantidadBase: 10, cantidadDespachada: 0, estado: 'POR_DESPACHAR' }] }
 beforeEach(() => { vi.clearAllMocks(); mocks.list.mockResolvedValue([record]); mocks.getById.mockResolvedValue(record); mocks.presentations.mockResolvedValue([]); vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
-const open = async () => { fireEvent.click(await screen.findByRole('button', { name: /TRA-QA/ })); await screen.findByRole('heading', { name: 'TRA-QA' }) }
+const open = async () => { fireEvent.click(await screen.findByRole('button', { name: /TRA-QA/ })); fireEvent.click(screen.getByRole('button', { name: 'Abrir traslado' })); await screen.findByRole('dialog', { name: 'TRA-QA' }) }
 
 it('el vendedor puede solicitar y consultar pero no despachar', async () => {
   render(<TransfersPage session={session('vendedor', 2)} notify={vi.fn()} />)
