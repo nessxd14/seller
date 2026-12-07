@@ -14,6 +14,7 @@ import { CustomersPage } from '../features/customers/CustomersPage'
 import { PagosPage, type ClientePagos } from '../features/pagos/PagosPage'
 import { puedeVerPagos } from '../domain/pagos/historialPagos'
 import { CashPage } from '../features/cash/CashPage'
+import { CashPageKit } from '../features/cash/CashPageKit'
 import { SuspendedSalesPage, type SuspendedSale } from '../features/suspended-sales/SuspendedSalesPage'
 import { removeSuspendedSale } from '../infrastructure/local/suspendedSales'
 import { ShortcutsModal } from '../components/ShortcutsModal'
@@ -158,7 +159,7 @@ function PosContent() {
       // atienden su propio teclado) — .modal-backdrop es el portal común a todos ellos.
       // La excepción es F1/'?' (abre el panel de atajos): preventDefault siempre, pero la
       // acción de abrir el panel solo corre si no hay OTRO modal ya abierto.
-      const modalOpen = Boolean(document.querySelector('.modal-backdrop'))
+      const modalOpen = Boolean(document.querySelector('.modal-backdrop, dialog[open]'))
 
       // --- Ayuda ---------------------------------------------------------------
       // F1: Chrome abre su propia ayuda si no se hace preventDefault. '?' es el
@@ -378,7 +379,8 @@ function PosContent() {
     setActiveModule('Venta')
   }
   const readOnly=session?.user.role==='auditor'||session?.user.role==='operario'
-  const page = activeModule === 'Cotizaciones' ? <QuotationsPage notify={notify} readOnly={readOnly} onOrderCreated={() => setActiveModule('Pedidos')} initialDraft={pendingDraft} onInitialDraftConsumed={() => setPendingDraft(null)} /> : activeModule === 'Pedidos' ? <OrdersPage notify={notify} readOnly={readOnly} canDispatch={hasPermission(session,'orders_dispatch')} /> : activeModule === 'Venta Directa' ? <VentaDirectaPage notify={notify} /> : activeModule === 'Borradores' ? <BorradoresPage notify={notify} onRetomado={() => setActiveModule('Venta')} /> : activeModule === 'Clientes' ? <CustomersPage notify={notify} onVerHistorialPagos={puedeVerPagos(session?.user.role) ? (c) => { setPagosCliente({ id: Number(c.id), nombre: c.name }); setActiveModule('Pagos') } : undefined} /> : activeModule === 'Pagos' ? <PagosPage clienteInicial={pagosCliente} /> : activeModule === 'Caja' ? <CashPage notify={notify} canCloseCash={!featureFlags.supabase || hasPermission(session, 'admin')} /> : activeModule === 'Suspendidas' ? <SuspendedSalesPage onIrVenta={() => navigate('Venta')} hasCurrentCart={Boolean(cart.length)} onRestore={restoreSale} notify={notify} /> : activeModule === 'Productos' ? <ProductsPage notify={notify} /> : activeModule === 'Inventario' ? <InventoryPage onIrTraslados={() => navigate('Traslados')} /> : activeModule === 'Traslados' ? <TransfersPage session={session} notify={notify} initialRequest={pendingTransfer} onInitialRequestConsumed={() => setPendingTransfer(null)} onRegistrarDevolucion={() => setActiveModule('Venta')} /> : activeModule === 'Reportes' ? <ReportsPage notify={notify} /> : activeModule === 'Comisiones' ? <ComisionesPage notify={notify} vendedorEmail={session?.user.email ?? ''} esGerente={!featureFlags.supabase || hasPermission(session, 'commissions_manage')} /> : activeModule === 'Configuración' ? <ConfigPage notify={notify} canEdit={!featureFlags.supabase || hasPermission(session, 'admin')} /> : null
+  const cajaConKit = featureFlags.uiKit && !celular
+  const page = activeModule === 'Cotizaciones' ? <QuotationsPage notify={notify} readOnly={readOnly} onOrderCreated={() => setActiveModule('Pedidos')} initialDraft={pendingDraft} onInitialDraftConsumed={() => setPendingDraft(null)} /> : activeModule === 'Pedidos' ? <OrdersPage notify={notify} readOnly={readOnly} canDispatch={hasPermission(session,'orders_dispatch')} /> : activeModule === 'Venta Directa' ? <VentaDirectaPage notify={notify} /> : activeModule === 'Borradores' ? <BorradoresPage notify={notify} onRetomado={() => setActiveModule('Venta')} /> : activeModule === 'Clientes' ? <CustomersPage notify={notify} onVerHistorialPagos={puedeVerPagos(session?.user.role) ? (c) => { setPagosCliente({ id: Number(c.id), nombre: c.name }); setActiveModule('Pagos') } : undefined} /> : activeModule === 'Pagos' ? <PagosPage clienteInicial={pagosCliente} /> : activeModule === 'Caja' ? (cajaConKit ? <CashPageKit notify={notify} canCloseCash={!featureFlags.supabase || hasPermission(session, 'admin')} onGoVenta={() => navigate('Venta')} onGoVentaDirecta={() => navigate('Venta Directa')} /> : <CashPage notify={notify} canCloseCash={!featureFlags.supabase || hasPermission(session, 'admin')} />) : activeModule === 'Suspendidas' ? <SuspendedSalesPage onIrVenta={() => navigate('Venta')} hasCurrentCart={Boolean(cart.length)} onRestore={restoreSale} notify={notify} /> : activeModule === 'Productos' ? <ProductsPage notify={notify} /> : activeModule === 'Inventario' ? <InventoryPage onIrTraslados={() => navigate('Traslados')} /> : activeModule === 'Traslados' ? <TransfersPage session={session} notify={notify} initialRequest={pendingTransfer} onInitialRequestConsumed={() => setPendingTransfer(null)} onRegistrarDevolucion={() => setActiveModule('Venta')} /> : activeModule === 'Reportes' ? <ReportsPage notify={notify} /> : activeModule === 'Comisiones' ? <ComisionesPage notify={notify} vendedorEmail={session?.user.email ?? ''} esGerente={!featureFlags.supabase || hasPermission(session, 'commissions_manage')} /> : activeModule === 'Configuración' ? <ConfigPage notify={notify} canEdit={!featureFlags.supabase || hasPermission(session, 'admin')} /> : null
   const blockKind = !session || session.user.hasProfile === false
     ? 'unauthorized'
     : !session.user.active
@@ -440,7 +442,7 @@ function PosContent() {
   if (featureFlags.uiKit) {
     return <KitShell active={activeModule} onNavigate={navigate} isEnabled={(m) => moduloHabilitado(m) && (PERMISOS_MODULO[m] ?? (() => true))(session)}
       user={session?.user} onOpenShortcuts={() => setShortcutsOpen(true)} onRegistrarPago={onRegistrarPago} onSignOut={onSignOut}
-      notify={notify} esVenta={esVenta} modo={mode} extras={extras}>{contenido}</KitShell>
+      notify={notify} esVenta={esVenta} modo={mode} pantallaKit={cajaConKit && activeModule === 'Caja' && !blockKind && moduloPermitido} extras={extras}>{contenido}</KitShell>
   }
   return <div className={`app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-modo={mode}>
     <PosSidebar active={activeModule} onNavigate={navigate} />

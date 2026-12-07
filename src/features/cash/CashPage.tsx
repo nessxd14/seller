@@ -12,7 +12,7 @@ import { formatMoney, money } from '../../domain/common/money'
 import { FeatureShell, FeatureState } from '../shared/FeatureShell'
 import { Modal } from '../../components/Modal'
 import { NumberField } from '../../components/NumberField'
-import { DENOMINACIONES, DenominationCount, denominacionesLimpias, denominacionesRestantes, denominacionesTotal } from '../../components/DenominationCount'
+import { DENOMINACIONES, DenominationCount, denominacionesLimpias, denominacionesTotal } from '../../components/DenominationCount'
 import { VentaTicket } from '../../components/VentaTicket'
 import { CajaComprobantes } from './CajaComprobantes'
 import { CajaAlmacenEnEspera } from '../../components/CajaAlmacenEnEspera'
@@ -31,14 +31,14 @@ import { ResumenTiles } from './ResumenTiles'
 import { BandaEnVivo, Bandeja, EstadoVacioBandeja, CierreAprobacionRow, FaltanteRow, GastoAprobacionRow, PagosPorVerificarPanel, RequiereTuAccion, type DetalleCierre, type FichaAccion } from './SupervisionVistas'
 import { usePendientesSupervision } from './usePendientesSupervision'
 import { PanelHeader } from './ui/PanelHeader'
+import { useCierreTurno, type EntregaCierre } from './useCierreTurno'
 
 const bs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const ENTREGA_CIERRE_PREFIJO = 'Entrega de cierre a '
 // Mensajes de cerrar_turno que habilitan el cierre forzado del gerente (cerrar_turno_gerente).
-const BLOQUEO_VTD = /pendientes de Almacén|sin cobrar|VTD en espera de Almacén/
+export const BLOQUEO_VTD = /pendientes de Almacén|sin cobrar|VTD en espera de Almacén/
 
 // Textos de ayuda "i" (Brief Caja). Ninguno muestra una cifra: solo explican el concepto.
-const HINTS = {
+export const HINTS = {
   vta: { title: 'Mostrador (VTA)', text: 'Lo que cobraste por ventas de tienda. El efectivo va a tu cajón; QR y transferencia van al banco.' },
   vtd: { title: 'Venta directa (VTD)', text: 'Cobro de una venta que se entrega desde almacén. Cuenta en tu turno cuando la cobras, no cuando se crea.' },
   anticipos: { title: 'Pagos y anticipos', text: 'Plata que un cliente deja a cuenta de un pedido o de su saldo. No es una venta nueva.' },
@@ -294,7 +294,7 @@ export function MiTurnoPanel({ sesion, isManager, notify, onClosed, readOnly = f
   </div>
 }
 
-function MovimientoTurnoModal({ tipo, sesionId, onClose, onConfirm }: { tipo: 'GASTO' | 'REMESA' | 'INYECCION'; sesionId: string; onClose: () => void; onConfirm: (tipo: 'GASTO' | 'REMESA' | 'INYECCION', montoBs: number, motivo: string, comprobantePath?: string, idempotencyKey?: string) => Promise<void> }) {
+export function MovimientoTurnoModal({ tipo, sesionId, onClose, onConfirm }: { tipo: 'GASTO' | 'REMESA' | 'INYECCION'; sesionId: string; onClose: () => void; onConfirm: (tipo: 'GASTO' | 'REMESA' | 'INYECCION', montoBs: number, motivo: string, comprobantePath?: string, idempotencyKey?: string) => Promise<void> }) {
   const [monto, setMonto] = useState(0)
   const [motivo, setMotivo] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -332,7 +332,7 @@ function MovimientoTurnoModal({ tipo, sesionId, onClose, onConfirm }: { tipo: 'G
  * Cierre forzado del gerente/admin (cerrar_turno_gerente) cuando cerrar_turno lo rechazó por VTD
  * pendientes. Reutiliza el conteo ya ingresado: solo pide el motivo (la RPC exige ≥ 10 caracteres).
  */
-function CierreGerenteModal({ mensaje, contadoBs, onClose, onConfirm }: { mensaje: string; contadoBs: number; onClose: () => void; onConfirm: (motivo: string) => Promise<void> }) {
+export function CierreGerenteModal({ mensaje, contadoBs, onClose, onConfirm }: { mensaje: string; contadoBs: number; onClose: () => void; onConfirm: (motivo: string) => Promise<void> }) {
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -366,70 +366,15 @@ function CierreGerenteModal({ mensaje, contadoBs, onClose, onConfirm }: { mensaj
 function CerrarTurnoModal({ onClose, onConfirm, entrega }: {
   onClose: () => void
   onConfirm: (denominaciones: Denominaciones, cajonVacio: boolean) => Promise<void>
-  entrega?: { sesionId: string; registrar: (montoBs: number, motivo: string, idempotencyKey: string) => Promise<void> }
+  entrega?: EntregaCierre
 }) {
-  const [paso, setPaso] = useState<'cargando' | 'conteo' | 'entrega' | 'confirmar'>(entrega ? 'cargando' : 'conteo')
-  // Entrega de cierre que ya existe en el turno (el cajero la registró y el cierre falló o se
-  // canceló): el cajón ya está sin esa plata, así que no se vuelve a pedir el paso 2.
-  const [entregaPreviaBs, setEntregaPreviaBs] = useState(0)
-  const [contado, setContado] = useState<Denominaciones>({})
-  const [cajonEnCero, setCajonEnCero] = useState(false)
-  const [entregado, setEntregado] = useState<Denominaciones>({})
-  const [receptor, setReceptor] = useState('')
-  const [entregaRegistrada, setEntregaRegistrada] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  // Una clave por instancia del modal (se renueva solo si cambia lo que se entrega).
-  const operacion = useRef({ key: createUuid(), content: '' })
-  const sesionId = entrega?.sesionId
-
-  useEffect(() => {
-    if (!sesionId) return
-    let cancelled = false
-    turnoService.movimientos(sesionId).then((movimientos) => {
-      if (cancelled) return
-      setEntregaPreviaBs(movimientos.filter((m) => m.subtipo === 'REMESA' && m.detalle.startsWith(ENTREGA_CIERRE_PREFIJO)).reduce((sum, m) => sum + m.montoBs, 0))
-      setPaso('conteo')
-    }).catch(() => { if (!cancelled) setPaso('conteo') })
-    return () => { cancelled = true }
-  }, [sesionId])
-
-  const totalContado = denominacionesTotal(contado)
-  const conteoBloqueado = totalContado === 0 && !cajonEnCero
-  const totalEntregado = denominacionesTotal(entregado)
-  const restantes = denominacionesRestantes(contado, entregado)
-  const totalRestante = denominacionesTotal(restantes)
-  const entregaValida = totalEntregado > 0 && receptor.trim().length >= 2
-  const pideEntrega = !!entrega && entregaPreviaBs === 0 && totalContado > 0
-
+  const {
+    paso, setPaso, sesionId, entregaPreviaBs, contado, setContado, cajonEnCero, setCajonEnCero,
+    entregado, setEntregado, receptor, setReceptor, entregaRegistrada, error, busy,
+    totalContado, conteoBloqueado, totalEntregado, restantes, totalRestante, entregaValida, pideEntrega,
+    confirmar, continuarConteo, sinEntrega,
+  } = useCierreTurno({ onConfirm, entrega })
   const cerrarModal = () => { if (!busy) onClose() }
-  const continuarConteo = () => {
-    if (conteoBloqueado) return
-    if (!entrega) { void confirmar(); return }
-    setPaso(pideEntrega ? 'entrega' : 'confirmar')
-  }
-  const sinEntrega = () => { setEntregado({}); setReceptor(''); setPaso('confirmar') }
-  const confirmar = async () => {
-    if (busy || conteoBloqueado) return
-    setBusy(true)
-    setError('')
-    try {
-      if (entrega && totalEntregado > 0 && !entregaRegistrada) {
-        const motivo = `${ENTREGA_CIERRE_PREFIJO}${receptor.trim()}`
-        const content = JSON.stringify([totalEntregado, motivo])
-        if (operacion.current.content && operacion.current.content !== content) operacion.current.key = createUuid()
-        operacion.current.content = content
-        await entrega.registrar(totalEntregado, motivo, operacion.current.key)
-        setEntregaRegistrada(true)
-      }
-      const final = entrega ? restantes : denominacionesLimpias(contado)
-      await onConfirm(final, denominacionesTotal(final) === 0)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo registrar la entrega. Reintenta.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const titulo = entrega ? 'Cerrar turno' : 'Arqueo sorpresa'
   const pasos = entrega ? (entregaPreviaBs > 0 ? ['Contar', 'Confirmar'] : ['Contar', 'Entregar', 'Confirmar']) : null
@@ -749,7 +694,7 @@ function CloseCashModal({session,expected,byMethod,onClose,onConfirm}:{session:C
   </div><footer className="modal-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button><button className="primary-button" onClick={()=>confirm('¿Confirmar cierre de caja mock?')&&onConfirm(counted)}>Confirmar cierre</button></footer></Modal>
 }
 
-function MovementModal({type,onClose,onConfirm}:{type:'income'|'expense';onClose:()=>void;onConfirm:(amountCents:number,method:'cash'|'qr'|'transfer',note:string)=>void}) {
+export function MovementModal({type,onClose,onConfirm}:{type:'income'|'expense';onClose:()=>void;onConfirm:(amountCents:number,method:'cash'|'qr'|'transfer',note:string)=>void}) {
   const [amount,setAmount]=useState(0)
   const [method,setMethod]=useState<'cash'|'qr'|'transfer'>('cash')
   const [note,setNote]=useState('')

@@ -30,11 +30,13 @@ export interface CajaViewProps {
   onDeclare: () => void
 
   /* stage: opening */
-  opening?: Omit<CashCountFormProps, 'totalLabel'> & { onCancel: () => void; onSubmit: () => void; canSubmit: boolean; busy?: boolean; error?: string }
+  opening?: Omit<CashCountFormProps, 'totalLabel'> & { onCancel: () => void; onSubmit: () => void; canSubmit: boolean; busy?: boolean; error?: string; note?: string }
 
   /* stage: open */
   shift?: ShiftView
   onCloseShift?: () => void
+  /** Acciones del turno (gasto, remesa, inyección) dentro de la tarjeta de estado. */
+  turnActions?: ReactNode
   /** Totales por método (admin) y grupos del desglose. Vacío = no se muestra el panel. */
   methodTotals?: Array<{ label: string; amount: number }>
   breakdown?: BreakdownGroup[]
@@ -98,12 +100,13 @@ function StartCard({ register, onDeclare }: { register: RegisterView; onDeclare:
 
 /* ----------------------------- Apertura ----------------------------- */
 function OpeningSection({ register, opening }: { register: RegisterView; opening: NonNullable<CajaViewProps['opening']> }) {
-  const { onCancel, onSubmit, canSubmit, busy, error, ...count } = opening
+  const { onCancel, onSubmit, canSubmit, busy, error, note, ...count } = opening
   return (
     <section className={s.opening} aria-labelledby="sx-cash-opening">
       <Surface as="div" className={s.turn}>
         <h2 id="sx-cash-opening" tabIndex={-1}>Abrir turno</h2>
         <p>Cuenta el dinero que recibes para registrar tu fondo de apertura.</p>
+        {note && <p>{note}</p>}
         <dl className={s.facts}><DataPair label="Caja" value={register.name} /><DataPair label="Registro" value="Por cajero y turno" /></dl>
       </Surface>
       <Surface as="div">
@@ -137,6 +140,7 @@ function OpenShift(p: CajaViewProps & { shift: ShiftView }) {
             <DataPair label="Turno" value={p.shift.number} />
             {p.shift.openingFund !== undefined && <DataPair label="Fondo de apertura" value={money(p.shift.openingFund)} />}
           </dl>
+          {p.turnActions && <div className={s.turnActions}>{p.turnActions}</div>}
           {p.onCloseShift && <Button className={s.turnAction} variant="onDark" size="lg" icon={Lock} onClick={p.onCloseShift}>Cerrar turno</Button>}
         </Surface>
         {hasBreakdown && <BreakdownPanel totals={p.methodTotals ?? []} groups={p.breakdown ?? []} />}
@@ -164,7 +168,7 @@ function BreakdownPanel({ totals, groups }: { totals: Array<{ label: string; amo
           <details key={g.title} className={s.group}>
             <summary><span>{g.title}</span><span><b className="sx-num">{money(g.amount)}</b><ChevronDown aria-hidden /></span></summary>
             <dl className={s.groupBody}>
-              <DataPair label="Cobros registrados" value={g.count} />
+              {g.count !== undefined && <DataPair label="Cobros registrados" value={g.count} />}
               {g.methods.map((m) => <DataPair key={m.method} label={m.method} value={money(m.amount)} />)}
             </dl>
           </details>
