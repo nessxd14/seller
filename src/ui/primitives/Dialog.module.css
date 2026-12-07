@@ -1,0 +1,41 @@
+.dialog {
+  width: min(540px, calc(100% - 26px));
+  max-height: calc(100dvh - 26px);
+  padding: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  background: #fff;
+  color: var(--sx-ink);
+  box-shadow: var(--sx-shadow-dialog);
+  overscroll-behavior: contain;
+  font: 14px/1.5 var(--sx-font);
+}
+.wide { width: min(860px, calc(100% - 26px)); }
+.xl { width: min(1040px, calc(100% - 26px)); }
+.headActions { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: #14243c65; }
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: dialogIn 245ms var(--sx-ease) both; }
+  .dialog[open]::backdrop { animation: backdropIn 180ms ease both; }
+}
+@keyframes dialogIn { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes backdropIn { from { opacity: 0; } }
+
+.form { display: flex; flex-direction: column; min-height: 0; }
+.head, .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 13px 16px; background: var(--sx-paper-soft); }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--sx-line); }
+.headTitle { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.headTitle small { display: block; font-size: 11px; }
+.body { display: grid; gap: 12px; min-height: 0; padding: 14px 16px; overflow-y: auto; }
+.foot { justify-content: end; border-top: 1px solid var(--sx-line); }
+.footStart { margin-inline-end: auto; }
+.foot button { min-height: 44px; }
+.error { margin: 0; padding: 8px 9px; color: var(--sx-red); background: var(--sx-red-bg); border-radius: var(--sx-radius-sm); font-size: 12px; }
+
+@media (max-width: 620px) {
+  .dialog { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: var(--sx-radius-xl) var(--sx-radius-xl) 0 0; }
+  .wide, .xl { width: 100%; }
+  .head:has(.headActions > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
+  .headActions { justify-content: start; }
+}

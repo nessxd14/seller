@@ -1,0 +1,116 @@
+/* ---------- Iniciar caja ---------- */
+.start { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); max-width: 780px; border-color: #cbd9ef; }
+.startIntro, .startRegister { display: grid; align-content: center; gap: 10px; padding: clamp(16px, 3vw, 32px); }
+.startIntro { color: #fff; background: linear-gradient(120deg, var(--sx-navy-2), var(--sx-navy)); }
+.startIntro h2 { font-size: clamp(23px, 2.5vw, 32px); }
+.startIntro p { color: #dbe7fa; }
+.startRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.startRegister p { color: var(--sx-muted); }
+.startRegister button { justify-self: start; margin-top: 5px; }
+
+/* ---------- Tarjeta oscura del turno ---------- */
+.overview, .opening { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 13px; margin-bottom: 14px; align-items: start; }
+.overviewSingle { grid-template-columns: minmax(0, 1fr); }
+.turn { display: grid; gap: 9px; padding: 17px; color: #fff; background: linear-gradient(120deg, var(--sx-navy-2), var(--sx-navy)); border-color: #244166; }
+.turn h2 { font-size: 24px; }
+.turn > p { color: #dbe7fa; font-size: 13px; }
+.turnTop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 8px; border-top: 1px solid #ffffff35; }
+.facts > div > dt { color: #dbe7fa; }
+.facts > div > dd { color: #fff; }
+.turnAction { justify-self: start; }
+@media (width > 700px) {
+  .overviewSingle .turn { grid-template-columns: minmax(0, 1fr) auto; }
+  .overviewSingle .turn > :not(.turnAction) { grid-column: 1; }
+  .overviewSingle .turnAction { grid-area: 1 / 2 / 5 / 3; align-self: center; }
+}
+
+/* ---------- Desglose ---------- */
+.methodTotals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 13px 0; }
+.methodTotals > div { padding: 8px 10px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius); background: #f2f7ff; }
+.methodTotals > div > dd { color: var(--sx-blue-text); font-size: 16px; }
+.groups { padding: 0 14px 8px; }
+.group + .group { border-top: 1px solid var(--sx-line); }
+.group summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; font-size: 13px; font-weight: 750; cursor: pointer; list-style: none; }
+.group summary::-webkit-details-marker { display: none; }
+.group summary > span { display: flex; align-items: center; gap: 8px; }
+.group summary svg { width: 15px; height: 15px; color: var(--sx-muted); transition: transform 160ms var(--sx-ease); }
+.group[open] summary svg { transform: rotate(180deg); }
+.groupBody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding-bottom: 10px; }
+
+/* ---------- Arqueos ---------- */
+.audits { margin-bottom: 14px; }
+.audits h2 { font-size: 16px; }
+.auditAlert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 12px 0; padding: 10px 11px; border-radius: var(--sx-radius); color: var(--sx-amber); background: var(--sx-amber-bg); }
+.auditAlert p { font-size: 12px; }
+.auditList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px 12px; }
+.audit { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 8px 9px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius-sm); background: #fff; }
+.auditTop { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.auditTop strong { font-size: 14px; }
+.audit > small { font-size: 11px; }
+.auditResult { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 7px; margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--sx-line); }
+.auditResult > div:last-child { grid-column: 1 / -1; }
+.auditResult > div > dd { font-size: 12px; }
+.timer { font-size: 12px; font-weight: 750; color: var(--sx-amber); }
+
+/* ---------- Vistas y libro de cobros ---------- */
+.views { margin-bottom: 13px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px 0; }
+.columns { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(110px, .45fr) minmax(84px, .28fr) 15px; gap: 9px; align-items: center; }
+.ledgerHead { margin: 10px 12px 0; padding: 7px 11px; border-radius: 8px; background: #edf2fa; color: var(--sx-muted); font-size: 11px; font-weight: 750; }
+.ledgerHead > :nth-child(4), .amount { text-align: end; }
+.list { display: grid; gap: 7px; padding: 8px 12px 12px; }
+.row { width: 100%; min-height: 61px; padding: 7px 10px; border: 1px solid var(--sx-line); border-radius: 11px; background: #fff; color: var(--sx-ink); text-align: start; transition: background 140ms ease, border-color 140ms ease; }
+@media (hover: hover) and (pointer: fine) { .row:hover { background: #f3f7ff; border-color: #a7c1f0; } }
+.row > svg { width: 14px; height: 14px; color: var(--sx-blue-text); }
+.hour { color: var(--sx-muted); font-size: 12px; }
+.identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.identity strong, .identity small { display: block; overflow-wrap: anywhere; }
+.identity strong { font-size: 13px; }
+.identity small { font-size: 11px; }
+.method { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.amount { font-size: 13px; font-weight: 800; }
+.voided { color: var(--sx-muted); text-decoration: line-through; }
+.requestRow { grid-template-columns: minmax(0, 1fr) auto auto 15px; }
+
+/* ---------- Conteo de efectivo ---------- */
+.countBody { display: grid; gap: 10px; }
+.countGroups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.countGroup { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius); background: #fff; }
+.countGroup legend { float: left; width: 100%; padding: 0; font-size: 13px; font-weight: 800; }
+.countColumns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(46px, .85fr) minmax(0, 1.1fr); gap: 6px; align-items: center; font-size: 12px; }
+.countColumns > :last-child { text-align: end; }
+.countHead { color: var(--sx-muted); font-size: 10px; }
+.countInput { width: 100%; min-height: 40px; padding: 4px 8px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius-sm); background: #fff; font-size: 15px; box-shadow: none; margin: 0; }
+.countInput:focus { border-color: var(--sx-blue); outline: 3px solid #2563eb30; outline-offset: 0; }
+.zero { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; }
+.zero input { width: 18px; height: 18px; margin: 0; accent-color: var(--sx-blue); }
+
+.openingForm { display: grid; }
+.openingBody { padding: 14px 16px; }
+.openingFoot { display: flex; justify-content: end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--sx-line); background: var(--sx-paper-soft); }
+
+/* ---------- Pasos del cierre ---------- */
+.steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.steps li { padding: 4px 8px; border-radius: var(--sx-radius-xs); color: var(--sx-muted); background: #edf2fa; font-size: 12px; font-weight: 750; }
+.steps li[aria-current] { color: var(--sx-blue-text); background: #dce9ff; }
+.summaryList { display: grid; gap: 8px; }
+
+@media (max-width: 900px) { .opening { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .overview { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) {
+  .start { grid-template-columns: minmax(0, 1fr); }
+  .startRegister button { justify-self: stretch; }
+  .auditList, .countGroups { grid-template-columns: minmax(0, 1fr); }
+  .countInput { min-height: var(--sx-touch); font-size: 16px; }
+  .views { display: flex; width: 100%; }
+  .filters { flex-direction: column; align-items: stretch; }
+  .ledgerHead { display: none; }
+  .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 14px; gap: 4px 7px; }
+  .identity { grid-row: 1; grid-column: 1 / 3; }
+  .row > svg { grid-row: 1; grid-column: 3; }
+  .hour { grid-row: 2; grid-column: 1; }
+  .method { grid-row: 3; grid-column: 1 / 3; }
+  .amount { grid-row: 2; grid-column: 2 / 4; }
+  .requestRow { grid-template-columns: minmax(0, 1fr) 14px; }
+}

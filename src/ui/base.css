@@ -1,0 +1,64 @@
+/*
+ * Base del kit. Es la ÚNICA hoja global del kit y todo está acotado a [data-seller-ui].
+ * Los componentes usan CSS Modules (*.module.css), así que sus clases llevan hash y no
+ * chocan con .modal, .toast, .cart-item, .catalog… de las hojas viejas.
+ *
+ * Por qué el reset sube la especificidad con [data-seller-ui] :where(...): las hojas viejas
+ * tienen reglas sueltas como `button:disabled{opacity:.45}` o `body{min-width:1180px}`.
+ * Aquí se neutralizan solo dentro del kit.
+ */
+@import './tokens.css';
+
+/* phase11.css fija `html,body,#root{height:100%;overflow:hidden}` y `body{min-width:1280px}`
+   para el POS viejo (scroll interno por panel). El kit usa el scroll normal del documento. */
+html:has([data-seller-ui]), body:has([data-seller-ui]), #root:has([data-seller-ui]) {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+body:has([data-seller-ui]) {
+  margin: 0;
+  background: var(--sx-page, #f3f6fa);
+}
+
+[data-seller-ui] {
+  font: 14px/1.5 var(--sx-font);
+  color: var(--sx-ink);
+  background: var(--sx-page);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-seller-ui] :where(*, *::before, *::after) { box-sizing: border-box; }
+[data-seller-ui] :where(h1, h2, h3, h4, p, dl, dd, ul, ol, figure) { margin: 0; }
+[data-seller-ui] :where(ul, ol) { padding: 0; list-style: none; }
+[data-seller-ui] :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
+[data-seller-ui] :where(button) { cursor: pointer; }
+[data-seller-ui] :where(button:disabled) { cursor: default; opacity: 1; }
+[data-seller-ui] :where(a) { color: inherit; }
+[data-seller-ui] :where(small) { color: var(--sx-muted); }
+[data-seller-ui] :where(h1) { font-size: clamp(30px, 3vw, 40px); line-height: 1.06; font-weight: 800; letter-spacing: -.055em; }
+[data-seller-ui] :where(h2) { font-size: 17px; line-height: 1.3; font-weight: 800; letter-spacing: -.025em; }
+[data-seller-ui] :where(h3) { font-size: 14px; line-height: 1.4; font-weight: 800; }
+[data-seller-ui] :where(button, input, select, textarea, a, summary):focus-visible {
+  outline: 3px solid var(--sx-blue);
+  outline-offset: 3px;
+}
+[data-seller-ui] :where(svg.lucide) { flex: none; }
+[data-seller-ui] [hidden] { display: none !important; }
+
+/* Utilidades mínimas (no agregar más: si hace falta algo, va en un componente) */
+[data-seller-ui] .sx-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-seller-ui] .sx-sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-seller-ui] *, [data-seller-ui] *::before, [data-seller-ui] *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

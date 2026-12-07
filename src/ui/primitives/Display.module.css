@@ -1,0 +1,131 @@
+/* ---- Badge ---- */
+.badge {
+  --tone: var(--sx-neutral);
+  --wash: var(--sx-neutral-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: var(--sx-radius-xs);
+  color: var(--tone);
+  background: var(--wash);
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.badge svg { width: 13px; height: 13px; }
+.dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
+.blue { --tone: var(--sx-blue-text); --wash: var(--sx-sky); }
+.green { --tone: var(--sx-green); --wash: var(--sx-green-bg); }
+.amber { --tone: var(--sx-amber); --wash: var(--sx-amber-bg); }
+.red { --tone: var(--sx-red); --wash: var(--sx-red-bg); }
+.violet { --tone: var(--sx-violet); --wash: var(--sx-violet-bg); }
+.white { --tone: #314b70; --wash: #fff; }
+.compact { padding: 3px 5px; font-size: 10px; }
+
+/* ---- Glyph (ícono en baldosa) ---- */
+.glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 39px;
+  height: 39px;
+  border-radius: 11px;
+  color: var(--tone, var(--sx-blue-text));
+  background: var(--wash, var(--sx-sky));
+}
+.glyph svg { width: 18px; height: 18px; }
+.glyphSm { width: 35px; height: 35px; }
+.glyphLg { width: 46px; height: 46px; border-radius: 13px; }
+.glyphLg svg { width: 21px; height: 21px; }
+.solid { color: #fff; background: var(--sx-blue); }
+.onDark { color: #dbe7fb; background: #ffffff1f; }
+
+/* ---- Surface ---- */
+.surface {
+  min-width: 0;
+  overflow: hidden;
+  background: #ffffffde;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  box-shadow: var(--sx-shadow);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 62px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sx-line);
+}
+.headTitle { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.headActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: end; }
+
+/* ---- Empty ---- */
+.empty { display: grid; justify-items: center; gap: 6px; padding: 26px 12px; text-align: center; }
+.empty p { max-width: 34ch; color: var(--sx-muted); font-size: 12px; }
+.empty > :last-child:not(p, h3, span) { margin-top: 6px; }
+
+/* ---- Total oscuro ---- */
+.total {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  color: #fff;
+  background: linear-gradient(125deg, var(--sx-navy-2), var(--sx-navy) 90%);
+}
+.total small { color: #c7d8f2; font-size: 12px; }
+.total span { justify-self: end; font-size: 12px; font-weight: 700; }
+.grandLabel { padding-top: 4px; margin-top: 2px; border-top: 1px solid #ffffff30; font-size: 14px; font-weight: 800; }
+.grandValue { justify-self: end; padding-top: 4px; margin-top: 2px; border-top: 1px solid #ffffff30; font-size: 24px; font-weight: 800; letter-spacing: -.04em; }
+.totalBand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 12px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(125deg, var(--sx-navy-2), var(--sx-navy) 90%);
+  font-size: 12px;
+}
+.totalBand strong { font-size: 21px; letter-spacing: -.035em; }
+
+/* ---- Métrica ---- */
+.metric {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 14px;
+  background: #ffffffd9;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  box-shadow: var(--sx-shadow);
+  color: var(--sx-ink);
+  text-align: left;
+}
+.metric strong { display: block; font-size: 23px; line-height: 1.1; letter-spacing: -.045em; font-weight: 800; }
+.metric small { display: block; font-size: 12px; font-weight: 700; }
+
+/* ---- Par dato/valor ---- */
+.pair { display: grid; gap: 1px; min-width: 0; }
+.pair dt { color: var(--sx-muted); font-size: 11px; font-weight: 650; }
+.pair dd { font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+
+/* ---- Aviso ---- */
+.notice { display: flex; gap: 8px; align-items: start; padding: 9px 10px; border-radius: var(--sx-radius-sm); font-size: 12px; color: var(--tone, var(--sx-blue-text)); background: var(--wash, var(--sx-sky)); }
+.notice svg { width: 16px; height: 16px; margin-top: 1px; }
+
+@media (max-width: 620px) {
+  .metric { gap: 9px; padding: 10px; }
+  .metric .glyph { width: 32px; height: 32px; }
+  .metric strong { font-size: 19px; }
+  .metric small { font-size: 11px; }
+}
