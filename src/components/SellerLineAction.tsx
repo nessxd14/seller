@@ -1,11 +1,11 @@
-import { FilePenLine, MapPin, Trash2 } from 'lucide-react'
+import { FilePenLine, Trash2, Warehouse } from 'lucide-react'
 import { useState } from 'react'
 
 type Accion = 'editar' | 'origen' | 'eliminar'
 
 const acciones = {
   editar: { Icon: FilePenLine, label: 'Editar' },
-  origen: { Icon: MapPin, label: 'Cambiar origen de' },
+  origen: { Icon: Warehouse, label: 'Cambiar origen de' },
   eliminar: { Icon: Trash2, label: 'Eliminar' },
 }
 

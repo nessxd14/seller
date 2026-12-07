@@ -10,8 +10,6 @@ import { authSessionProvider, pedidoVendedorService, transferService, ventaDirec
 import { hasPermission } from '../application/auth/AuthSessionProvider'
 import { CartItem } from './CartItem'
 import { Modal } from './Modal'
-import { EditCartItemModal } from './EditCartItemModal'
-import { focusPosSearch } from '../lib/focusPosSearch'
 import { SellerCustomItemDialog } from './SellerCustomItemDialog'
 import { PaymentModal } from './PaymentModal'
 import { TicketPreviewModal } from './TicketPreviewModal'
@@ -85,8 +83,6 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
   const { saldo: customerBalance } = useSaldoCliente(mode === 'venta' ? customer?.id : undefined)
   const creditorCustomer = customerBalance?.esAcreedor === true
   const cashClosed = channel === 'retail' && featureFlags.supabase && !sessionId
-  const [editing, setEditing] = useState<CartItemType | null>(null)
-  const editViaKeyboard = useRef(false)
   const [customItemOpen, setCustomItemOpen] = useState(false)
   // La lista ligera abre con el desglose plegado. Se respeta la preferencia
   // guardada; cliente y vendedor siguen visibles y accesibles en ambos estados.
@@ -609,7 +605,21 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       <button type="button" className="seller-cart-custom" aria-label="Agregar ítem personalizado"
         title="Agregar ítem personalizado (F10)" disabled={warehousePaid} onClick={() => setCustomItemOpen(true)}><Plus size={18} aria-hidden /></button>
     </div>}
-    {mode !== 'venta' && <div className="cart-list-heading"><span>{mode === 'traslado' ? 'Detalle del traslado' : 'Detalle de la venta directa'}</span><b>{cart.reduce((sum, item) => sum + item.cantidad, 0)} artículos</b></div>}<div className="cart-list">{cart.length ? cart.map((item) => <CartItem item={item} key={item.id} sellerLayout={newSaleLayout} actionHelp={desktopLayout && mode === 'venta' ? lineActionsHelp : undefined} onEdit={(viaKeyboard) => { editViaKeyboard.current = viaKeyboard; setEditing(item) }} originStock={mode === 'venta' ? originStock[item.id] : undefined} onSetOrigin={mode === 'venta' ? (loc) => updateItem(item.id, { ubicacion: loc, origenManual: true }) : undefined} onRequestTransfer={mode === 'venta' && onRequestTransfer ? (shortfall) => onRequestTransfer({ productId: String(item.id), productName: item.nombre, productSku: item.sku, quantity: shortfall }) : undefined} trasladoDisponible={mode === 'traslado' ? trasladoDisponibleFor(item.id) : undefined} almacenDisponible={mode === 'ventaDirecta' && originStock[item.id] ? { vendible: originStock[item.id].almacenVendible, reservado: originStock[item.id].almacenReservado } : undefined} />) : !hasDocuments ? <div className="empty-cart"><div><ShoppingCart /></div><h3>Tu carrito está vacío</h3><p>Agrega productos del catálogo para comenzar {mode === 'traslado' ? 'un traslado' : mode === 'ventaDirecta' ? 'una venta directa' : 'una venta'}.</p></div> : null}
+    {mode !== 'venta' && <div className="cart-list-heading">
+      <span>{mode === 'traslado' ? 'Detalle del traslado' : 'Detalle de la venta directa'}</span><b>{cartUnits} artículos</b>
+    </div>}
+    <div className="cart-list">
+      {cart.length ? cart.map((item) => <CartItem key={item.id} item={item}
+        sellerLayout={newSaleLayout} actionHelp={desktopLayout && mode === 'venta' ? lineActionsHelp : undefined}
+        originStock={mode === 'venta' ? originStock[item.id] : undefined}
+        onSetOrigin={mode === 'venta' ? (loc) => updateItem(item.id, { ubicacion: loc, origenManual: true }) : undefined}
+        onRequestTransfer={mode === 'venta' && onRequestTransfer ? (shortfall) => onRequestTransfer({ productId: String(item.id), productName: item.nombre, productSku: item.sku, quantity: shortfall }) : undefined}
+        trasladoDisponible={mode === 'traslado' ? trasladoDisponibleFor(item.id) : undefined}
+        almacenDisponible={mode === 'ventaDirecta' && originStock[item.id] ? { vendible: originStock[item.id].almacenVendible, reservado: originStock[item.id].almacenReservado } : undefined}
+      />) : !hasDocuments && <div className="empty-cart">
+        <div><ShoppingCart /></div><h3>Tu carrito está vacío</h3>
+        <p>Agrega productos del catálogo para comenzar {mode === 'traslado' ? 'un traslado' : mode === 'ventaDirecta' ? 'una venta directa' : 'una venta'}.</p>
+      </div>}
       {(mode === 'venta' || pedidoAlmacen) && pedidoEnCarrito && <section className="cart-pedido-group"><header><i className="cart-add-square cart-add-square-pedido" aria-hidden="true" /><strong>{pedidoEnCarrito.pedido.codigo}</strong><span>· {pedidoEnCarrito.pedido.vendedor} · {verified.length} de {pedidoEnCarrito.lineas.filter(l => !l.quitada).length} verificadas</span><button type="button" onClick={onOpenPedidosVendedor}>Revisar</button></header>{verified.map(l => <div className="checkout-pedido-line" key={l.key}><span><strong>{l.nombre}</strong><small>✓ Verificado · {l.cantidad} {l.presentacionNombre ?? l.unidadMedida ?? 'unidades'}</small></span><b>Bs {money(totalLineaCents(l)/100)}</b></div>)}{pedidoBloqueo && <p role="status">{pedidoBloqueo}</p>}</section>}
       {mode === 'venta' && vtdCobroSeleccionadas.map((v) => (
         <div className="cart-line vtd-cobro-line" key={v.ventaId}>
@@ -712,7 +722,7 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
           disabled={warehousePaid} title="Guarda un borrador sin interrumpir la operación en curso" onClick={() => setGuardarBorradorOpen(true)}>Guardar</button>}
       </div>}
     </div>
-    {editing && <EditCartItemModal item={editing} canRemove={newSaleLayout && !warehousePaid} onClose={() => { setEditing(null); if (editViaKeyboard.current) { editViaKeyboard.current = false; requestAnimationFrame(focusPosSearch) } }} />}{paymentOpen && <PaymentModal onClose={() => setPaymentOpen(false)} onCheckoutSuccess={() => invalidateOriginStock()} />}{ticketOpen && <TicketPreviewModal onClose={() => setTicketOpen(false)} />}
+    {paymentOpen && <PaymentModal onClose={() => setPaymentOpen(false)} onCheckoutSuccess={() => invalidateOriginStock()} />}{ticketOpen && <TicketPreviewModal onClose={() => setTicketOpen(false)} />}
     {vtdPaymentOpen && <VtdPaymentModal total={pedidoAlmacen ? pedidoBs : total} submitting={vtdSubmitting} error={vtdError} onClose={() => setVtdPaymentOpen(false)} onConfirm={(payments) => void abrirVentaDirecta(payments)} />}
     {vtdResult && <VtdTicketPreviewModal venta={vtdResult} onClose={() => setVtdResult(null)} />}
     {trasladoCreado && <Modal title="Solicitud de traslado creada" subtitle={trasladoCreado.numero} onClose={() => setTrasladoCreado(null)}>

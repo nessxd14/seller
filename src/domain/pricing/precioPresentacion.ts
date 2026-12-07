@@ -33,6 +33,24 @@ export const precioSugerido = (
   return round2(basePriceForChannel * (presentation?.factorUnidadBase ?? 1))
 }
 
+export type PresentacionVenta = PresentacionConPrecio & { id: number }
+
+export const cambioPresentacionVenta = (
+  presentacion: PresentacionVenta,
+  canal: SalesChannel,
+  precioBase: number | null | undefined,
+) => {
+  const usaBase = presentacion.esBase || presentacion.factorUnidadBase === 1
+  return {
+    presentacionId: usaBase ? undefined : presentacion.id,
+    presentacionNombre: usaBase ? undefined : presentacion.nombre,
+    factorUnidadBase: usaBase ? undefined : presentacion.factorUnidadBase,
+    preciosPresentacion: usaBase ? undefined : presentacion.precios,
+    precioAplicado: precioSugerido(usaBase ? undefined : presentacion, canal, precioBase) ?? 0,
+    precioModificado: false,
+  }
+}
+
 /** El precio unitario está por debajo de la mitad del sugerido. Sin sugerido (o sugerido 0) no hay aviso. */
 export const esPrecioBajo = (precio: number, sugerido: number | null | undefined): boolean =>
   sugerido != null && sugerido > 0 && precio < sugerido * UMBRAL_PRECIO_BAJO
