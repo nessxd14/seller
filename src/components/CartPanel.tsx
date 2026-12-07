@@ -632,7 +632,7 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       {showUndoBar && <div className="cart-undo-bar" role="status"><span>Quitaste <strong>{lastRemoved.item.nombre}</strong></span><button type="button" onClick={() => undoLastRemove()}>Deshacer <kbd>Ctrl+Z</kbd></button></div>}
     </div>
     {customItemOpen && <SellerCustomItemDialog title="Agregar ítem personalizado" subtitle="Venta de mostrador · Sin movimiento de inventario"
-      action="Agregar al carrito" onClose={() => setCustomItemOpen(false)} onConfirm={addCustomItem} />}
+      action="Agregar al carrito" onClose={() => setCustomItemOpen(false)} onConfirm={addCustomItem} withSin={mode === 'venta'} />}
     {mode === 'traslado' ? (
       <div className="cart-summary cart-summary-traslado">
         <div><span>Líneas</span><strong>{cart.length}</strong></div>

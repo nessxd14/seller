@@ -130,10 +130,16 @@
     @container catalog (max-width: 660px) { .products { grid-template-columns: repeat(2,minmax(0,1fr)); } }
     .product { display: flex; flex-direction: column; min-width: 0; border: 1px solid #dde6f4; border-radius: 13px; background: #fff; overflow: hidden; transition: border-color 140ms ease, box-shadow 140ms ease; }
     @media (hover:hover) { .product:hover { border-color: #abc2e6; box-shadow: 0 4px 16px #17376012; } }
-    .product[data-selected="true"] { border-color: #91b3f1; }
-    .photo { position: relative; height: 120px; display: grid; place-items: center; background: #d9e4f1; overflow: hidden; }
-    .product-image { position: absolute; left: 50%; top: 50%; width: min(100%,160px); aspect-ratio: 1; transform: translate(-50%,-50%); background-image: url("venta-catalogo.png"); background-size: 300% 200%; background-repeat: no-repeat; mask-image: linear-gradient(to right,transparent,black 12%,black 88%,transparent); }
-    .photo .badge { position: absolute; left: 6px; bottom: 6px; background: #f5f8ffeb; color: var(--blue-text); }
+    .product { --stock-rgb: 22,163,74; --stock-ink: #15803d; }
+    .product[data-stock="warehouse"] { --stock-rgb: 37,99,235; --stock-ink: #1d4ed8; }
+    .product[data-stock="shop"] { --stock-rgb: 234,88,12; --stock-ink: #9a3412; }
+    .product[data-stock="none"] { --stock-rgb: 220,38,38; --stock-ink: #b91c1c; }
+    .product[data-stock] { border-color: rgba(var(--stock-rgb),.28); }
+    .photo { position: relative; aspect-ratio: 1; display: grid; place-items: center; background: radial-gradient(ellipse at center,rgba(var(--stock-rgb),.05),rgba(var(--stock-rgb),.17)),#f8faff; overflow: hidden; }
+    .product-image { position: absolute; left: 50%; top: 50%; width: calc(100% - 28px); aspect-ratio: 1; transform: translate(-50%,-50%); background-image: url("venta-catalogo.png"); background-size: 300% 200%; background-repeat: no-repeat; mask-image: radial-gradient(ellipse,black 42%,transparent 75%); }
+    .photo .badge { position: absolute; left: 9px; bottom: 8px; background: #fff; color: #314b70; }
+    .photo .stock-photo { top: 9px; bottom: auto; color: var(--stock-ink); border: 1px solid rgba(var(--stock-rgb),.28); }
+    .product[data-stock="none"] .product-image { opacity: .68; }
     .photo .vtd-photo { left: auto; right: 6px; background: #e7f6eef2; color: var(--green); }
     .photo .vtd-photo svg { width: 13px; height: 13px; }
     .product-body { flex: 1; display: grid; grid-template-rows: 1fr auto auto; gap: 7px; min-width: 0; padding: 9px; }
@@ -455,7 +461,6 @@
       .hero { flex-wrap: wrap; align-items: start; margin-bottom: 13px; }
       .catalog-toolbar, .products { padding-inline: 9px; }
       .products { gap: 7px; }
-      .photo { height: 98px; }
       .product-image { width: min(100%,130px); }
       .product-body { padding: 7px; }
       .product-body h3 { font-size: 12px; }
@@ -885,13 +890,15 @@ function catalogResults() {
 function productCard(item) {
   const inCart = cartMode === 'sale' ? quantityOf(item.sku) : cartMode === 'transfer' ? quantityOf(item.sku,'transfer') : 0;
   const marked = cartMode === 'transfer' ? 0 : vtdQty(item.sku);
-  const storeTone = available(item) ? 'green' : '';
-  return `<article class="product" data-sku="${item.sku}" data-selected="${inCart + marked > 0}">
-    <div class="photo" aria-hidden="true">${item.sector === 8 ? glyph('FileText') : `<span class="product-image" style="background-position:${item.x}% ${item.y}%"></span>`}${inCart ? '<span class="badge">' + (cartMode === 'transfer' ? 'En traslado' : 'En carrito') + ' × ' + inCart + '</span>' : ''}
+  const store = available(item), warehouse = warehouseAvailable(item);
+  const stockState = store ? (warehouse ? 'both' : 'shop') : (warehouse ? 'warehouse' : 'none');
+  const stockName = {both:'En ambos',shop:'Solo tienda',warehouse:'Solo almacén',none:'Sin existencias'};
+  return `<article class="product" data-sku="${item.sku}" data-stock="${stockState}">
+    <div class="photo">${item.sector === 8 ? glyph('FileText') : `<span class="product-image" aria-hidden="true" style="background-position:${item.x}% ${item.y}%"></span>`}<span class="badge stock-photo">${stockName[stockState]}</span>${inCart ? '<span class="badge">' + (cartMode === 'transfer' ? 'En traslado' : 'En carrito') + ' × ' + inCart + '</span>' : ''}
       ${marked ? '<span class="badge vtd-photo">' + icon('Warehouse') + '× ' + marked + '</span>' : ''}</div>
     <div class="product-body">
       <div><h3>${item.name}</h3><small>${item.pack} · ${item.sku}</small></div>
-      <div class="stock">${tag('Tienda ' + available(item),storeTone)}${tag('Almacén ' + warehouseAvailable(item),warehouseAvailable(item) ? 'blue' : '')}</div>
+      <div class="stock">${tag('Tienda ' + store,store ? 'green' : '')}${tag('Almacén ' + warehouse,warehouse ? 'blue' : '')}</div>
       <div class="product-end">${cartMode === 'transfer' ? `<small>${transferStock(item)} en origen</small>` : `<span><strong class="price num">${money(item.prices[priceChannel])}</strong>${fiscalMode() === 'V3' ? `<small>${item.sector === 8 ? 'Neto · Tasa Cero' : 'Neto unitario'}</small>` : ''}</span>`}${addControls(item)}</div>
     </div>
   </article>`;
@@ -1153,7 +1160,7 @@ function toggleOptions(button) {
 function animateLineFeedback(sku,origin) {
   if (!hasMotion()) return;
   const line = $('cart-body').querySelector(`.cart-item[data-sku="${sku}"][data-origin="${origin}"]`);
-  const targetBadge = origin === 'warehouse' ? '.vtd-photo' : '.badge:not(.vtd-photo)';
+  const targetBadge = origin === 'warehouse' ? '.vtd-photo' : '.badge:not(.vtd-photo,.stock-photo)';
   const badge = $('products').querySelector(`.product[data-sku="${sku}"] .photo ${targetBadge}`);
   line?.animate([{backgroundColor:origin === 'warehouse' ? '#e7f6ee' : '#edf4ff'},{backgroundColor:'transparent'}],{duration:360,easing:'ease-out'});
   badge?.animate([{opacity:.5},{opacity:1}],{duration:175,easing:'ease-out'});

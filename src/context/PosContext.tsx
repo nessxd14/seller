@@ -89,7 +89,7 @@ interface PosState {
   setChannel: (channel: SalesChannel) => void
   cart: CartItem[]
   addProduct: (product: Product, quantity?: number) => void
-  addCustomItem: (input: { descripcion: string; cantidad: number; precio: number; unidadMedida?: string }) => void
+  addCustomItem: (input: { descripcion: string; cantidad: number; precio: number; unidadMedida?: string; clasificacionSin?: CartItem['clasificacionSin'] }) => void
   updateQuantity: (id: number, quantity: number) => void
   updateItem: (id: number, values: Partial<CartItem>) => void
   removeItem: (id: number) => void
@@ -356,7 +356,7 @@ export function PosProvider({ children }: { children: ReactNode }) {
   // updateItem, removeItem) siga funcionando sin ramas nuevas. No se puede vender por
   // registrar_venta como línea es_personalizado (sin producto_id, sin kardex);
   // también se puede cotizar (crear_cotizacion/crear_pedido soportan es_personalizado).
-  const addCustomItem = (input: { descripcion: string; cantidad: number; precio: number; unidadMedida?: string }) => {
+  const addCustomItem: PosState['addCustomItem'] = (input) => {
     const id = -(Date.now() + Math.floor(Math.random() * 1000))
     const item: CartItem = {
       id, sku: '', codigoBarra: '', codigoFabrica: '', nombre: input.descripcion, descripcion: input.descripcion,
@@ -366,6 +366,7 @@ export function PosProvider({ children }: { children: ReactNode }) {
       cantidad: Math.max(1, Math.floor(input.cantidad)), precioAplicado: Math.max(0, input.precio), descuento: 0,
       ubicacion: 'Tienda', observacion: '', motivoPrecio: '', origenManual: true, precioModificado: true,
       isCustomItem: true, unidadMedida: normalizeUnit(input.unidadMedida),
+      ...(input.clasificacionSin ? { clasificacionSin: input.clasificacionSin } : {}),
     }
     setCart((items) => [...items, item])
   }
