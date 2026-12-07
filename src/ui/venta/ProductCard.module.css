@@ -50,3 +50,5 @@
   .body h3 { font-size: 12px; }
 }
 @media (max-width: 370px) { .price { font-size: 13px; } }
+
+.corner { position: absolute; top: 6px; right: 6px; display: grid; gap: 4px; }

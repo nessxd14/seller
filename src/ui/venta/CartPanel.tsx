@@ -1,11 +1,11 @@
-import { forwardRef, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, forwardRef, type MouseEvent, type ReactNode, type Ref } from 'react'
 import {
   ArrowLeftRight, ArrowUpRight, ChevronDown, ChevronRight, FilePenLine, FileText, HandCoins, PauseCircle, Plus,
   Printer, QrCode, RotateCcw, ShoppingCart, Store, Trash2, Users, Warehouse, type LucideIcon,
 } from 'lucide-react'
 import { Badge, EmptyState, Surface, TotalCard, type Tone } from '../primitives/Display'
-import { Button } from '../primitives/Button'
-import { SplitButton } from '../primitives/SplitButton'
+import { Button, type ButtonProps } from '../primitives/Button'
+import { SplitButton, type MenuItem } from '../primitives/SplitButton'
 import { Control, QtyStepper, SelectField, TextInput, type Option } from '../primitives/Inputs'
 import { cx, money, plural } from '../format'
 import type { CartLineView, CartMode, LineAction, SummaryView } from './types'
@@ -58,6 +58,45 @@ export interface CartPanelProps {
   route?: { from: string; to: string }
   onReverseRoute?: () => void
   onReviewTransfer?: () => void
+
+  /*
+   * Huecos para la integración. Todos son opcionales: sin ellos el panel se ve como en la demo.
+   */
+  id?: string
+  /** El panel crece con sus filas y se desplaza con la página, sin recortar ninguna. */
+  grow?: boolean
+  /** Reemplaza el título del modo («Carrito #1042»). */
+  title?: ReactNode
+  /** Modos que se ofrecen (por defecto, los tres). */
+  modes?: CartMode[]
+  disabledModes?: Partial<Record<CartMode, boolean>>
+  /** Atributos `data-*` de cada opción de modo. */
+  modeData?: Partial<Record<CartMode, MenuItem['data']>>
+  /** Acciones extra del menú de modos. */
+  modeExtraItems?: MenuItem[]
+  /** Va antes de la cabecera (avisos de la operación). */
+  beforeHead?: ReactNode
+  /** Reemplaza el bloque Cliente/Vendedor o la ruta del traslado. */
+  settings?: ReactNode
+  /** Avisos bajo Cliente/Vendedor. */
+  afterSettings?: ReactNode
+  /** Reemplaza solo el botón de cliente. */
+  customerControl?: ReactNode
+  sellerDisabled?: boolean
+  /** Reemplaza cada línea (para sumarle avisos y campos propios). */
+  renderLine?: (line: CartLineView) => ReactNode
+  /** No mostrar el estado vacío (hay documentos por cobrar en el carrito). */
+  hideEmpty?: boolean
+  /** Va debajo de las líneas, dentro de la lista. */
+  afterLines?: ReactNode
+  /** Reemplaza el botón «Ítem personalizado». */
+  tools?: ReactNode
+  /** Reemplaza el casillero de código de descuento. */
+  discountControl?: ReactNode
+  /** Reemplaza el resumen de totales. */
+  summaryContent?: ReactNode
+  /** Reemplaza las acciones del pie. */
+  footer?: ReactNode
 }
 
 /**
@@ -70,6 +109,9 @@ export const CartPanel = forwardRef<HTMLElement, CartPanelProps>(function CartPa
   const units = lines.reduce((sum, line) => sum + line.quantity, 0)
   const transfer = mode === 'transfer'
   const nextQuick: CartMode = mode === 'sale' ? 'vtd' : 'sale'
+  const tools = props.tools !== undefined ? props.tools : mode === 'sale' && props.onAddCustom && (
+    <div className={s.tools}><Button size="sm" variant="ghost" icon={Plus} onClick={props.onAddCustom}>Ítem personalizado</Button></div>
+  )
 
   // Clic en el ícono alterna Carrito ↔ VTD; Mayús + Alt + clic entra/sale de Traslado.
   const quickSwitch = (event: MouseEvent) => {
@@ -78,7 +120,8 @@ export const CartPanel = forwardRef<HTMLElement, CartPanelProps>(function CartPa
   }
 
   return (
-    <Surface as="aside" ref={ref} className={s.cart} data-mode={mode} aria-labelledby="sx-cart-title">
+    <Surface as="aside" ref={ref} id={props.id} className={cx(s.cart, props.grow && s.grow)} data-mode={mode} aria-labelledby="sx-cart-title">
+      {props.beforeHead}
       <header className={s.head}>
         <div className={s.headTitle}>
           <SplitButton
@@ -90,50 +133,56 @@ export const CartPanel = forwardRef<HTMLElement, CartPanelProps>(function CartPa
               'aria-label': `Modo actual: ${current.label}. Cambiar a ${CART_MODES[nextQuick].label}`,
               title: `Clic: ${CART_MODES[nextQuick].label} · Mayús + Alt + clic: ${transfer ? 'salir de Traslado' : 'Traslado'}`,
               onClick: quickSwitch,
+              disabled: props.disabledModes?.[nextQuick],
             }}
             menuLabel="Modos del carrito"
-            items={(Object.keys(CART_MODES) as CartMode[]).map((key) => ({
-              key, label: CART_MODES[key].label, icon: CART_MODES[key].icon, pressed: key === mode, onSelect: () => onModeChange(key),
-            }))}
+            items={[...(props.modes ?? (Object.keys(CART_MODES) as CartMode[])).map((key): MenuItem => ({
+              key, label: CART_MODES[key].label, icon: CART_MODES[key].icon, pressed: key === mode,
+              disabled: props.disabledModes?.[key], data: props.modeData?.[key], onSelect: () => onModeChange(key),
+            })), ...(props.modeExtraItems ?? [])]}
           />
-          <h2 id="sx-cart-title" tabIndex={-1}>{current.label}</h2>
+          <h2 id="sx-cart-title" tabIndex={-1}>{props.title ?? current.label}</h2>
         </div>
         <Badge tone={current.tone}>{plural(units, 'unidad')}</Badge>
       </header>
 
-      {transfer ? <TransferHeader {...props} /> : <SaleSettings {...props} />}
+      {props.settings !== undefined ? props.settings : transfer ? <TransferHeader {...props} /> : <SaleSettings {...props} />}
+      {props.afterSettings}
       {props.modeNote && <p className={s.note} role="status">{props.modeNote}</p>}
 
       {lines.length
-        ? <ul className={s.lines}>{lines.map((line) => <CartLine key={line.key} line={line} transfer={transfer} flash={line.key === props.flashKey} {...props} />)}</ul>
-        : <EmptyState icon={current.icon} tone={current.tone}
+        ? <ul className={s.lines}>{lines.map((line) => props.renderLine
+            ? <Fragment key={line.key}>{props.renderLine(line)}</Fragment>
+            : <CartLine key={line.key} line={line} transfer={transfer} flash={line.key === props.flashKey} onQuantity={props.onQuantity} onLineAction={props.onLineAction} />)}</ul>
+        : !props.hideEmpty && <EmptyState icon={current.icon} tone={current.tone}
             title={transfer ? 'Traslado sin productos' : mode === 'vtd' ? 'VTD sin productos' : 'Carrito vacío'}
             description="Agrega un producto del catálogo." />}
+      {props.afterLines}
 
-      {mode === 'sale' && props.onAddCustom && (
-        <div className={s.tools}><Button size="sm" variant="ghost" icon={Plus} onClick={props.onAddCustom}>Ítem personalizado</Button></div>
-      )}
+      {tools}
 
-      {!transfer && <Summary summary={props.summary} showDiscount={mode === 'sale'} />}
+      {props.summaryContent !== undefined ? props.summaryContent : !transfer && <Summary summary={props.summary} showDiscount={mode === 'sale'} discountControl={props.discountControl} />}
       {props.status && !transfer && <p className={s.status} role="status">{props.status}</p>}
 
       <footer className={s.actions}>
-        {transfer ? <TransferActions {...props} /> : <SaleActions {...props} />}
+        {props.footer !== undefined ? props.footer : transfer ? <TransferActions {...props} /> : <SaleActions {...props} />}
       </footer>
     </Surface>
   )
 })
 
-function SaleSettings({ customerName, customerLocked, onCustomer, sellers, seller, onSeller }: CartPanelProps) {
+function SaleSettings({ customerName, customerLocked, onCustomer, customerControl, sellers, seller, onSeller, sellerDisabled }: CartPanelProps) {
   return (
     <div className={s.settings}>
-      <Control label="Cliente">
-        <Button className={s.customer} icon={customerName ? Users : Plus} disabled={customerLocked} aria-haspopup="dialog" onClick={onCustomer}>
-          <span>{customerName ?? 'Agregar cliente'}</span>
-        </Button>
-      </Control>
+      {customerControl
+        ? <div className={s.customerSlot}>{customerControl}</div>
+        : <Control label="Cliente">
+            <Button className={s.customer} icon={customerName ? Users : Plus} disabled={customerLocked} aria-haspopup="dialog" onClick={onCustomer}>
+              <span>{customerName ?? 'Agregar cliente'}</span>
+            </Button>
+          </Control>}
       <Control label="Vendedor">
-        <SelectField options={sellers} value={seller} onChange={(e) => onSeller(e.target.value)} />
+        <SelectField aria-label="Venta realizada por" options={sellers} value={seller} disabled={sellerDisabled} onChange={(e) => onSeller(e.target.value)} />
       </Control>
     </div>
   )
@@ -149,54 +198,84 @@ function TransferHeader({ route, onReverseRoute }: CartPanelProps) {
   )
 }
 
-interface CartLineProps extends CartPanelProps { line: CartLineView; transfer: boolean; flash: boolean }
+export interface CartLineProps extends Pick<CartPanelProps, 'onQuantity' | 'onLineAction'> {
+  line: CartLineView
+  transfer: boolean
+  flash?: boolean
+  /** Línea elegida con el teclado. */
+  selected?: boolean
+  onSelect?: () => void
+  rowRef?: Ref<HTMLLIElement>
+  /** Reemplaza el texto de detalle (precio editable, insignias). */
+  meta?: ReactNode
+  /** Va debajo de los controles (presentación, avisos de stock). */
+  extras?: ReactNode
+  /** Texto de la acción de mover. Si se pasa, la línea no se rotula como VTD. */
+  moveLabel?: string
+  /** Reemplaza el importe («—» en una línea sin precio). */
+  amountLabel?: string
+  editableQuantity?: boolean
+  onKeyboardDone?: () => void
+  /** El botón de línea recibe el clic con su evento (para saber si vino del teclado). */
+  onEdit?: (viaKeyboard: boolean) => void
+}
 
-function CartLine({ line, transfer, flash, onQuantity, onLineAction }: CartLineProps) {
-  const vtd = line.origin === 'warehouse'
+export function CartLine({ line, transfer, flash, selected, onSelect, rowRef, meta, extras, moveLabel, amountLabel, editableQuantity, onKeyboardDone, onEdit, onQuantity, onLineAction }: CartLineProps) {
+  const vtd = !moveLabel && line.origin === 'warehouse'
   const name = line.name + (vtd ? ' · VTD' : '')
+  const edit = (viaKeyboard: boolean) => (onEdit ? onEdit(viaKeyboard) : onLineAction(line.key, 'edit'))
+  const selectFromRow = (event: MouseEvent<HTMLElement>) => {
+    if (!(event.target as HTMLElement).closest('button, input, select, a, label')) onSelect?.()
+  }
   // Atajos de mostrador sobre el botón de línea: Alt + clic mueve, Ctrl + clic quita.
-  const main = (event: MouseEvent) => onLineAction(line.key, event.altKey && line.canMove ? 'move' : event.ctrlKey || event.metaKey ? 'remove' : 'edit')
+  const main = (event: MouseEvent) => {
+    if (event.altKey && line.canMove) onLineAction(line.key, 'move')
+    else if (event.ctrlKey || event.metaKey) onLineAction(line.key, 'remove')
+    else edit(event.detail === 0)
+  }
 
   return (
-    <li className={cx(s.line, flash && s.flash)}>
+    <li ref={rowRef} data-cart-line="" className={cx(s.line, flash && s.flash, selected && s.selected, selected && 'cart-item-selected')} onClick={selectFromRow}>
       <div>
         <h3>{line.name}</h3>
-        <small>{line.detail}</small>
+        {meta ?? <small>{line.detail}</small>}
         {line.custom && <span className={cx(s.lineTag, s.custom)}><FilePenLine aria-hidden />Personalizado · sin inventario</span>}
         {line.originLabel && <span className={s.lineTag}><Warehouse aria-hidden />{line.originLabel}</span>}
       </div>
-      {!transfer && <strong className="sx-num">{money(line.amount)}</strong>}
+      {!transfer && <strong className="sx-num" data-line-total="">{amountLabel ?? money(line.amount)}</strong>}
       <div className={s.controls}>
         {line.locked
           ? <span className={s.locked}><Warehouse aria-hidden />{plural(line.quantity, 'presentación', 'presentaciones')}</span>
-          : <QtyStepper value={line.quantity} max={line.max} label={name} onChange={(next) => onQuantity(line.key, next)} />}
+          : <QtyStepper value={line.quantity} max={line.max} label={name} editable={editableQuantity} onKeyboardDone={onKeyboardDone} onChange={(next) => onQuantity(line.key, next)} />}
         {transfer
           ? <Button size="sm" iconOnly variant="danger" icon={Trash2} aria-label={`Quitar ${line.name}`} onClick={() => onLineAction(line.key, 'remove')} />
           : !line.locked && (
             <SplitButton
               className={s.lineAction}
-              main={{ size: 'sm', iconOnly: true, icon: FilePenLine, 'aria-label': `Editar ${name}`, title: 'Editar precio y presentación · Alt + clic: mover · Ctrl + clic: quitar', onClick: main }}
+              main={{ size: 'sm', iconOnly: true, icon: FilePenLine, 'aria-label': `Editar ${name}`, title: 'Editar precio y presentación · Alt + clic: mover · Ctrl + clic: quitar', 'data-line-action': 'edit', onClick: main } as ButtonProps}
               menuLabel={`Más acciones para ${name}`}
               items={[
                 { key: 'edit', label: 'Editar precio y presentación', icon: FilePenLine, onSelect: () => onLineAction(line.key, 'edit') },
-                ...(line.canMove ? [{ key: 'move', label: vtd ? 'Pasar a Tienda' : 'Pasar a VTD', icon: vtd ? Store : Warehouse, variant: vtd ? undefined : 'vtd' as const, onSelect: () => onLineAction(line.key, 'move') }] : []),
+                ...(line.canMove ? [{ key: 'move', label: moveLabel ?? (vtd ? 'Pasar a Tienda' : 'Pasar a VTD'), icon: vtd ? Store : Warehouse, variant: vtd || moveLabel ? undefined : 'vtd' as const, onSelect: () => onLineAction(line.key, 'move') }] : []),
                 { key: 'remove', label: 'Quitar del carrito', icon: Trash2, variant: 'danger', onSelect: () => onLineAction(line.key, 'remove') },
               ]}
             />
           )}
       </div>
+      {extras && <div className={s.extras}>{extras}</div>}
     </li>
   )
 }
 
-function Summary({ summary, showDiscount }: { summary: SummaryView; showDiscount: boolean }) {
+function Summary({ summary, showDiscount, discountControl }: { summary: SummaryView; showDiscount: boolean; discountControl?: ReactNode }) {
   const rows = summary.hideBreakdown ? [] : [
     { label: 'Subtotal', value: money(summary.subtotal) },
     { label: 'Descuento', value: (summary.discount ? '− ' : '') + money(summary.discount) },
+    ...(summary.extraRows ?? []).map((row) => ({ label: row.label, value: money(row.amount) })),
   ]
   return (
     <section className={s.summary} aria-label="Resumen de la venta">
-      {showDiscount && (
+      {discountControl !== undefined ? discountControl : showDiscount && (
         <details className={s.discount}>
           <summary>Descuento<ChevronDown aria-hidden /></summary>
           <div className={s.discountBody}>

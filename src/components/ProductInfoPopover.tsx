@@ -1,5 +1,5 @@
 import { etiquetaDondeSeVende } from '../domain/pricing/presentacionesPorLado'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Boxes, Info, Package, TrendingUp } from 'lucide-react'
 import { Modal } from './Modal'
 import { ProductVisual } from './ProductVisual'
@@ -22,7 +22,7 @@ interface Presentation { id: number; nombre: string; factorUnidadBase: number; e
  * fetch). stopPropagation on the trigger button keeps this from also firing the card's
  * own "Agregar al carrito" click handler.
  */
-export function ProductInfoPopover({ product }: { product: Product }) {
+export function ProductInfoPopover({ product, trigger }: { product: Product; /** Botón propio para abrir la ficha. */ trigger?: (open: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const [presentations, setPresentations] = useState<Presentation[] | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -47,13 +47,15 @@ export function ProductInfoPopover({ product }: { product: Product }) {
 
   const channels: SalesChannel[] = ['retail', 'mayoreo', 'institucional', 'corporativo']
 
+  const abrir = () => { setPresentations(null); setStock(null); setLoadError(false); setOpen(true) }
+
   return <>
-    <button
+    {trigger ? trigger(abrir) : <button
       type="button"
       className="product-info-trigger"
       aria-label={`Más información sobre ${product.nombre}`}
-      onClick={(event) => { event.stopPropagation(); setPresentations(null); setStock(null); setLoadError(false); setOpen(true) }}
-    ><Info /></button>
+      onClick={(event) => { event.stopPropagation(); abrir() }}
+    ><Info /></button>}
     {open && <Modal title="Ficha del producto" subtitle="Precios, presentaciones y stock por sucursal." onClose={() => setOpen(false)} wide className="commercial-modal product-detail-modal">
           <div className="modal-body">
             <div className="product-detail-hero"><ProductVisual type={product.imagen} color={product.color} imagenUrl={product.imagenUrl} miniaturaUrl={product.imagenMiniaturaUrl} /><div><p>{product.categoria || 'Catálogo de productos'}</p><h3>{product.nombre}</h3><div className="product-identity-tags"><span>SKU {product.sku}</span>{product.codigoBarra && <span>{product.codigoBarra}</span>}</div></div></div>

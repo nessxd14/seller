@@ -75,3 +75,17 @@
   .lineAction > button, .lineAction > button:first-child { min-height: var(--sx-touch); width: var(--sx-touch); }
   .lineAction > button:last-child { width: var(--sx-touch); }
 }
+
+/* Huecos de la integración. */
+.selected { margin-inline: -7px; padding-inline: 7px; border-radius: 9px; background: var(--mode-wash); }
+.extras { grid-column: 1 / -1; display: grid; gap: 4px; min-width: 0; font-size: 10px; }
+.extras:empty { display: none; }
+.customerSlot { min-width: 0; align-self: end; }
+
+@media (min-width: 851px) {
+  .grow { position: static; }
+  .grow .head { padding-block: 8px; }
+  .grow .settings { padding-bottom: 6px; }
+  .grow .summary { gap: 5px; padding-bottom: 7px; }
+  .grow .actions { padding-block: 7px 8px; }
+}

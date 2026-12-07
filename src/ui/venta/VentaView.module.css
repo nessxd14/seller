@@ -15,3 +15,10 @@
   .mobileCart[data-mode='transfer'] { background: var(--sx-violet-solid); border-color: var(--sx-violet-solid); }
 }
 @media (max-width: 620px) { .layout { padding-bottom: 64px; } }
+
+/* En pantallas bajas (1366×768) el encabezado se compacta para que el carrito entre entero. */
+@media (min-width: 851px) and (max-height: 900px) {
+  .head header { margin-bottom: 10px; }
+  .head h1 { font-size: 22px; }
+  .head p { display: none; }
+}

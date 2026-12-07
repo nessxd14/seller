@@ -25,6 +25,8 @@ export interface CatalogProduct {
   priceNote?: string
   shopStock: number
   warehouseStock: number
+  /** El stock todavía se está consultando: se muestra «—», nunca un cero. */
+  stockPending?: boolean
   /** Cantidad ya puesta en el carrito/traslado actual (insignia «En carrito × 2»). */
   inCart?: number
   /** Cantidad marcada como VTD (insignia verde con almacén). */
@@ -68,6 +70,8 @@ export interface SummaryView {
   totalLabel: string
   /** V3 oculta subtotal y descuento. */
   hideBreakdown?: boolean
+  /** Filas aparte del subtotal y el descuento («Pedido / VTD»). Montos en centavos. */
+  extraRows?: Array<{ label: string; amount: number }>
 }
 
 export type LineAction = 'edit' | 'move' | 'remove'
