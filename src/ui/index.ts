@@ -25,4 +25,25 @@ export * from './venta/VentaView'
 export * from './caja/types'
 export * from './caja/CajaView'
 
+export * from './shared/Tray'
+export * from './shared/Forms'
+
+export * from './comercial/types'
+export * from './comercial/OperationTrays'
+export * from './comercial/CotizacionesView'
+export * from './comercial/ClientesView'
+
+export * from './operaciones/types'
+export * from './operaciones/StockViews'
+export * from './operaciones/TrasladosView'
+export * from './operaciones/ReportesView'
+export * from './operaciones/ConfiguracionView'
+
+export * from './pedidos/types'
+export * from './pedidos/PedidosView'
+export * from './pedidos/OrderDialogs'
+
+export * from './venta-directa/types'
+export * from './venta-directa/VentaDirectaView'
+
 export * from './format'

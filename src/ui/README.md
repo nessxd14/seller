@@ -1,9 +1,13 @@
 # Kit de interfaz de Seller (`src/ui`)
 
 Recreación en React + TypeScript de la maqueta del rediseño (`maquetas/*.html`, dic 2026).
-Esta primera tanda trae **la base, Venta y Caja**. Las demás pantallas se rehacen con las mismas piezas.
+Trae **las 13 pantallas de la maqueta**: Venta, Suspendidas, Borradores, Cotizaciones (bandeja y editor),
+Pedidos (con la vista Online en lista o tablero), Venta Directa, Clientes, Productos, Inventario,
+Traslados, Caja, Reportes y Configuración, con sus diálogos principales. Pagos y Comisiones no estaban
+en la maqueta y siguen con su pantalla actual.
 
-Vista previa: `npm run dev` y abrir **`/maqueta`** (Venta) o **`/maqueta/caja`**. Usa datos de
+Vista previa: `npm run dev` y abrir **`/maqueta`** (Venta), **`/maqueta/caja`**, **`/maqueta/pedidos`**,
+**`/maqueta/venta-directa`**… (una ruta por módulo). Usa datos de
 demostración, no pide sesión y carga la app real con todas sus hojas de estilo, así que lo que se
 ve ahí es lo que se verá en producción. En builds de producción solo aparece con `VITE_MAQUETA=1`.
 
@@ -35,9 +39,20 @@ src/ui/
                       Segmented, Dialog, Toast, useToast
   shell/              SellerShell (barra lateral + barra superior + barra inferior en celular),
                       PageHeader, navigation.ts (ModuleKey = nombres de módulo de PosPage)
+  shared/             Tray (TrayLayout, TrayPanel, RecordRow, TableList, celdas, KeyValues,
+                      LineItems, StatusTiles, RankBars, ColumnBars, DataTable, Pager, Kpi) y
+                      Forms (FormPair, FormSection, TextArea, ChoiceCards, ConfirmDialog)
   venta/              VentaView, CatalogPanel, ProductCard, CartPanel, CheckoutDialog, types.ts
   caja/               CajaView, CashCountForm, CloseShiftDialog, AuditDialog, types.ts
-  demo/               MaquetaApp (ruta /maqueta), VentaDemo, CajaDemo, data.ts, img/
+  comercial/          SuspendidasView, BorradoresView, CotizacionesView, QuoteEditorView,
+                      ClientesView, CustomerFormDialog, types.ts
+  pedidos/            PedidosView (Todos/Online/Retail/Wholesale), OrderDetailDialog,
+                      OrderDocumentsDialog, OrderActionDialog, types.ts
+  venta-directa/      VentaDirectaView, VtdAdjustDialog, VtdDeliveryDialog, VtdTicketDialog,
+                      NewVtdDialog, types.ts (el cobro usa CheckoutDialog de venta/)
+  operaciones/        ProductosView, ProductSheetDialog, InventarioView, TrasladosView,
+                      TransferRequestDialog, ReportesView, ConfiguracionView, types.ts
+  demo/               MaquetaApp (rutas /maqueta/*), un *Demo.tsx por pantalla, data.ts, img/
   __tests__/          pruebas de las piezas
 ```
 
@@ -68,7 +83,9 @@ ejemplo de cómo armar las props.
    solo se disparan desde los callbacks del kit. El cobro pasa a `CheckoutDialog`.
 3. `activeModule === 'Caja'` renderiza `<CajaView>` con datos de `CashSessionContext` y
    `turnoService`; cierre y arqueo usan `CloseShiftDialog` y `AuditDialog`.
-4. Las demás pantallas siguen con su código actual dentro del `SellerShell` hasta que les toque.
+4. El resto, pantalla por pantalla, con el mismo patrón: un contenedor nuevo que arma las props desde
+   el código actual (página + servicios) y renderiza la vista del kit. Los `*Demo.tsx` muestran qué
+   props necesita cada vista. Pagos y Comisiones siguen con su pantalla actual dentro del `SellerShell`.
 
 ## Qué cambió respecto de la maqueta HTML
 
@@ -80,3 +97,8 @@ ejemplo de cómo armar las props.
 - **Ítem personalizado:** el «+» escondido que asomaba por el borde del carrito ahora es un botón
   visible bajo las líneas.
 - **Barra lateral:** incluye Pagos y Comisiones, que existen en el Seller real.
+- **Tablas (Pedidos, Venta Directa, Productos, Inventario):** la fila entera se elige con un botón que la
+  cubre; el botón de adjuntos o de comprobante queda encima. En la maqueta eran botones dentro de botones.
+- **Reportes:** una sola vista genérica (`ReportesView`) que recibe pestaña, rango, KPIs, gráficos y tabla;
+  cada reporte es solo datos.
+- **Métricas en celular:** de 2 en 2 y más compactas, para que la bandeja aparezca antes.

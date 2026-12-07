@@ -32,6 +32,16 @@ export function SelectField({ options, autoWidth, className, ...rest }: SelectFi
   )
 }
 
+/** Select con grupos (<optgroup>). */
+export function GroupedSelect({ groups, placeholder, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { groups: Array<{ label: string; options: string[] }>; placeholder?: string }) {
+  return (
+    <select className={cx(s.field, className)} {...rest}>
+      {placeholder !== undefined && <option value="">{placeholder}</option>}
+      {groups.map((g) => <optgroup key={g.label} label={g.label}>{g.options.map((o) => <option key={o} value={o}>{o}</option>)}</optgroup>)}
+    </select>
+  )
+}
+
 /** Selector con prefijo chico: «Precios Retail ▾», «Totales V2 · IVA incluido ▾». */
 export function PrefixSelect({ prefix, options, className, ...rest }: SelectFieldProps & { prefix: string }) {
   return (

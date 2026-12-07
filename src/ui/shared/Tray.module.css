@@ -1,0 +1,166 @@
+/* ---------- Bandeja + panel lateral ---------- */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); align-items: start; gap: 16px; }
+.layoutWide { grid-template-columns: minmax(0, 1fr) 300px; }
+.layoutNarrow { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.side { position: sticky; top: 74px; }
+
+.metrics { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+
+.panelHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-height: 62px; padding: 12px 16px; border-bottom: 1px solid var(--sx-line); }
+.panelHead h2 { display: flex; align-items: center; gap: 10px; }
+.panelHead > small { font-size: 12px; white-space: nowrap; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 12px 0; }
+.toolbar > label:first-child { flex: 1 1 220px; max-width: 420px; }
+.toolbarFill > label:first-child { max-width: none; }
+.spacer { flex: 1; }
+.rows { display: grid; gap: 7px; padding: 10px 12px 12px; }
+.footer { display: flex; justify-content: space-between; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--sx-line); color: var(--sx-muted); font-size: 12px; }
+
+/* ---------- Fila de registro (tarjeta clicable) ---------- */
+.record {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--sx-ink);
+  text-align: start;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.record[aria-current='true'] { border-color: #a7c1f0; background: #eef4ff; box-shadow: inset 0 0 0 1px #a7c1f055; }
+@media (hover: hover) and (pointer: fine) { .record:hover { border-color: #a7c1f0; background: #f6f9ff; } }
+.recordText strong, .recordText small { display: block; overflow-wrap: anywhere; }
+.recordText strong { font-size: 13px; }
+.recordText small { font-size: 11px; }
+.recordEnd { display: grid; justify-items: end; gap: 3px; text-align: end; }
+.recordEnd strong { font-size: 13px; }
+.recordEnd small { font-size: 11px; }
+
+/* ---------- Tabla de filas ---------- */
+.table { min-width: 0; }
+.thead, .trow { display: grid; grid-template-columns: var(--cols); gap: 10px; align-items: center; padding: 0 16px; }
+.thead { min-height: 36px; margin-top: 12px; border-block: 1px solid var(--sx-line); background: #f3f6fb; color: var(--sx-muted); font-size: 11px; font-weight: 750; }
+.trow {
+  position: relative;
+  width: 100%;
+  min-height: 68px;
+  border: 0;
+  border-bottom: 1px solid var(--sx-line);
+  background: #fff;
+  color: var(--sx-ink);
+  text-align: start;
+}
+.trow:last-child { border-bottom: 0; }
+.trow[aria-current='true'] { background: #eef4ff; }
+.trow[aria-current='true']::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--sx-blue); }
+.rowHit { position: absolute; inset: 0; z-index: 0; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.rowHit:focus-visible { outline-offset: -3px; }
+.trowSelectable > span[role='cell'] { position: relative; z-index: 1; pointer-events: none; }
+.trowSelectable > span[role='cell'] :is(button, a, input, select) { pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) { .trowSelectable:hover { background: #f6f9ff; } }
+.end { text-align: end; justify-self: end; }
+.cellMain strong, .cellMain small { display: block; overflow-wrap: anywhere; }
+.cellMain strong { font-size: 13px; }
+.cellMain small { font-size: 11px; }
+.cellStack { display: grid; justify-items: start; gap: 3px; }
+.cellEnd { display: grid; justify-items: end; gap: 1px; text-align: end; }
+.cellEnd strong { font-size: 13px; }
+.cellEnd small { font-size: 10px; }
+.chev { width: 14px; height: 14px; color: var(--sx-muted); }
+.thumb { width: 38px; height: 38px; flex: none; border-radius: 9px; object-fit: contain; background: var(--sx-field); border: 1px solid var(--sx-line); }
+.product { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* ---------- Panel de vista previa ---------- */
+.preview { display: grid; gap: 12px; padding: 14px 16px 16px; }
+.preview h3 { font-size: 18px; letter-spacing: -.02em; }
+.previewTitle small { display: block; font-size: 12px; }
+.kv { display: grid; gap: 1px; padding: 8px 10px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius); background: #fff; }
+.kv > div { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.kv dt { color: var(--sx-muted); }
+.kv dd { font-weight: 800; text-align: end; overflow-wrap: anywhere; }
+.sectionTitle { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 800; }
+.sectionTitle small { font-size: 12px; font-weight: 600; }
+.lines { display: grid; }
+.lines li { display: flex; justify-content: space-between; align-items: start; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--sx-line); }
+.lines li:last-child { border-bottom: 0; }
+.lines strong { font-size: 12px; }
+.lines small { display: block; font-size: 10px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.actionsEnd { justify-content: end; }
+
+/* ---------- Celdas de estado (Comercial, Surtido…) ---------- */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tile { display: grid; gap: 2px; min-width: 0; padding: 8px 9px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius); background: #fff; }
+.tile dt { color: var(--sx-muted); font-size: 11px; font-weight: 650; }
+.tile dd { font-size: 12px; font-weight: 800; overflow-wrap: anywhere; }
+.bar { height: 4px; margin-top: 5px; border-radius: 4px; background: #e4ebf5; overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: inherit; background: var(--sx-blue); }
+.bar[data-tone='green'] > span { background: var(--sx-green-solid); }
+
+/* ---------- Barras horizontales (ranking) ---------- */
+.ranks { display: grid; gap: 10px; padding: 12px 14px 14px; }
+.rank { display: grid; gap: 4px; font-size: 12px; }
+.rank > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
+.rank span { color: var(--sx-muted); }
+.rank strong { font-variant-numeric: tabular-nums; }
+.rankBar { height: 4px; border-radius: 4px; background: #e8eef7; overflow: hidden; }
+.rankBar > i { display: block; height: 100%; border-radius: inherit; background: var(--sx-blue); }
+
+/* ---------- Columnas (por fecha) ---------- */
+.columns { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: 100%; align-items: stretch; gap: 8px; height: 160px; box-sizing: border-box; padding: 14px 14px 0; background: repeating-linear-gradient(to top, transparent 0 39px, #e9eef6 39px 40px); background-origin: content-box; }
+.column { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 0; }
+.column > i { width: min(34px, 70%); min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(#3f7cf4, var(--sx-blue)); }
+.columnLabels { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; padding: 6px 14px 12px; color: var(--sx-muted); font-size: 10px; text-align: center; }
+
+/* ---------- Tabla de datos (reportes, usuarios) ---------- */
+.scroll { overflow-x: auto; padding: 0 12px 4px; }
+.data { width: 100%; border-collapse: collapse; font-size: 12px; }
+.data th { padding: 9px 10px; background: #f0f4fa; color: var(--sx-muted); font-size: 11px; font-weight: 750; text-align: start; white-space: nowrap; }
+.data th:first-child { border-radius: 8px 0 0 8px; }
+.data th:last-child { border-radius: 0 8px 8px 0; }
+.data td { padding: 12px 10px; border-bottom: 1px solid var(--sx-line); white-space: nowrap; }
+.data .num { text-align: end; font-variant-numeric: tabular-nums; }
+.data .strong { font-weight: 800; }
+.link { padding: 0; border: 0; background: none; color: var(--sx-blue-text); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #9db7e8; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 12px; color: var(--sx-muted); font-size: 12px; }
+.pager > div { display: flex; gap: 6px; }
+
+/* ---------- Métrica destacada (oscura) ---------- */
+.kpis { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpi { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--sx-line); border-radius: var(--sx-radius-lg); background: #ffffffd9; box-shadow: var(--sx-shadow); }
+.kpiHead { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 750; }
+.kpiHead > span:first-child { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--sx-blue-text); background: var(--sx-sky); }
+.kpiHead svg { width: 15px; height: 15px; }
+.kpi strong { font-size: clamp(20px, 2vw, 26px); line-height: 1.1; letter-spacing: -.04em; font-weight: 800; }
+.kpi small { font-size: 11px; }
+.kpiDark { color: #fff; border-color: #244166; background: linear-gradient(120deg, var(--sx-navy-2), var(--sx-navy)); }
+.kpiDark .kpiHead > span:first-child { color: #e5efff; background: #ffffff1c; }
+.kpiDark small { color: #c7d8f2; }
+
+@media (max-width: 1180px) {
+  .layoutWide { grid-template-columns: minmax(0, 1fr) 280px; }
+}
+@media (max-width: 1020px) {
+  .layout, .layoutWide, .layoutNarrow { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; }
+  .metrics, .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .thead { display: none; }
+  .trow { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding-block: 10px; }
+  .trow > span:nth-of-type(n+2):not(.end) { grid-column: 1; }
+  .trow > .end { grid-column: 2; grid-row: 1 / span 2; }
+  .trow > .hideSm { display: none; }
+}
+@media (max-width: 620px) {
+  .metrics, .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .metrics > :last-child:nth-child(odd), .kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .toolbar > label:first-child { flex-basis: 100%; max-width: none; }
+  .record { grid-template-columns: minmax(0, 1fr) auto; }
+  .record > :first-child:not(.recordText) { display: none; }
+}

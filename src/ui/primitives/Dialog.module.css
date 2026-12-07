@@ -11,6 +11,8 @@
   font: 14px/1.5 var(--sx-font);
 }
 .wide { width: min(860px, calc(100% - 26px)); }
+.xl { width: min(1040px, calc(100% - 26px)); }
+.headActions { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog::backdrop { background: #14243c65; }
 @media (prefers-reduced-motion: no-preference) {
@@ -33,5 +35,7 @@
 
 @media (max-width: 620px) {
   .dialog { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: var(--sx-radius-xl) var(--sx-radius-xl) 0 0; }
-  .wide { width: 100%; }
+  .wide, .xl { width: 100%; }
+  .head:has(.headActions > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
+  .headActions { justify-content: start; }
 }

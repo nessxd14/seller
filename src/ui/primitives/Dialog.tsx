@@ -19,6 +19,10 @@ export interface DialogProps {
   onSubmit?: () => void
   error?: string
   wide?: boolean
+  /** Detalle completo (pedido): hasta 1040 px. */
+  xl?: boolean
+  /** Acciones extra en la cabecera, junto a la X. */
+  headerActions?: ReactNode
   children: ReactNode
 }
 
@@ -27,7 +31,7 @@ export interface DialogProps {
  * Se renderiza dentro del árbol del kit, así hereda los tokens --sx-*.
  * En celular se vuelve hoja inferior.
  */
-export function Dialog({ open, onClose, title, subtitle, icon, tone, footer, footerStart, onSubmit, error, wide, children }: DialogProps) {
+export function Dialog({ open, onClose, title, subtitle, icon, tone, footer, footerStart, onSubmit, error, wide, xl, headerActions, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -45,7 +49,7 @@ export function Dialog({ open, onClose, title, subtitle, icon, tone, footer, foo
   const submit = (event: FormEvent) => { event.preventDefault(); onSubmit?.() }
 
   return (
-    <dialog ref={ref} className={cx(s.dialog, wide && s.wide)} aria-labelledby={titleId}
+    <dialog ref={ref} className={cx(s.dialog, wide && s.wide, xl && s.xl)} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onClick={(event) => { if (event.target === ref.current) onClose() }}>
       {open && (
@@ -55,7 +59,7 @@ export function Dialog({ open, onClose, title, subtitle, icon, tone, footer, foo
               {icon && <Glyph icon={icon} tone={tone} />}
               <div><h2 id={titleId}>{title}</h2>{subtitle && <small>{subtitle}</small>}</div>
             </div>
-            <Button iconOnly icon={X} aria-label="Cerrar ventana" onClick={onClose} />
+            <div className={s.headActions}>{headerActions}<Button iconOnly icon={X} aria-label="Cerrar ventana" onClick={onClose} /></div>
           </header>
           <div className={s.body}>
             {children}
