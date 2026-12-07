@@ -50,6 +50,7 @@ vi.mock('../../features/products/ProductsPage', () => ({ ProductsPage: stub('pro
 vi.mock('../../features/inventory/InventoryPage', () => ({ InventoryPage: stub('inventory') }))
 vi.mock('../../features/transfers/TransfersPage', () => ({ TransfersPage: stub('transfers') }))
 vi.mock('../../features/venta-directa/VentaDirectaPage', () => ({ VentaDirectaPage: stub('vtd') }))
+vi.mock('../../features/venta-directa/VentaDirectaPageKit', () => ({ VentaDirectaPageKit: stub('vtd') }))
 vi.mock('../../features/borradores/BorradoresPage', () => ({ BorradoresPage: stub('borradores') }))
 vi.mock('../../features/settings/ConfigPage', () => ({ ConfigPage: stub('config') }))
 vi.mock('../../features/reports/ReportsPage', () => ({ ReportsPage: stub('reports') }))

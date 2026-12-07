@@ -23,7 +23,12 @@ export interface VentaDirectaViewProps {
   scope: VtdScope
   onScope: (s: VtdScope) => void
   counts: { current: number; previous: number }
-  metrics: { open: number; toCollect: number; toCollectCount: number; shortages: number }
+  metrics: { open: number | string; toCollect: number | null; toCollectCount: number; shortages: number | string }
+  deliveryOptions?: Option[]
+  refreshing?: boolean
+  /** Hay una acción en curso sobre la venta seleccionada. */
+  busy?: boolean
+  emptyState?: ReactNode
   search: string
   onSearch: (v: string) => void
   payment: string
@@ -36,7 +41,7 @@ export interface VentaDirectaViewProps {
   onSelect: (id: string) => void
   onAction: (id: string, action: VtdAction) => void
   onRefresh: () => void
-  onNew: () => void
+  onNew?: () => void
   syncLabel: string
   shiftLabel: string
   headerExtra?: ReactNode
@@ -44,6 +49,7 @@ export interface VentaDirectaViewProps {
 
 const PAYMENT_OPTIONS: Option[] = [{ value: '', label: 'Cobro' }, ...Object.entries(VTD_PAYMENT).map(([value, v]) => ({ value, label: v.label }))]
 const DELIVERY_OPTIONS: Option[] = [{ value: '', label: 'Entrega' }, ...Object.entries(VTD_STAGE).map(([value, v]) => ({ value, label: v.label }))]
+const entregaDe = (sale: VtdSale) => (sale.delivery === undefined ? VTD_STAGE[sale.stage] : sale.delivery)
 
 /** Venta Directa: Caja registra el cobro, Almacén verifica y autoriza la salida. */
 export function VentaDirectaView(p: VentaDirectaViewProps) {
@@ -52,82 +58,95 @@ export function VentaDirectaView(p: VentaDirectaViewProps) {
     <>
       <PageHeader title="Venta Directa" description="Caja registra el cobro. Almacén verifica y autoriza la salida." actions={
         <div className={s.headTools}>
-          <div className={s.sync}>{p.syncLabel}<Button size="lg" icon={RefreshCw} onClick={p.onRefresh}>Actualizar</Button><Button size="lg" variant="primary" icon={Plus} onClick={p.onNew}>Nueva venta</Button></div>
+          <div className={s.sync}>{p.syncLabel}<Button size="lg" icon={RefreshCw} disabled={p.refreshing} onClick={p.onRefresh}>{p.refreshing ? 'Actualizando…' : 'Actualizar'}</Button>{p.onNew && <Button size="lg" variant="primary" icon={Plus} onClick={p.onNew}>Nueva venta</Button>}</div>
           {p.headerExtra}
         </div>} />
       <MetricsRow>
         <MetricCard icon={ClipboardList} value={p.metrics.open} label="Abiertas en este turno" onClick={() => p.onScope('current')} />
-        <MetricCard icon={HandCoins} tone="violet" value={money(p.metrics.toCollect)} label={`${plural(p.metrics.toCollectCount, 'venta')} por cobrar`} onClick={() => p.onPayment('unpaid')} />
+        <MetricCard icon={HandCoins} tone="violet" value={p.metrics.toCollect === null ? '—' : money(p.metrics.toCollect)} label={`${plural(p.metrics.toCollectCount, 'venta')} por cobrar`} onClick={() => p.onPayment('unpaid')} />
         <MetricCard icon={TriangleAlert} tone="amber" value={p.metrics.shortages} label="Con faltante de Almacén" onClick={() => p.onOnlyShortage(true)} />
       </MetricsRow>
-      <TrayLayout variant="wide" side={sale ? <SaleSummary sale={sale} onAction={(a) => p.onAction(sale.id, a)} /> : <Surface><EmptyState icon={Warehouse} tone="green" title="Elige una venta directa" /></Surface>}>
+      <TrayLayout variant="wide" side={sale ? <SaleSummary sale={sale} busy={p.busy} onAction={(a) => p.onAction(sale.id, a)} /> : <Surface><EmptyState icon={Warehouse} tone="green" title="Elige una venta directa" /></Surface>}>
         <TrayPanel title="Bandeja de ventas" fillSearch
           headExtra={<Segmented size="sm" label="Turno" value={p.scope} onChange={p.onScope}
             items={[{ key: 'current', label: 'Turno actual', icon: Clock3, count: p.counts.current }, { key: 'previous', label: 'Otros turnos', icon: History, count: p.counts.previous }]} />}
           search={{ value: p.search, onChange: p.onSearch, placeholder: 'Buscar VTD, cliente o producto' }}
           filters={<>
             <SelectField autoWidth aria-label="Cobro" options={PAYMENT_OPTIONS} value={p.payment} onChange={(e) => p.onPayment(e.target.value)} />
-            <SelectField autoWidth aria-label="Entrega" options={DELIVERY_OPTIONS} value={p.delivery} onChange={(e) => p.onDelivery(e.target.value)} />
+            <SelectField autoWidth aria-label="Entrega" options={p.deliveryOptions ?? DELIVERY_OPTIONS} value={p.delivery} onChange={(e) => p.onDelivery(e.target.value)} />
             <Button size="lg" icon={TriangleAlert} aria-pressed={p.onlyShortage} variant={p.onlyShortage ? 'soft' : 'default'} onClick={() => p.onOnlyShortage(!p.onlyShortage)}>Con faltante</Button>
           </>}
           footer={<><span>{plural(p.sales.length, 'venta')}</span><span>{p.shiftLabel}</span></>}>
-          <TableList label="Ventas directas" rows={p.sales} rowKey={(x) => x.id} selectedKey={p.selectedId} onSelect={(x) => p.onSelect(x.id)} rowLabel={(x) => `${x.id} · ${x.customer}`}
+          <TableList label="Ventas directas" rows={p.sales} rowKey={(x) => x.id} selectedKey={p.selectedId} onSelect={(x) => p.onSelect(x.id)} rowLabel={(x) => `${x.number ?? x.id} · ${x.customer}`}
             template="minmax(0,1.5fr) minmax(110px,.8fr) minmax(130px,1fr) minmax(90px,.7fr) 16px"
             columns={[{ label: 'Venta / cliente' }, { label: 'Cobro' }, { label: 'Entrega', hideSm: true }, { label: 'Total', align: 'end' }, { label: '', hideSm: true }]}
             cells={(x) => [
-              <MainCell title={x.customer} subtitle={`${x.id} · ${x.created}`} />,
+              <MainCell title={x.customer} subtitle={`${x.number ?? x.id} · ${x.created}`} />,
               <Badge dot tone={VTD_PAYMENT[x.payment].tone}>{VTD_PAYMENT[x.payment].label}</Badge>,
-              <span className={s.cellStack}><Badge dot tone={VTD_STAGE[x.stage].tone}>{VTD_STAGE[x.stage].label}</Badge>{x.shortage && <span className={s.shortageNote}><TriangleAlert aria-hidden />Faltante reportado</span>}</span>,
+              <span className={s.cellStack}>{entregaDe(x) ? <Badge dot tone={entregaDe(x)!.tone}>{entregaDe(x)!.label}</Badge> : <span>—</span>}{(x.shortage || x.shortageText) && <span className={s.shortageNote}><TriangleAlert aria-hidden />Faltante reportado</span>}</span>,
               <EndCell value={money(vtdTotal(x))} />, <RowChevron />,
             ]}
-            empty={<EmptyState icon={Warehouse} title="Sin ventas para estos filtros" />} />
+            empty={p.emptyState ?? <EmptyState icon={Warehouse} title="Sin ventas para estos filtros" />} />
         </TrayPanel>
       </TrayLayout>
     </>
   )
 }
 
-function SaleSummary({ sale, onAction }: { sale: VtdSale; onAction: (a: VtdAction) => void }) {
+function SaleSummary({ sale, busy, onAction }: { sale: VtdSale; busy?: boolean; onAction: (a: VtdAction) => void }) {
   const total = vtdTotal(sale)
   const due = sale.payment === 'paid' ? 0 : total - sale.paid
   const short = sale.shortage && sale.lines.find((l) => l.key === sale.shortage!.lineKey)
   const billable = sale.payment !== 'paid' && sale.payment !== 'historical'
   const adjustable = !sale.previous && sale.stage === 'requested'
-  const primary: [string, VtdAction, typeof HandCoins] = sale.shortage && adjustable ? ['Ajustar cantidades', 'adjust', SlidersHorizontal] : billable ? ['Cobrar', 'pay', HandCoins] : ['Ver ticket', 'ticket', Printer]
+  const can = sale.actions ?? {
+    pay: billable, adjust: Boolean(sale.shortage) && adjustable, later: billable && sale.payment !== 'later',
+    reject: sale.stage !== 'delivered', delivery: true, ticket: true, cancel: true, cancelLabel: 'Solicitar anulación',
+  }
+  const shortage = Boolean(sale.shortage || sale.shortageText)
+  const primary: [string, VtdAction, typeof HandCoins] = shortage && can.adjust ? ['Ajustar cantidades', 'adjust', SlidersHorizontal] : can.pay ? ['Cobrar', 'pay', HandCoins] : ['Ver ticket', 'ticket', Printer]
+  const delivery = entregaDe(sale)
+  const showPrimary = primary[1] !== 'ticket' || can.ticket
   return (
     <Surface aria-label="Resumen rápido">
       <div className={s.summary}>
-        <div className={s.summaryHead}><div><small>Resumen rápido</small><h3>{sale.customer}</h3><small>{sale.id}{sale.shift ? ' · ' + sale.shift : ''}</small></div><Glyph icon={Warehouse} tone="green" /></div>
+        <div className={s.summaryHead}><div><small>Resumen rápido</small><h3>{sale.customer}</h3><small>{sale.number ?? sale.id}{sale.shift ? ' · ' + sale.shift : ''}</small></div><Glyph icon={Warehouse} tone="green" /></div>
         <div className={s.money}>
           <div><span>Total de la venta</span><strong className="sx-num">{money(total)}</strong></div>
-          <div><span>Cobrado</span><strong className="sx-num">{money(sale.payment === 'paid' ? total : sale.paid)}</strong></div>
-          <div><span>Saldo pendiente</span><strong className="sx-num">{money(due)}</strong></div>
+          {sale.payment !== 'historical' && <>
+            <div><span>Cobrado</span><strong className="sx-num">{money(sale.payment === 'paid' ? total : sale.paid)}</strong></div>
+            <div><span>Saldo pendiente</span><strong className="sx-num">{money(due)}</strong></div>
+          </>}
         </div>
         <StatusTiles tiles={[
           { label: 'Cobro', value: <Badge tone={VTD_PAYMENT[sale.payment].tone} icon={HandCoins}>{VTD_PAYMENT[sale.payment].label}</Badge> },
-          { label: 'Entrega', value: <Badge tone={VTD_STAGE[sale.stage].tone} icon={PackageCheck}>{VTD_STAGE[sale.stage].label}</Badge> },
+          ...(delivery ? [{ label: 'Entrega', value: <Badge tone={delivery.tone} icon={PackageCheck}>{delivery.label}</Badge> }] : []),
         ]} />
         {short && sale.shortage && <div className={s.shortage} role="status"><strong><TriangleAlert aria-hidden />Almacén tiene {sale.shortage.available} de {short.qty}</strong><span>{short.name} · {short.pack}</span></div>}
+        {sale.shortageText && <div className={s.shortage} role="status"><strong><TriangleAlert aria-hidden />{sale.shortageText}</strong></div>}
         {sale.later && <Notice icon={Clock3}>Pago posterior · {sale.later.reason}{sale.later.contact ? ` Se lo lleva ${sale.later.contact}.` : ''}</Notice>}
         {sale.cancelRequested && <Notice tone="amber" icon={FileX}>Anulación solicitada · {sale.cancelRequested}</Notice>}
-        <SectionTitle>Productos de la venta</SectionTitle>
-        <LineItems label="Productos" items={sale.lines.filter((l) => l.qty > 0).map((l) => ({ key: l.key, name: `${l.qty} × ${l.name}`, detail: l.pack, amount: money(l.qty * l.price) }))} />
+        {sale.lines.length > 0 && <>
+          <SectionTitle>Productos de la venta</SectionTitle>
+          <LineItems label="Productos" items={sale.lines.filter((l) => l.qty > 0).map((l) => ({ key: l.key, name: `${l.qty} × ${l.name}`, detail: l.pack, amount: money(l.qty * l.price) }))} />
+        </>}
         {sale.ageLabel && <span className={s.age}><Clock3 aria-hidden />{sale.ageLabel}</span>}
       </div>
       <div className={s.actions}>
-        <Button variant="primary" size="lg" icon={primary[2]} onClick={() => onAction(primary[1])}>{primary[0]}</Button>
-        <Button size="lg" icon={Printer} onClick={() => onAction('ticket')}>Ver ticket</Button>
-        <Button size="lg" icon={PackageCheck} onClick={() => onAction('delivery')}>Consultar entrega</Button>
+        {showPrimary && <Button variant="primary" size="lg" icon={primary[2]} disabled={busy} onClick={() => onAction(primary[1])}>{primary[0]}</Button>}
+        {can.ticket && primary[1] !== 'ticket' && <Button size="lg" icon={Printer} disabled={busy} onClick={() => onAction('ticket')}>Ver ticket</Button>}
+        {can.delivery && <Button size="lg" icon={PackageCheck} disabled={busy} onClick={() => onAction('delivery')}>Consultar entrega</Button>}
       </div>
-      <details className={s.more}>
+      {(can.adjust || can.later || can.reject || can.cancel || (can.pay && primary[1] !== 'pay')) && <details className={s.more}>
         <summary>Más acciones<ChevronDown aria-hidden /></summary>
         <div>
-          {billable && primary[1] !== 'pay' && <Button icon={HandCoins} onClick={() => onAction('pay')}>Cobrar</Button>}
-          {billable && sale.payment !== 'later' && <Button icon={Clock3} onClick={() => onAction('later')}>Pago posterior</Button>}
-          {sale.stage !== 'delivered' && <Button variant="danger" icon={Ban} onClick={() => onAction('reject')}>Rechazar</Button>}
-          <Button variant="danger" icon={FileX} onClick={() => onAction('cancel')}>Solicitar anulación</Button>
+          {can.pay && primary[1] !== 'pay' && <Button icon={HandCoins} disabled={busy} onClick={() => onAction('pay')}>Cobrar</Button>}
+          {can.adjust && primary[1] !== 'adjust' && <Button icon={SlidersHorizontal} disabled={busy} onClick={() => onAction('adjust')}>Ajustar cantidades</Button>}
+          {can.later && <Button icon={Clock3} disabled={busy} onClick={() => onAction('later')}>Pago posterior</Button>}
+          {can.reject && <Button variant="danger" icon={Ban} disabled={busy} onClick={() => onAction('reject')}>Rechazar</Button>}
+          {can.cancel && <Button variant="danger" icon={FileX} disabled={busy} onClick={() => onAction('cancel')}>{can.cancelLabel}</Button>}
         </div>
-      </details>
+      </details>}
     </Surface>
   )
 }
