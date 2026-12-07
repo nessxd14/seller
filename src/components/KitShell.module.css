@@ -1,0 +1,25 @@
+/* Encaja las pantallas actuales dentro de SellerShell: una sola columna (la barra lateral y la
+   superior ya las pone el kit) y alto fijo, porque cada panel viejo tiene su propio scroll.
+   La especificidad extra es para ganarle a `.app-shell.pos-root.seller-shell.module-mode`. */
+.legacy:global(.app-shell.pos-root.seller-shell)[data-seller-legacy] {
+  width: 100%;
+  height: calc(100dvh - 58px); /* 58px = barra superior del kit */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.legacy:global(.pos-root)[data-seller-legacy] > :global(.workspace) {
+  grid-column: 1;
+  grid-row: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Selector de sesión del modo mock: sin esto abre una segunda columna en la grilla. */
+.legacy:global(.pos-root)[data-seller-legacy] > :global(.auth-dev-selector) {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  z-index: 5;
+}

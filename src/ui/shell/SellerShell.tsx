@@ -17,6 +17,8 @@ export interface SellerShellProps {
   branch: { name: string; detail: string; online: boolean }
   /** Extremo derecho de la barra superior (usuario, atajos, «Datos de demostración»…). */
   topEnd?: ReactNode
+  /** Contenido a todo el ancho y sin relleno (pantallas que traen su propio diseño). */
+  flush?: boolean
   children: ReactNode
 }
 
@@ -25,7 +27,7 @@ export interface SellerShellProps {
  * Reemplaza a `.app-shell.pos-root` de PosPage. Lleva `data-seller-ui`, que es lo que
  * activa los tokens y aísla el kit de las hojas viejas.
  */
-export function SellerShell({ active, onNavigate, isEnabled = () => true, counts = {}, companyLine = 'Cation · Trinidad', branch, topEnd, children }: SellerShellProps) {
+export function SellerShell({ active, onNavigate, isEnabled = () => true, counts = {}, companyLine = 'Cation · Trinidad', branch, topEnd, flush, children }: SellerShellProps) {
   const [moreOpen, setMoreOpen] = useState(false)
   const groups = NAV_GROUPS.map((group) => ({ ...group, modules: group.modules.filter((m) => isEnabled(m.key)) })).filter((g) => g.modules.length)
   const visible = ALL_MODULES.filter((m) => isEnabled(m.key))
@@ -65,7 +67,8 @@ export function SellerShell({ active, onNavigate, isEnabled = () => true, counts
           <div className={s.crumb}>Seller<ChevronRight aria-hidden /><strong>{active}</strong></div>
           {topEnd && <div className={s.topEnd}>{topEnd}</div>}
         </header>
-        <main className={s.main}>{children}</main>
+        {/* Con `flush` el contenido trae su propio <main>. */}
+        {flush ? children : <main className={s.main}>{children}</main>}
       </div>
 
       <nav className={s.tabbar} aria-label="Módulos principales" style={{ '--tabs': primary.length + 1 } as CSSProperties}>

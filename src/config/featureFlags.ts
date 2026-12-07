@@ -28,5 +28,8 @@ export const featureFlags = {
   // migración 2026-10-23_pedidos_edicion.sql. En false todo queda exactamente como antes
   // (es el camino de vuelta atrás).
   edicionPedido: true,
+  // Rediseño dic 2026: marco y pantallas del kit de src/ui. En false se muestra la interfaz
+  // anterior (es el camino de vuelta atrás).
+  uiKit: true,
 } as const
 
