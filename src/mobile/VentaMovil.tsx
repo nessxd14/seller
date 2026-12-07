@@ -112,12 +112,11 @@ export function VentaMovil({ search, setSearch, category, setCategory, carrito, 
 
     {!carritoAbierto && <div className="movil-pie-venta">
       {pedidosEnEspera > 0 && onAbrirPedidos && <button type="button" className="movil-aviso-pedidos" onClick={onAbrirPedidos}><BellRing aria-hidden="true" /> {pedidosEnEspera} {pedidosEnEspera === 1 ? 'pedido de piso espera' : 'pedidos de piso esperan'} cobro</button>}
-      {/* Siempre visible: aun vacío, el carrito es donde están "+ Agregar" (VTD por cobrar, pedidos de piso, ítem personalizado) y el cambio de modo. */}
       <button type="button" className={`movil-barra-carrito ${cart.length ? '' : 'vacio'}`} onClick={abrirCarrito}>
         <span className="movil-barra-carrito-cuenta"><ShoppingCart aria-hidden="true" />{cart.length > 0 && <b>{cart.length}</b>}</span>
         {cart.length
           ? <span className="movil-barra-carrito-texto"><small>{ETIQUETA_MODO[mode] ?? 'Venta'} · {cart.length} {cart.length === 1 ? 'producto' : 'productos'} · {unidades} uds</small><strong>{mode === 'traslado' ? 'Ver traslado' : `Bs ${bs(total)}`}</strong></span>
-          : <span className="movil-barra-carrito-texto"><small>{ETIQUETA_MODO[mode] ?? 'Venta'} · carrito vacío</small><strong>Agregar VTD, pedido o ítem</strong></span>}
+          : <span className="movil-barra-carrito-texto"><small>{ETIQUETA_MODO[mode] ?? 'Venta'}</small><strong>Carrito vacío</strong></span>}
         <span className="movil-barra-carrito-accion">{cart.length ? 'Ver carrito' : 'Abrir'}</span>
       </button>
     </div>}

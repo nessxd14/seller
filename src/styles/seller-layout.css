@@ -308,9 +308,7 @@
   .seller-cart-customer > span, .seller-cart-vendor > span { display: block; margin-bottom: 4px; color: #142033; font-size: 12px; font-weight: 750; }
   .seller-sale .seller-cart-vendor .cart-seller-details { width: 100%; padding: 0; margin: 0; }
   .seller-sale .seller-cart-vendor .cart-seller-details > summary { display: flex; width: 100%; align-items: center; gap: 4px; min-height: 36px; padding: 4px 6px; white-space: normal; color: #142033; }
-  .seller-sale .cart-panel.cart-panel-light .cart-toolbar .cart-add-menu { grid-column: 2; justify-self: end; }
-  .seller-sale .cart-panel.cart-panel-light .cart-toolbar .cart-add-menu > summary { min-height: 29px; border-color: #d6e2f2; background: #eef5ff; color: #1e4089; }
-  .seller-line-help { min-width: 0; color: #526279; font-size: 10px; line-height: 1.35; }
+  .seller-line-help { grid-column: 1 / -1; min-width: 0; color: #526279; font-size: 10px; line-height: 1.35; }
   .seller-sale .cart-panel.cart-panel-light .cart-list { flex: 1 1 auto; min-height: 70px; padding-inline: 12px; overscroll-behavior-y: contain; }
   .seller-sale .cart-panel.cart-panel-light[data-mode="venta"] .cart-list { flex: none; min-height: 0; padding: 0 13px; overflow: visible; }
   .seller-sale .cart-panel .empty-cart { min-height: 125px; }

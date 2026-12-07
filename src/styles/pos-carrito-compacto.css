@@ -37,20 +37,14 @@
 .pos-root .cart-panel.cart-panel-light .cart-seller-details[open] > summary { border-color: var(--cc-orange); }
 .pos-root .cart-panel.cart-panel-light .cart-seller-details .cart-seller-field { position: absolute; z-index: 40; left: 12px; right: 12px; top: calc(100% - 6px); margin: 0; padding: 10px 12px; border: 1px solid var(--cc-line-strong); border-radius: 12px; background: #fff; box-shadow: 0 14px 34px #28251d1c; }
 
-.pos-root .cart-panel.cart-panel-light .cart-add-menu { position: static; flex: none; }
-.pos-root .cart-panel.cart-panel-light .cart-add-menu > summary { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid #f3c4a8; border-radius: 10px; background: #fef5ee; color: #bd430e; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
-.pos-root .cart-panel.cart-panel-light .cart-add-menu > summary::-webkit-details-marker,
 .pos-root .cart-panel.cart-panel-light .cart-seller-details > summary::-webkit-details-marker { display: none; }
-.pos-root .cart-panel.cart-panel-light .cart-add-menu[open] > summary { background: #fde6d6; }
-.pos-root .cart-panel.cart-panel-light .cart-add-badge { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--cc-orange); color: #fff; font-size: 11px; font-weight: 700; }
-.pos-root .cart-panel.cart-panel-light .cart-add-items { position: absolute; z-index: 40; right: 12px; top: calc(100% - 4px); display: grid; gap: 2px; width: min(290px, calc(100% - 24px)); padding: 6px; border: 1px solid var(--cc-line-strong); border-radius: 14px; background: #fff; box-shadow: 0 14px 34px #28251d24; }
-.pos-root .cart-panel.cart-panel-light .cart-add-items > button { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--cc-ink); font-size: 13px; text-align: left; }
-.pos-root .cart-panel.cart-panel-light .cart-add-items > button:hover:not(:disabled) { background: #f6f3ed; }
-.pos-root .cart-panel.cart-panel-light .cart-add-items > button > span:not(.cart-add-pill) { flex: 1; }
-.pos-root .cart-panel.cart-panel-light .cart-add-items kbd { font: inherit; font-size: 11px; color: var(--cc-muted); }
-.pos-root .cart-panel.cart-panel-light .cart-add-pill { padding: 3px 9px; border-radius: 999px; background: var(--cc-orange); color: #fff; font-size: 11px; font-weight: 700; }
+.cart-mode-options, .cart-document-actions { display: grid; gap: 3px; }
+.cart-mode-options + .cart-document-actions { margin-top: 3px; padding-top: 5px; border-top: 1px solid #dce5f1; }
+.cart-document-actions button > span { flex: 1; }
+.cart-document-actions :is(small, kbd) { font: inherit; font-size: 10px; white-space: nowrap; color: #526279; }
+.cart-operation-menu > summary, .seller-cart-mode summary { position: relative; }
+.cart-actions-badge { position: absolute; inset-block-start: -5px; inset-inline-end: -5px; display: grid; place-items: center; min-width: 16px; height: 16px; padding-inline: 3px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 750; pointer-events: none; }
 .pos-root .cart-panel.cart-panel-light .cart-add-square { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; }
-.pos-root .cart-panel.cart-panel-light .cart-add-square-custom { background: #e0b100; }
 .pos-root .cart-panel.cart-panel-light .cart-add-square-vtd { background: #2f9e5b; }
 .pos-root .cart-panel.cart-panel-light .cart-add-square-pedido { background: #2f6fd6; }
 

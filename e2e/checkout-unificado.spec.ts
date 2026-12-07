@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { fixture, normalItem, addVtd, openAddMenu } from './checkout.fixture'
+import { fixture, normalItem, addVtd, openCartActions } from './checkout.fixture'
 const seller='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 test('mostrador y VTD: un pago, selector de vendedor y un documento',async({page})=>{
   const writes=await fixture(page);await page.goto('/')
@@ -8,12 +8,12 @@ test('mostrador y VTD: un pago, selector de vendedor y un documento',async({page
   await page.getByLabel('Venta realizada por',{exact:true}).selectOption(seller)
   await page.locator('.cart-seller-details > summary').click()
   await page.locator('.cart-panel').screenshot({path:'.ui-review.local/cart-acciones-compactas.png'})
-  await openAddMenu(page)
+  await openCartActions(page)
   await expect(page.getByRole('button',{name:/Pedido de vendedor/})).toContainText('1 en espera')
   await expect(page.getByRole('button',{name:'Agregar VTD por cobrar',exact:true})).toHaveAttribute('title',/Selecciona una venta directa pendiente de pago/)
   await page.locator('.cart-panel').screenshot({path:'.ui-review.local/cart-acciones-desplegadas.png'})
-  await page.locator('.cart-add-menu > summary').click()
-  await expect(page.locator('.cart-add-items')).toBeHidden()
+  await openCartActions(page)
+  await expect(page.getByRole('group',{name:'Documentos para cobrar'})).toBeHidden()
   await page.screenshot({path:'.ui-review.local/checkout-carrito-desktop.png',fullPage:true})
   await page.getByRole('button',{name:/Cobrar todo/}).click()
   await expect(page.locator('.payment-total')).toContainText('170,00')
@@ -29,7 +29,7 @@ test('mostrador y VTD: un pago, selector de vendedor y un documento',async({page
 })
 test('verificar pedido lo agrega al carrito y se cobra con mostrador y VTD',async({page})=>{
   const writes=await fixture(page);await page.goto('/');await normalItem(page)
-  await openAddMenu(page)
+  await openCartActions(page)
   await page.getByRole('button',{name:/Pedido de vendedor/}).click()
   await page.getByRole('button',{name:/Ana de prueba/}).click()
   await page.screenshot({path:'.ui-review.local/checkout-verificacion.png',fullPage:true})

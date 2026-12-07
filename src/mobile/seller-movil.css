@@ -166,6 +166,9 @@ body:has(.movil-app) .modal .ticket { max-width: 100%; margin-left: auto; margin
 body:has(.movil-app) .modal .print-options { flex-wrap: wrap; gap: 8px; }
 .movil-carrito .cart-panel { flex: 1; min-height: 0; height: auto !important; width: 100% !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; margin: 0 !important; padding-bottom: var(--m-safe); }
 .movil-carrito .cart-panel button { min-height: 40px; }
+.movil-carrito .seller-cart-list-start { padding: 5px 12px 0; }
+.movil-carrito .seller-cart-custom { position: static; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #b8cff3; border-radius: 10px; transform: none; background: var(--m-primary-soft); color: var(--m-primary); }
+.movil-carrito .seller-cart-custom svg { opacity: 1; }
 .movil-carrito .pay-button { min-height: 52px; font-size: 15px; }
 .movil-carrito kbd, .movil-carrito .kbd, .movil-carrito .hotkey-hint { display: none !important; }
 

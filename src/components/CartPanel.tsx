@@ -1,5 +1,5 @@
 import { ChevronDown, CirclePause, FileText, HandCoins, MoreHorizontal, Plus, Printer, RotateCcw, ShoppingCart, Truck, Warehouse } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { usePos, type CartCustomer } from '../context/PosContext'
 import { useCajaAlmacen } from '../context/CajaAlmacenContext'
 import { CajaAlmacenPanel } from './CajaAlmacenPanel'
@@ -519,6 +519,26 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
   const lineActionsHelp = useId()
   const newSaleLayout = mode === 'venta' && (desktopLayout || esCelular)
   const cartUnits = cart.reduce((sum, item) => sum + item.cantidad, 0)
+  const pedidosBadge = mode === 'venta' && showPedidoAction && pedidosVendedorEnEspera > 0
+    ? <span className="cart-actions-badge" aria-hidden="true">{pedidosVendedorEnEspera}</span>
+    : null
+  const cartActionsLabel = pedidosBadge ? `Acciones del carrito, ${pedidosVendedorEnEspera} pedidos en espera` : 'Acciones del carrito'
+  const documentActions = mode === 'venta' && <div className="cart-document-actions" role="group" aria-label="Documentos para cobrar">
+    <button type="button" data-pos-action="agregar-vtd" disabled={!sessionId} onClick={() => setVtdCobroPickerOpen(true)}
+      aria-label="Agregar VTD por cobrar" title="Selecciona una venta directa pendiente de pago y cóbrala junto a los productos de esta venta.">
+      <i className="cart-add-square cart-add-square-vtd" aria-hidden="true" /><span>VTD por cobrar</span><kbd>Alt+K</kbd>
+    </button>
+    {showPedidoAction && <button type="button" data-pos-action="pedido-vendedor" disabled={!sessionId} onClick={() => onOpenPedidosVendedor?.()}
+      aria-label={`${pedidoEnCarrito ? `Revisar pedido de vendedor ${pedidoEnCarrito.pedido.codigo}` : 'Pedido de vendedor'}${pedidosVendedorEnEspera > 0 ? `, ${pedidosVendedorEnEspera} en espera` : ''}`}>
+      <i className="cart-add-square cart-add-square-pedido" aria-hidden="true" /><span>{pedidoEnCarrito ? `Revisar ${pedidoEnCarrito.pedido.codigo}` : 'Pedido de vendedor'}</span>
+      {pedidosVendedorEnEspera > 0 && <small>{pedidosVendedorEnEspera} en espera</small>}
+    </button>}
+  </div>
+  const closeCartMenu = (event: MouseEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof Element) || !event.target.closest('button:not(:disabled)')) return
+    const menu = event.currentTarget.closest('details')
+    if (menu?.open) { menu.open = false; menu.querySelector('summary')?.focus() }
+  }
   const modeButtons = (conAtajo: boolean) => {
     const venta = <button type="button" data-pos-action="mode-venta" className={mode === 'venta' ? 'active' : ''} disabled={!!pedidoAlmacen} onClick={() => setMode('venta')} title={conAtajo ? 'Venta (Alt+V)' : 'Venta'}><ShoppingCart /><span>Venta</span></button>
     const traslado = <button type="button" data-pos-action="mode-traslado" className={mode === 'traslado' ? 'active' : ''} disabled={hasDocuments} onClick={() => setMode('traslado')} title={conAtajo ? 'Traslado (Alt+T)' : 'Traslado'}><Truck /><span>Traslado</span></button>
@@ -555,13 +575,11 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
         <details className="seller-action-disclosure" onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
         }}>
-          <summary aria-label="Modos del carrito"><ChevronDown size={15} aria-hidden /></summary>
-          <div className="seller-action-options" role="group" aria-label="Modo de operación" onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button:not(:disabled)')) {
-              const menu = event.currentTarget.closest('details')
-              if (menu) { menu.open = false; menu.querySelector('summary')?.focus() }
-            }
-          }}>{modeButtons(true)}</div>
+          <summary aria-label={cartActionsLabel}><ChevronDown size={15} aria-hidden />{pedidosBadge}</summary>
+          <div className="seller-action-options" onClick={closeCartMenu}>
+            <div className="cart-mode-options" role="group" aria-label="Modo de operación">{modeButtons(true)}</div>
+            {documentActions}
+          </div>
         </details>
       </div>}
       <h2>{desktopLayout && mode === 'venta' ? 'Carrito' : modeLabel} <b>#{operationNumber}</b></h2>
@@ -569,10 +587,11 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
         {desktopLayout ? `${fmtQty(cartUnits)} ${cartUnits === 1 ? 'unidad' : 'unidades'}` : channelNames[channel]}
       </span>}
       {mode === 'venta' && !desktopLayout && vendedorPicker}
-      {esCelular && <details className="cart-operation-menu">
-        <summary aria-label="Cambiar modo de operación" title="Cambiar modo de operación"><MoreHorizontal /></summary>
-        <div className="modo-group" role="group" aria-label="Modo de operación" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) event.currentTarget.closest('details')?.removeAttribute('open') }}>
-          {modeButtons(false)}
+      {!desktopLayout && (esCelular || mode === 'venta') && <details className="cart-operation-menu">
+        <summary aria-label={cartActionsLabel}><MoreHorizontal aria-hidden />{pedidosBadge}</summary>
+        <div className="modo-group" onClick={closeCartMenu}>
+          {esCelular && <div className="cart-mode-options" role="group" aria-label="Modo de operación">{modeButtons(false)}</div>}
+          {documentActions}
         </div>
       </details>}
     </div>
@@ -586,23 +605,15 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
               <div className="seller-cart-customer"><span>Cliente</span><CustomerPicker channel={channel} notify={notify} /></div>
               <div className="seller-cart-vendor"><span>Vendedor</span>{vendedorPicker}</div>
             </> : <CustomerPicker channel={channel} notify={notify} />}
-            {desktopLayout && cart.length > 0 && <small className="seller-line-help" id={lineActionsHelp}>Alt + clic cambia origen. Ctrl + clic elimina.<br />Usa ← → sobre el botón para elegir.</small>}
-            <details className="cart-add-menu">
-              <summary>+ Agregar{pedidosVendedorEnEspera > 0 && showPedidoAction && <span className="cart-add-badge" aria-hidden="true">{pedidosVendedorEnEspera}</span>}</summary>
-              <div className="cart-add-items" role="group" aria-label="Agregar a la venta" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) event.currentTarget.closest('details')?.removeAttribute('open') }}>
-                <button type="button" data-pos-action="custom-item" disabled={warehousePaid} onClick={() => setCustomItemOpen(true)} title="Agrega un producto que no está en el catálogo. No mueve inventario."><i className="cart-add-square cart-add-square-custom" aria-hidden="true" /><span>Ítem personalizado</span><kbd>F10</kbd></button>
-                <button type="button" data-pos-action="agregar-vtd" disabled={!sessionId} onClick={() => setVtdCobroPickerOpen(true)} aria-label="Agregar VTD por cobrar" title="Selecciona una venta directa pendiente de pago y cóbrala junto a los productos de esta venta."><i className="cart-add-square cart-add-square-vtd" aria-hidden="true" /><span>VTD por cobrar</span><kbd>Alt+K</kbd></button>
-                {showPedidoAction && <button type="button" data-pos-action="pedido-vendedor" disabled={!sessionId} onClick={() => onOpenPedidosVendedor?.()} aria-label={`${pedidoEnCarrito ? `Revisar pedido de vendedor ${pedidoEnCarrito.pedido.codigo}` : 'Pedido de vendedor'}${pedidosVendedorEnEspera > 0 ? `, ${pedidosVendedorEnEspera} en espera` : ''}`} title={pedidoEnCarrito ? `Revisa los productos de ${pedidoEnCarrito.pedido.codigo}.` : 'Abre un pedido de vendedor, verifica sus productos y añádelos al carrito para cobrarlos.'}><i className="cart-add-square cart-add-square-pedido" aria-hidden="true" /><span>{pedidoEnCarrito ? `Revisar ${pedidoEnCarrito.pedido.codigo}` : 'Pedido de vendedor'}</span>{pedidosVendedorEnEspera > 0 && <span className="cart-add-pill" aria-label={`${pedidosVendedorEnEspera} en espera`}>{pedidosVendedorEnEspera} en espera</span>}</button>}
-              </div>
-            </details>
+            {desktopLayout && cart.length > 0 && <small className="seller-line-help" id={lineActionsHelp}>Alt + clic cambia origen. Ctrl + clic elimina. Usa ← → sobre el botón para elegir.</small>}
           </div>}
     {mode === 'venta' && <>
       {customer && <SaldoBadge clienteId={customer.id} />}
       {creditorCustomer && <div className="credit-cart-notice" role="status"><HandCoins /><div><strong>Cliente con saldo a favor</strong><span>Confirmado: Bs {money(Math.abs(customerBalance!.saldoConfirmado))}</span><small>Disponible para esta venta: Bs {money(customerBalance!.disponible)}</small></div></div>}
       {sellerError && <small className="cart-seller-error" role="alert">{sellerError} <button type="button" onClick={() => setSellerRetry(n => n+1)}>Reintentar</button></small>}
     </>}
-    {desktopLayout && mode === 'venta' && <div className="seller-cart-list-start">
-      <button type="button" className="seller-cart-custom" aria-label="Agregar ítem personalizado"
+    {mode === 'venta' && <div className="seller-cart-list-start">
+      <button type="button" className="seller-cart-custom" data-pos-action="custom-item" aria-label="Agregar ítem personalizado"
         title="Agregar ítem personalizado (F10)" disabled={warehousePaid} onClick={() => setCustomItemOpen(true)}><Plus size={18} aria-hidden /></button>
     </div>}
     {mode !== 'venta' && <div className="cart-list-heading">

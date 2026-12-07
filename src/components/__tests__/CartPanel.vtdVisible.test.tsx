@@ -59,7 +59,7 @@ describe('CartPanel — selector de modo visible', () => {
   it('en escritorio los tres modos están a la vista sin abrir ningún menú y Venta directa cambia el modo', async () => {
     const { container } = renderPanel()
     await waitFor(() => expect(holder.current).toBeTruthy())
-    expect(container.querySelector('.cart-operation-menu')).toBeNull()
+    expect(screen.getByLabelText('Acciones del carrito').closest('details')?.open).toBe(false)
     expect(container.querySelector('[data-pos-action="mode-venta"]')).toBeTruthy()
     expect(container.querySelector('[data-pos-action="mode-traslado"]')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Venta directa de almacén' }).getAttribute('title')).toBe('Venta directa (Alt+R)')
@@ -71,7 +71,7 @@ describe('CartPanel — selector de modo visible', () => {
     celular.value = true
     const { container } = renderPanel()
     await waitFor(() => expect(holder.current).toBeTruthy())
-    expect(screen.getByLabelText('Cambiar modo de operación')).toBeTruthy()
+    expect(screen.getByLabelText('Acciones del carrito')).toBeTruthy()
     expect(container.querySelector('.modo-group-visible')).toBeNull()
     expect(container.querySelectorAll('.cart-operation-menu [data-pos-action^="mode-"]')).toHaveLength(3)
   })
