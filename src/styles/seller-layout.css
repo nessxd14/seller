@@ -373,7 +373,8 @@
   }
 
   @media (max-width: 1080px) {
-    .app-shell.pos-root.seller-shell { --seller-rail-width: 68px; }
+    .app-shell.pos-root.seller-shell,
+    .app-shell.pos-root.seller-shell.module-mode { --seller-rail-width: 68px; }
     .seller-shell.pos-root > .sidebar { padding-inline: 7px; }
     .seller-shell .sidebar :is(.brand, .sidebar-footer, nav button) { justify-content: center; }
     .seller-shell .sidebar .brand { margin-inline: 0; }
