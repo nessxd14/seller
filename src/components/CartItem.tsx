@@ -1,8 +1,9 @@
-import { Info, Minus, Plus, Trash2 } from 'lucide-react'
+import { FilePenLine, Info, Minus, Plus, Trash2, Warehouse } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { usePos } from '../context/PosContext'
 import type { CartItem as CartItemType, SalesChannel } from '../types'
 import { ProductVisual } from './ProductVisual'
+import { SellerLineAction } from './SellerLineAction'
 import { ventaLineTotalCents } from '../domain/sales/ventaPricing'
 import { getPrice } from '../data/products'
 import { listPresentations } from '../infrastructure/services'
@@ -58,7 +59,7 @@ function QtyControl({ quantity, onChange }: { quantity: number; onChange: (next:
   </div>
 }
 
-export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTransfer, trasladoDisponible, almacenDisponible }: { item: CartItemType; onEdit: (viaKeyboard: boolean) => void; originStock?: StockControlInfo; onSetOrigin?: (location: 'Tienda' | 'Almacén') => void; onRequestTransfer?: (shortfall: number) => void; trasladoDisponible?: number; almacenDisponible?: { vendible: number; reservado: number } }) {
+export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTransfer, trasladoDisponible, almacenDisponible, sellerLayout = false, actionHelp }: { sellerLayout?: boolean; actionHelp?: string; item: CartItemType; onEdit: (viaKeyboard: boolean) => void; originStock?: StockControlInfo; onSetOrigin?: (location: 'Tienda' | 'Almacén') => void; onRequestTransfer?: (shortfall: number) => void; trasladoDisponible?: number; almacenDisponible?: { vendible: number; reservado: number } }) {
   const { channel, mode, updateQuantity, updateItem, removeItem, selectedLineId, setSelectedLineId } = usePos()
   const lineTotal = ventaLineTotalCents(item) / 100
 
@@ -66,7 +67,17 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
   // selecciona; ↑/↓/+/-/Supr (en PosPage.tsx) operan sobre lo que esté seleccionado acá.
   const articleRef = useRef<HTMLElement>(null)
   const isSelected = selectedLineId === item.id
-  useEffect(() => { if (isSelected) articleRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [isSelected])
+  useEffect(() => {
+    if (!isSelected) return
+    const row = articleRef.current
+    if (!sellerLayout) { row?.scrollIntoView?.({ block: 'nearest' }); return }
+    const list = row?.closest<HTMLElement>('.cart-list')
+    if (!row || !list) return
+    const viewport = list.getBoundingClientRect()
+    const bounds = row.getBoundingClientRect()
+    if (bounds.top < viewport.top) list.scrollTop += bounds.top - viewport.top
+    else if (bounds.bottom > viewport.bottom) list.scrollTop += bounds.bottom - viewport.bottom
+  }, [isSelected, sellerLayout])
   const select = () => setSelectedLineId(item.id)
 
   // TAREA 3.2: presentations are loaded per product, on demand, when the line first mounts —
@@ -79,7 +90,7 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     // presentaciones que pedirle.
     if (item.isCustomItem) return
     let cancelled = false
-    void listPresentations(item.id).then((list) => { if (!cancelled) setPresentations(list) })
+    void listPresentations(item.id).then((list) => { if (!cancelled) setPresentations(list) }).catch(() => {})
     return () => { cancelled = true }
   }, [item.id, item.isCustomItem])
 
@@ -229,46 +240,51 @@ export function CartItem({ item, onEdit, originStock, onSetOrigin, onRequestTran
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); exitWithKeyboard(direct ? commitDirect : commit) } else if (e.key === 'Escape') { e.preventDefault(); exitWithKeyboard(direct ? () => setDraftValue('') : cancelEdit) } }}
   />
 
-  return <article ref={articleRef} className={`cart-item cart-item-light ${isSelected ? 'cart-item-selected' : ''} ${hasErrorState ? 'cart-item-error' : ''}`} onClick={selectFromRow}>
+  const presentationSelect = <select aria-label={`Presentación ${item.nombre}`} className="cart-presentacion-select"
+    value={item.presentacionId ?? presentations.find((p) => p.esBase)?.id ?? presentations[0]?.id ?? ''}
+    onChange={(e) => { const chosen = presentations.find((p) => p.id === Number(e.target.value)); if (chosen) onPresentationChange(chosen) }}>
+    {presentationOptions.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+  </select>
+  const priceButton = <button type="button" data-line-action="price"
+    className={`price-inline-display ${isOverridden ? 'price-overridden' : ''}`}
+    onClick={() => { if (sellerLayout) select(); startEdit() }}
+    title={isOverridden ? `Precio de lista: Bs ${money(channelListPrice)}` : undefined}
+    aria-label={sellerLayout ? `Editar precio de ${item.nombre}` : undefined}>
+    Bs {money(item.precioAplicado)} c/u{!sellerLayout && <kbd>F4</kbd>}
+  </button>
+  const lineText = <div className="cart-line-text">
+    <h4 className="cart-line-name" title={item.nombre}>{isCustom && !sellerLayout && <span className="custom-item-square" aria-hidden="true" />}{item.nombre}</h4>
+    {isUnpriced ? <div className="cart-line-meta cart-line-meta-unpriced"><label><span>Precio c/u Bs</span>{priceInput(true)}</label></div>
+      : <div className="cart-line-meta">
+        {sellerLayout && (showPresentationSelect ? presentationSelect : <span>{unitLabel}</span>)}
+        {isManual && <s className="cart-list-price">Bs {money(channelListPrice)}</s>}
+        {sellerLayout ? editing ? priceInput(false) : priceButton : <span>Bs {money(item.precioAplicado)} c/u</span>}
+        {item.descuento > 0 && <em>−{item.descuento} %</em>}
+        {!sellerLayout && <><span aria-hidden="true">·</span><span>{unitLabel}</span></>}
+        {!isCustom && factor !== 1 && <span className="line-equivalence">{textoEquivalencia(item.cantidad, item.presentacionNombre, factor, baseNombre)}</span>}
+        {isManual && <small className="cart-manual-price">Manual</small>}
+        {showInheritedBadge && <span className="price-heredado-icon" title="Se usa el precio de mostrador."><Info aria-label="Precio heredado, no negociado" /></span>}
+        {!sellerLayout && isCustom && <><span aria-hidden="true">·</span><span>no mueve inventario</span></>}
+        {hasStockInfoDot && <span className="line-stock-dot" role="img" title={freeSaleLabel} aria-label={freeSaleLabel} />}
+      </div>}
+    {isCustom && sellerLayout && <span className="seller-line-badge" data-tone="custom"><FilePenLine size={12} aria-hidden /> Personalizado · sin inventario</span>}
+    {sellerLayout && !isCustom && item.ubicacion === 'Almacén' && <span className="seller-line-badge"><Warehouse size={12} aria-hidden /> Almacén</span>}
+  </div>
+
+  return <article ref={articleRef} className={`cart-item cart-item-light ${sellerLayout ? 'seller-sale-line' : ''} ${isSelected ? 'cart-item-selected' : ''} ${hasErrorState ? 'cart-item-error' : ''}`} onClick={selectFromRow}>
     <div className="cart-line-row">
-      <div className="cart-line-text">
-        <h4 className="cart-line-name" title={item.nombre}>{isCustom && <span className="custom-item-square" aria-hidden="true" />}{item.nombre}</h4>
-        {isUnpriced
-          ? <div className="cart-line-meta cart-line-meta-unpriced"><label><span>Precio c/u Bs</span>{priceInput(true)}</label></div>
-          : <div className="cart-line-meta">
-              {isManual && <s className="cart-list-price">Bs {money(channelListPrice)}</s>}
-              <span>Bs {money(item.precioAplicado)} c/u</span>
-              {item.descuento > 0 && <em>−{item.descuento} %</em>}
-              <span aria-hidden="true">·</span><span>{unitLabel}</span>
-              {!isCustom && factor !== 1 && <span className="line-equivalence">{textoEquivalencia(item.cantidad, item.presentacionNombre, factor, baseNombre)}</span>}
-              {isManual && <small className="cart-manual-price">Manual</small>}
-              {/* TAREA B.1 (Tanda 5): ícono con el mismo tooltip; no es un precio negociado. */}
-              {showInheritedBadge && <span className="price-heredado-icon" title="Este canal no tiene precio propio configurado: se usa el precio de mostrador. No es un precio negociado."><Info aria-label="Precio heredado, no negociado" /></span>}
-              {hasStockInfoDot && <span className="line-stock-dot" role="img" title={freeSaleLabel} aria-label={freeSaleLabel} />}
-              {isCustom && <><span aria-hidden="true">·</span><span>no mueve inventario</span></>}
-            </div>}
-      </div>
-      <QtyControl quantity={item.cantidad} onChange={onQuantityChange} />
+      {lineText}
+      {!sellerLayout && <QtyControl quantity={item.cantidad} onChange={onQuantityChange} />}
       <strong className="line-total">{isUnpriced ? '—' : `Bs ${money(lineTotal)}`}</strong>
     </div>
-    {isSelected && <div className="cart-line-tools">
-      {showPresentationSelect && <select
-        aria-label={`Presentación ${item.nombre}`}
-        className="cart-presentacion-select"
-        value={item.presentacionId ?? presentations.find((p) => p.esBase)?.id ?? presentations[0]?.id ?? ''}
-        onChange={(e) => { const chosen = presentations.find((p) => p.id === Number(e.target.value)); if (chosen) onPresentationChange(chosen) }}
-      >
-        {presentationOptions.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-      </select>}
-      {!isUnpriced && (editing
-        ? priceInput(false)
-        : <button
-            type="button"
-            data-line-action="price"
-            className={`price-inline-display ${isOverridden ? 'price-overridden' : ''}`}
-            onClick={startEdit}
-            title={isOverridden ? `Precio de lista: Bs ${money(channelListPrice)}` : undefined}
-          >Bs {money(item.precioAplicado)} c/u<kbd>F4</kbd></button>)}
+    {sellerLayout ? <div className="seller-sale-line-controls">
+      <QtyControl quantity={item.cantidad} onChange={onQuantityChange} />
+      <SellerLineAction nombre={item.nombre} ayuda={actionHelp} onEdit={onEdit}
+        onOrigin={!isCustom && onSetOrigin ? () => { select(); onSetOrigin(item.ubicacion === 'Tienda' ? 'Almacén' : 'Tienda') } : undefined}
+        onRemove={() => removeItem(item.id)} />
+    </div> : isSelected && <div className="cart-line-tools">
+      {showPresentationSelect && presentationSelect}
+      {!isUnpriced && (editing ? priceInput(false) : priceButton)}
       {!isCustom && onSetOrigin && <OriginPin value={item.ubicacion} options={buildOriginOptions(originStock)} onChange={onSetOrigin} ariaLabel={`Origen ${item.nombre}`} />}
       <button type="button" className="cart-line-edit" data-line-action="edit" onClick={(e) => onEdit(e.detail === 0)} aria-label={`Editar ${item.nombre}`}>Editar</button>
       <button type="button" className="cart-remove-item" onClick={() => removeItem(item.id)} aria-label={`Eliminar ${item.nombre}`}><Trash2 /></button>

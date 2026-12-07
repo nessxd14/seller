@@ -1,5 +1,5 @@
-import { ChevronDown, FileText, HandCoins, MoreHorizontal, Plus, RotateCcw, ShoppingCart, Truck, Warehouse } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, CirclePause, FileText, HandCoins, MoreHorizontal, Plus, Printer, RotateCcw, ShoppingCart, Truck, Warehouse } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { usePos, type CartCustomer } from '../context/PosContext'
 import { useCajaAlmacen } from '../context/CajaAlmacenContext'
 import { CajaAlmacenPanel } from './CajaAlmacenPanel'
@@ -520,6 +520,9 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
   const modeLabel = mode === 'traslado' ? 'Traslado' : mode === 'ventaDirecta' ? 'Venta directa' : 'Venta'
   // Escritorio: control visible bajo el encabezado (con su atajo en el title). Celular: el menú «⋯» de siempre.
   const esCelular = useEsCelular()
+  const lineActionsHelp = useId()
+  const newSaleLayout = mode === 'venta' && (desktopLayout || esCelular)
+  const cartUnits = cart.reduce((sum, item) => sum + item.cantidad, 0)
   const modeButtons = (conAtajo: boolean) => {
     const venta = <button type="button" data-pos-action="mode-venta" className={mode === 'venta' ? 'active' : ''} disabled={!!pedidoAlmacen} onClick={() => setMode('venta')} title={conAtajo ? 'Venta (Alt+V)' : 'Venta'}><ShoppingCart /><span>Venta</span></button>
     const traslado = <button type="button" data-pos-action="mode-traslado" className={mode === 'traslado' ? 'active' : ''} disabled={hasDocuments} onClick={() => setMode('traslado')} title={conAtajo ? 'Traslado (Alt+T)' : 'Traslado'}><Truck /><span>Traslado</span></button>
@@ -532,7 +535,15 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
           <summary title={sellerLabel}>{!desktopLayout && <>Vend.: </>}<strong>{sellerLabel}</strong></summary>
           <div className="cart-seller-field"><label>Venta realizada por{pedidoEnCarrito ? <strong>{pedidoEnCarrito.pedido.vendedor}</strong> : <select aria-label="Venta realizada por" disabled={warehousePaid} value={vendedorId ?? ''} onChange={e => setVendedorId(e.target.value || undefined)}><option value="">Sin vendedor asignado</option>{vendedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}</select>}</label></div>
         </details>
-  return <aside className={`cart-panel ${mode !== 'traslado' ? 'cart-panel-light' : ''} ${creditorCustomer ? 'cart-acreedor' : ''}`}>
+  const botonSuspender = <button type="button" data-pos-action="suspend" disabled={warehouseLocked || !cart.length || hasDocuments}
+    title={puedeGuardarBorrador && !warehousePaid ? 'Suspender · Mayús + clic para guardar borrador' : undefined}
+    onClick={(event) => {
+      if (event.shiftKey && puedeGuardarBorrador && !warehousePaid) setGuardarBorradorOpen(true)
+      else suspend()
+    }}>{desktopLayout && <CirclePause size={14} aria-hidden />} Suspender <kbd>F8</kbd></button>
+  return <aside id={desktopLayout ? 'seller-sale-cart' : undefined} tabIndex={desktopLayout ? -1 : undefined}
+    aria-label={desktopLayout ? 'Carrito' : undefined} data-mode={mode}
+    className={`cart-panel ${mode !== 'traslado' ? 'cart-panel-light' : ''} ${creditorCustomer ? 'cart-acreedor' : ''}`}>
     <CajaAlmacenPanel notify={notify} onGoToCash={onGoToCash} />
     {borradorPendiente && !warehouseLocked && <BorradorBanner guardadoEn={borradorPendiente.guardadoEn} onRetomar={retomarBorrador} onDescartar={descartarBorrador} />}
     <div className="cart-header">
@@ -558,7 +569,9 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
         </details>
       </div>}
       <h2>{desktopLayout && mode === 'venta' ? 'Carrito' : modeLabel} <b>#{operationNumber}</b></h2>
-      {mode === 'venta' && <span className="channel-badge">{channelNames[channel]}</span>}
+      {mode === 'venta' && <span className="channel-badge" title={channelNames[channel]}>
+        {desktopLayout ? `${fmtQty(cartUnits)} ${cartUnits === 1 ? 'unidad' : 'unidades'}` : channelNames[channel]}
+      </span>}
       {mode === 'venta' && !desktopLayout && vendedorPicker}
       {esCelular && <details className="cart-operation-menu">
         <summary aria-label="Cambiar modo de operación" title="Cambiar modo de operación"><MoreHorizontal /></summary>
@@ -577,6 +590,7 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
               <div className="seller-cart-customer"><span>Cliente</span><CustomerPicker channel={channel} notify={notify} /></div>
               <div className="seller-cart-vendor"><span>Vendedor</span>{vendedorPicker}</div>
             </> : <CustomerPicker channel={channel} notify={notify} />}
+            {desktopLayout && cart.length > 0 && <small className="seller-line-help" id={lineActionsHelp}>Alt + clic cambia origen. Ctrl + clic elimina.<br />Usa ← → sobre el botón para elegir.</small>}
             <details className="cart-add-menu">
               <summary>+ Agregar{pedidosVendedorEnEspera > 0 && showPedidoAction && <span className="cart-add-badge" aria-hidden="true">{pedidosVendedorEnEspera}</span>}</summary>
               <div className="cart-add-items" role="group" aria-label="Agregar a la venta" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) event.currentTarget.closest('details')?.removeAttribute('open') }}>
@@ -591,9 +605,11 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       {creditorCustomer && <div className="credit-cart-notice" role="status"><HandCoins /><div><strong>Cliente con saldo a favor</strong><span>Confirmado: Bs {money(Math.abs(customerBalance!.saldoConfirmado))}</span><small>Disponible para esta venta: Bs {money(customerBalance!.disponible)}</small></div></div>}
       {sellerError && <small className="cart-seller-error" role="alert">{sellerError} <button type="button" onClick={() => setSellerRetry(n => n+1)}>Reintentar</button></small>}
     </>}
-    {desktopLayout && mode === 'venta' && <button type="button" className="seller-cart-custom" aria-label="Agregar ítem personalizado"
-      title="Agregar ítem personalizado (F10)" disabled={warehousePaid} onClick={() => setCustomItemOpen(true)}><Plus size={18} aria-hidden /></button>}
-    {mode !== 'venta' && <div className="cart-list-heading"><span>{mode === 'traslado' ? 'Detalle del traslado' : 'Detalle de la venta directa'}</span><b>{cart.reduce((sum, item) => sum + item.cantidad, 0)} artículos</b></div>}<div className="cart-list">{cart.length ? cart.map((item) => <CartItem item={item} key={item.id} onEdit={(viaKeyboard) => { editViaKeyboard.current = viaKeyboard; setEditing(item) }} originStock={mode === 'venta' ? originStock[item.id] : undefined} onSetOrigin={mode === 'venta' ? (loc) => updateItem(item.id, { ubicacion: loc, origenManual: true }) : undefined} onRequestTransfer={mode === 'venta' && onRequestTransfer ? (shortfall) => onRequestTransfer({ productId: String(item.id), productName: item.nombre, productSku: item.sku, quantity: shortfall }) : undefined} trasladoDisponible={mode === 'traslado' ? trasladoDisponibleFor(item.id) : undefined} almacenDisponible={mode === 'ventaDirecta' && originStock[item.id] ? { vendible: originStock[item.id].almacenVendible, reservado: originStock[item.id].almacenReservado } : undefined} />) : !hasDocuments ? <div className="empty-cart"><div><ShoppingCart /></div><h3>Tu carrito está vacío</h3><p>Agrega productos del catálogo para comenzar {mode === 'traslado' ? 'un traslado' : mode === 'ventaDirecta' ? 'una venta directa' : 'una venta'}.</p></div> : null}
+    {desktopLayout && mode === 'venta' && <div className="seller-cart-list-start">
+      <button type="button" className="seller-cart-custom" aria-label="Agregar ítem personalizado"
+        title="Agregar ítem personalizado (F10)" disabled={warehousePaid} onClick={() => setCustomItemOpen(true)}><Plus size={18} aria-hidden /></button>
+    </div>}
+    {mode !== 'venta' && <div className="cart-list-heading"><span>{mode === 'traslado' ? 'Detalle del traslado' : 'Detalle de la venta directa'}</span><b>{cart.reduce((sum, item) => sum + item.cantidad, 0)} artículos</b></div>}<div className="cart-list">{cart.length ? cart.map((item) => <CartItem item={item} key={item.id} sellerLayout={newSaleLayout} actionHelp={desktopLayout && mode === 'venta' ? lineActionsHelp : undefined} onEdit={(viaKeyboard) => { editViaKeyboard.current = viaKeyboard; setEditing(item) }} originStock={mode === 'venta' ? originStock[item.id] : undefined} onSetOrigin={mode === 'venta' ? (loc) => updateItem(item.id, { ubicacion: loc, origenManual: true }) : undefined} onRequestTransfer={mode === 'venta' && onRequestTransfer ? (shortfall) => onRequestTransfer({ productId: String(item.id), productName: item.nombre, productSku: item.sku, quantity: shortfall }) : undefined} trasladoDisponible={mode === 'traslado' ? trasladoDisponibleFor(item.id) : undefined} almacenDisponible={mode === 'ventaDirecta' && originStock[item.id] ? { vendible: originStock[item.id].almacenVendible, reservado: originStock[item.id].almacenReservado } : undefined} />) : !hasDocuments ? <div className="empty-cart"><div><ShoppingCart /></div><h3>Tu carrito está vacío</h3><p>Agrega productos del catálogo para comenzar {mode === 'traslado' ? 'un traslado' : mode === 'ventaDirecta' ? 'una venta directa' : 'una venta'}.</p></div> : null}
       {(mode === 'venta' || pedidoAlmacen) && pedidoEnCarrito && <section className="cart-pedido-group"><header><i className="cart-add-square cart-add-square-pedido" aria-hidden="true" /><strong>{pedidoEnCarrito.pedido.codigo}</strong><span>· {pedidoEnCarrito.pedido.vendedor} · {verified.length} de {pedidoEnCarrito.lineas.filter(l => !l.quitada).length} verificadas</span><button type="button" onClick={onOpenPedidosVendedor}>Revisar</button></header>{verified.map(l => <div className="checkout-pedido-line" key={l.key}><span><strong>{l.nombre}</strong><small>✓ Verificado · {l.cantidad} {l.presentacionNombre ?? l.unidadMedida ?? 'unidades'}</small></span><b>Bs {money(totalLineaCents(l)/100)}</b></div>)}{pedidoBloqueo && <p role="status">{pedidoBloqueo}</p>}</section>}
       {mode === 'venta' && vtdCobroSeleccionadas.map((v) => (
         <div className="cart-line vtd-cobro-line" key={v.ventaId}>
@@ -667,19 +683,36 @@ export function CartPanel({ notify, onOpenDraftOrder, onGoToCash, sellerName, on
       <button className="draft-button" disabled={!cart.length} onClick={openDraft}><FileText /> Crear cotización</button>{fixLinesButton}<button data-pos-action="pay" className="pay-button" disabled={!cart.length || (channel === 'mayoreo' && (unpricedLine || insufficientOrigin))} onClick={() => channel === 'mayoreo' ? setPaymentOpen(true) : setAnticipoOpen(true)}><HandCoins /> {channel === 'mayoreo' ? 'Cobrar' : 'Registrar anticipo'} <kbd>F9</kbd></button></>}
       {(puedeGuardarBorrador || (mode === 'venta' && (channel === 'retail' || hasDocuments))) && <div className="cart-secondary-row">
         {mode === 'venta' && (channel === 'retail' || hasDocuments) && <>
-          <button type="button" data-pos-action="suspend" disabled={warehouseLocked || !cart.length || hasDocuments}
-            title={puedeGuardarBorrador && !warehousePaid ? 'Suspender · Mayús + clic para guardar borrador' : undefined}
-            onClick={(event) => {
-              if (event.shiftKey && puedeGuardarBorrador && !warehousePaid) setGuardarBorradorOpen(true)
-              else suspend()
-            }}>Suspender <kbd>F8</kbd></button>
-          <button type="button" onClick={() => setTicketOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>Ticket previo</button>
-          <button type="button" aria-label="Revisar venta" onClick={() => setReviewOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>Revisar</button>
+          {desktopLayout ? <div className="seller-suspend-group">
+            {botonSuspender}
+            <details className="seller-action-disclosure" onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+            }} onKeyDown={(event) => {
+              if (event.key === 'Escape' && event.currentTarget.open) {
+                event.preventDefault()
+                event.currentTarget.open = false
+                event.currentTarget.querySelector('summary')?.focus()
+              }
+            }}>
+              <summary aria-label="Más acciones de la venta"><ChevronDown size={15} aria-hidden /></summary>
+              <div className="seller-action-options" onClick={(event) => {
+                if ((event.target as HTMLElement).closest('button:not(:disabled)')) event.currentTarget.closest('details')?.removeAttribute('open')
+              }}>
+                {puedeGuardarBorrador && <button type="button" disabled={warehousePaid} onClick={() => setGuardarBorradorOpen(true)}><FileText size={15} aria-hidden /> Guardar borrador</button>}
+                <button type="button" onClick={() => setReviewOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>Revisar venta</button>
+              </div>
+            </details>
+          </div> : botonSuspender}
+          <button type="button" onClick={() => setTicketOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>
+            {desktopLayout && <Printer size={14} aria-hidden />} Ticket previo
+          </button>
+          {!desktopLayout && <button type="button" aria-label="Revisar venta" onClick={() => setReviewOpen(true)} disabled={warehouseLocked || !cart.length || hasDocuments}>Revisar</button>}
         </>}
-        {puedeGuardarBorrador && <button type="button" aria-label="Guardar borrador" disabled={warehousePaid} title="Guarda un borrador sin interrumpir la operación en curso" onClick={() => setGuardarBorradorOpen(true)}>Guardar</button>}
+        {puedeGuardarBorrador && (!desktopLayout || mode !== 'venta' || (channel !== 'retail' && !hasDocuments)) && <button type="button" aria-label="Guardar borrador"
+          disabled={warehousePaid} title="Guarda un borrador sin interrumpir la operación en curso" onClick={() => setGuardarBorradorOpen(true)}>Guardar</button>}
       </div>}
     </div>
-    {editing && <EditCartItemModal item={editing} onClose={() => { setEditing(null); if (editViaKeyboard.current) { editViaKeyboard.current = false; requestAnimationFrame(focusPosSearch) } }} />}{paymentOpen && <PaymentModal onClose={() => setPaymentOpen(false)} onCheckoutSuccess={() => invalidateOriginStock()} />}{ticketOpen && <TicketPreviewModal onClose={() => setTicketOpen(false)} />}
+    {editing && <EditCartItemModal item={editing} canRemove={newSaleLayout && !warehousePaid} onClose={() => { setEditing(null); if (editViaKeyboard.current) { editViaKeyboard.current = false; requestAnimationFrame(focusPosSearch) } }} />}{paymentOpen && <PaymentModal onClose={() => setPaymentOpen(false)} onCheckoutSuccess={() => invalidateOriginStock()} />}{ticketOpen && <TicketPreviewModal onClose={() => setTicketOpen(false)} />}
     {vtdPaymentOpen && <VtdPaymentModal total={pedidoAlmacen ? pedidoBs : total} submitting={vtdSubmitting} error={vtdError} onClose={() => setVtdPaymentOpen(false)} onConfirm={(payments) => void abrirVentaDirecta(payments)} />}
     {vtdResult && <VtdTicketPreviewModal venta={vtdResult} onClose={() => setVtdResult(null)} />}
     {trasladoCreado && <Modal title="Solicitud de traslado creada" subtitle={trasladoCreado.numero} onClose={() => setTrasladoCreado(null)}>
