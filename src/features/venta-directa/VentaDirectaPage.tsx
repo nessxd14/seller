@@ -1,6 +1,8 @@
-import { AlertTriangle, Ban, HandCoins, Minus, Printer, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Ban, HandCoins, Minus, Package, Printer, QrCode, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
+import { useTraySelection } from '../shared/useTraySelection'
 import { Modal } from '../../components/Modal'
 import { VtdTicketPreviewModal } from '../../components/VtdTicketPreviewModal'
 import { CobrarVtdPaymentModal } from '../../components/CobrarVtdPaymentModal'
@@ -35,6 +37,7 @@ export function VentaDirectaPage({ notify }: { notify: (message: string) => void
 
 function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify: (message: string) => void }) {
   const [busqueda, setBusqueda] = useState('')
+  const [turno, setTurno] = useState<'actual' | 'otros'>('actual')
   const [ventas, setVentas] = useState<VentaDirectaRecord[] | null>(null)
   const [ajustando, setAjustando] = useState<VentaDirectaRecord | null>(null)
   const [ticketing, setTicketing] = useState<VentaDirectaRecord | null>(null)
@@ -168,84 +171,92 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
     void load()
   }
 
-  if (ventas === null) return <FeatureShell eyebrow="ALMACÉN" title="Venta Directa" subtitle="Ventas abiertas de este turno de caja">{loadError ? <><p role="alert">{loadError}</p><button disabled={refreshing} onClick={() => void load()}>Reintentar</button></> : <FeatureState type="skeleton" text="Cargando…" />}</FeatureShell>
-
-  const turnoVisible = ventas.filter((venta) => coincideBusqueda(`${venta.numero} ${venta.customerName ?? ''}`, busqueda))
-  const otrosVisibles = otrosTurnos.filter((venta) => coincideBusqueda(`${venta.numero ?? ''} ${venta.clienteNombre ?? ''}`, busqueda))
+  const rows = turno === 'actual'
+    ? (ventas ?? []).map((venta) => ({ id: venta.id, venta, cobroAnterior: null }))
+    : otrosTurnos.map((cobroAnterior) => ({ id: cobroAnterior.ventaId, venta: null, cobroAnterior }))
+  const visibles = rows.filter(({ venta, cobroAnterior }) => coincideBusqueda(venta
+    ? [venta.numero, venta.customerName, ...venta.lines.map((line) => line.name)].join(' ')
+    : [cobroAnterior.numero, cobroAnterior.clienteNombre].join(' '), busqueda))
+  const seleccion = useTraySelection(visibles)
+  const venta = seleccion.active?.venta
+  const anterior = seleccion.active?.cobroAnterior
+  const estadoAlmacen = venta ? info.get(venta.id) : undefined
+  const enOperacion = Boolean(estadoAlmacen?.cajaAlmacen)
+  const entregaSinCerrar = entregaPendiente(estadoAlmacen)
+  const exigible = Boolean(venta && venta.paidCents <= 0 && venta.cobroExigible && venta.totalCents > 0)
+  const puedeCobrar = exigible && (enOperacion ? entregaSinCerrar : !venta?.pagoPosterior)
+  const puedePagoPosterior = exigible && !venta?.pagoPosterior && (!enOperacion || entregaSinCerrar)
+  const puedeAjustar = !enOperacion || estadoAlmacen?.entrega === 'SOLICITADO'
+  const antiguedad = venta ? antiguedadMinutos(venta.creadoEn) : 0
+  const cliente = venta?.customerName ?? anterior?.clienteNombre ?? 'Cliente sin registrar'
+  const idVisible = venta?.numero ?? anterior?.numero ?? (anterior && '#' + anterior.ventaId)
+  const cobrarVenta = (registro: VtdPorCobrar) => {
+    cobro.clearError()
+    setCobrando(registro)
+  }
 
   return (
     <FeatureShell className="vtd-workspace" eyebrow="ALMACÉN" title="Venta Directa" subtitle="Cobros y entregas de las ventas de almacén"
       action={<button className="secondary-button" disabled={refreshing} onClick={() => void load()}><RefreshCw size={14} aria-hidden /> {refreshing ? 'Actualizando…' : 'Actualizar bandeja'}</button>}>
-      <FeatureToolbar query={busqueda} onQuery={setBusqueda} placeholder="Buscar por número de VTD o cliente…" />
-      {loadError && <p role="alert">{loadError}</p>}
-      {!turnoVisible.length && !otrosVisibles.length && <FeatureState
-        type={busqueda.trim() ? 'no-results' : 'empty'}
-        text={busqueda.trim() ? 'No encontramos ventas directas' : 'No hay ventas directas abiertas en este turno'}
-      />}
-      {turnoVisible.length > 0 && <div className="vtd-bandeja-cards">
-            {turnoVisible.map((venta) => {
-              const antiguedad = antiguedadMinutos(venta.creadoEn)
-              const vieja = antiguedad >= VTD_ANTIGUEDAD_AVISO_MIN
-              const pagado = venta.paidCents > 0
-              // El cobro y la entrega son pasos independientes; Almacén autoriza la salida.
-              const estadoAlmacen = info.get(venta.id)
-              const enOperacion = !!estadoAlmacen?.cajaAlmacen
-              const pendiente = entregaPendiente(estadoAlmacen)
-              const exigible = !pagado && venta.cobroExigible && venta.totalCents > 0
-              // En Caja–Almacén también se puede cobrar una VTD marcada con pago posterior si el cliente paga antes.
-              const porCobrar = exigible && (enOperacion ? pendiente : !venta.pagoPosterior)
-              const puedePagoPosterior = exigible && !venta.pagoPosterior && (!enOperacion || pendiente)
-              const puedeAjustar = !enOperacion || estadoAlmacen?.entrega === 'SOLICITADO'
-              return (
-                <article className={`vtd-card ${vieja ? 'vtd-card-vieja' : ''}`} key={venta.id}>
-                  <div className="vtd-card-top">
-                    <strong>{venta.numero}</strong>
-                    {/* Brief Caja VTD: un VTD histórico (previo a la migración, sin pago) nunca
-                        se regulariza acá — "POR COBRAR" prometería una acción que no existe
-                        para él. cobroExigible=false es la única señal, nunca se recalcula. */}
-                    {pagado
-                      ? <span className="vtd-modo-tag pagado">PAGADO</span>
-                      : venta.pagoPosterior
-                        ? <span className="vtd-modo-tag pago-posterior">PAGO POSTERIOR</span>
-                        : venta.cobroExigible
-                          ? <span className="vtd-modo-tag por-cobrar">POR COBRAR</span>
-                          : <span className="vtd-modo-tag vtd-modo-historica">Histórica</span>}
-                  </div>
-                  {venta.pagoPosterior && !pagado && <p className="vtd-card-pago-posterior"><strong>{venta.pagoPosteriorMotivo}</strong>{venta.pagoPosteriorContacto && <span>Se lleva: {venta.pagoPosteriorContacto}</span>}</p>}
-                  {vieja && <p className="vtd-card-aviso"><AlertTriangle size={11} /> Abierta hace {antiguedad} min</p>}
-                  {estadoAlmacen?.entrega && <p className="vtd-card-entrega">{vtdEstadoLabels[estadoAlmacen.entrega]}</p>}
-                  {estadoAlmacen?.entrega === 'SOLICITADO' && estadoAlmacen.faltante && <strong className="caja-almacen-faltante" role="status">{faltanteTexto(estadoAlmacen)}. Ajusta la VTD</strong>}
-                  <ul className="vtd-card-lines">
-                    {venta.lines.map((line) => <li key={line.id}>{line.cantidadPresentacion} × {line.name}{line.presentacionNombre ? ` (${line.presentacionNombre})` : ''}</li>)}
-                  </ul>
-                  <div className="vtd-card-total"><span>Total</span><strong>Bs {money(venta.totalCents)}</strong></div>
-                  <div className="vtd-card-actions">
-                    <button disabled={busyId === venta.id} onClick={() => setTicketing(venta)}><Printer size={12} /> Ticket</button>
-                    {puedeAjustar && <button disabled={busyId === venta.id} onClick={() => { setAccionError(''); if (enOperacion) setAjusteOperacion(venta); else setAjustando(venta) }}><Minus size={12} /> Ajustar</button>}
-                    {porCobrar && <button className="primary-button vtd-card-cobrar" disabled={busyId === venta.id} onClick={() => { cobro.clearError(); setCobrando(aPorCobrar(venta)) }}><HandCoins size={12} /> Cobrar</button>}
-                    {puedePagoPosterior && <button className="vtd-card-pago-posterior-btn" disabled={busyId === venta.id} onClick={() => setPagoPosterior(venta)}>Pago posterior…</button>}
-                    {enOperacion && pendiente && <button disabled={busyId === venta.id} onClick={() => { setAccionError(''); setRechazando(venta) }}>Rechazar</button>}
-                    <button className="vtd-card-completar" disabled={busyId === venta.id} onClick={() => void consultarEntrega(venta)}><RefreshCw size={12} /> Consultar entrega</button>
-                    <button className="danger-button" disabled={busyId === venta.id} onClick={() => setAnulando(venta)}><Ban size={12} /> {puedeAnular ? 'Anular' : 'Solicitar anulación'}</button>
-                  </div>
-                </article>
-              )
-            })}
+      <div className="seller-metrics seller-metrics-three" aria-label="Resumen de ventas directas">
+        {([
+          ['Abiertas en este turno', ventas?.length, Package],
+          ['Pendientes de cobro en este turno', ventas?.filter((fila) => fila.cobroExigible && fila.paidCents <= 0 && fila.totalCents > 0).length, HandCoins],
+          ['Con faltante reportado', ventas?.filter((fila) => Boolean(info.get(fila.id)?.faltante)).length, AlertTriangle],
+        ] as const).map(([label, count, Icon]) => <div key={label}>
+          <span className="seller-tray-icon"><Icon size={17} aria-hidden /></span><span>{label}</span><strong>{count ?? '—'}</strong>
+        </div>)}
+      </div>
+      <div className="seller-tray-layout">
+        <SellerTray title="Bandeja VTD" icon={QrCode} count={ventas ? visibles.length + ' operaciones' : undefined}
+          filters={<FeatureToolbar query={busqueda} onQuery={setBusqueda} placeholder="Número, cliente o producto">
+            <SellerTrayOptions label="Turno de la venta" value={turno}
+              options={[['actual', 'Este turno'], ['otros', 'Por cobrar de otros turnos']]} onChange={(value) => {
+                seleccion.close()
+                setTurno(value)
+              }} />
+          </FeatureToolbar>}>
+          {loadError && <div className="line-stock-error seller-tray-error">
+            <span role="alert">{loadError}</span>{' '}
+            <button type="button" className="secondary-button" disabled={refreshing} onClick={() => void load()}>Reintentar</button>
           </div>}
-      {otrosVisibles.length > 0 && <section className="vtd-otros-turnos" aria-label="Por cobrar de otros turnos">
-        <h3>Por cobrar de otros turnos</h3>
-        <div className="vtd-bandeja-cards">
-          {otrosVisibles.map((v) => (
-            <article className="vtd-card" key={v.ventaId}>
-              <div className="vtd-card-top"><strong>{v.numero ?? `#${v.ventaId}`}</strong><span className={`vtd-modo-tag ${v.pagoPosterior ? 'pago-posterior' : 'por-cobrar'}`}>{v.pagoPosterior ? 'PAGO POSTERIOR' : 'POR COBRAR'}</span></div>
-              {v.clienteNombre && <p className="vtd-card-entrega">{v.clienteNombre}</p>}
-              {v.pagoPosterior && <p className="vtd-card-pago-posterior"><strong>{v.pagoPosteriorMotivo}</strong>{v.pagoPosteriorContacto && <span>Se lleva: {v.pagoPosteriorContacto}</span>}</p>}
-              <div className="vtd-card-total"><span>Total</span><strong>Bs {money(Math.round(v.totalBs * 100))}</strong></div>
-              <div className="vtd-card-actions"><button className="primary-button vtd-card-cobrar" onClick={() => { cobro.clearError(); setCobrando(v) }}><HandCoins size={12} /> Cobrar</button></div>
-            </article>
-          ))}
-        </div>
-      </section>}
+          {!ventas && !loadError ? <FeatureState type="skeleton" text="Cargando ventas directas" />
+            : ventas && !visibles.length ? <FeatureState type={busqueda.trim() ? 'no-results' : 'empty'}
+              text={busqueda.trim() ? 'No encontramos ventas directas' : turno === 'actual' ? 'No hay ventas directas abiertas en este turno' : 'No hay cobros pendientes de otros turnos'} />
+              : <ul className="seller-tray-list">{visibles.map((fila) => <SellerTrayRow key={fila.id} icon={QrCode}
+                title={fila.venta?.numero ?? fila.cobroAnterior?.numero ?? '#' + fila.id}
+                secondary={fila.venta?.customerName ?? fila.cobroAnterior?.clienteNombre ?? 'Cliente sin registrar'}
+                trailing={<><EstadoCobroVtd venta={fila.venta ?? undefined} pagoPosterior={fila.cobroAnterior?.pagoPosterior} /><strong>Bs {money(fila.venta?.totalCents ?? Math.round((fila.cobroAnterior?.totalBs ?? 0) * 100))}</strong></>}
+                selected={seleccion.active?.id === fila.id} onSelect={() => seleccion.select(fila)} />)}</ul>}
+        </SellerTray>
+        <SellerTrayPreview title="Detalle VTD" icon={Package} mobileOpen={seleccion.mobileOpen} onClose={seleccion.close}
+          state={seleccion.active && <EstadoCobroVtd venta={venta ?? undefined} pagoPosterior={anterior?.pagoPosterior} />}
+          actions={venta ? <>
+            <button className="secondary-button" disabled={busyId === venta.id} onClick={() => setTicketing(venta)}><Printer /> Ticket</button>
+            {puedeAjustar && <button className="secondary-button" disabled={busyId === venta.id} onClick={() => { setAccionError(''); if (enOperacion) setAjusteOperacion(venta); else setAjustando(venta) }}><Minus /> Ajustar</button>}
+            {puedeCobrar && <button className="primary-button" disabled={busyId === venta.id} onClick={() => cobrarVenta(aPorCobrar(venta))}><HandCoins /> Cobrar</button>}
+            {puedePagoPosterior && <button className="secondary-button" disabled={busyId === venta.id} onClick={() => setPagoPosterior(venta)}>Pago posterior…</button>}
+            {enOperacion && entregaSinCerrar && <button className="secondary-button" disabled={busyId === venta.id} onClick={() => { setAccionError(''); setRechazando(venta) }}>Rechazar</button>}
+            <button className="secondary-button" disabled={busyId === venta.id} onClick={() => void consultarEntrega(venta)}><RefreshCw /> Consultar entrega</button>
+            <button className="danger-button" disabled={busyId === venta.id} onClick={() => setAnulando(venta)}><Ban /> {puedeAnular ? 'Anular' : 'Solicitar anulación'}</button>
+          </> : anterior && <button className="primary-button" onClick={() => cobrarVenta(anterior)}><HandCoins /> Cobrar</button>}>
+          {seleccion.active ? <>
+            <div className="seller-preview-identity"><h3>{idVisible}</h3><p>{cliente}</p></div>
+            {((venta?.pagoPosterior && venta.paidCents <= 0) || anterior?.pagoPosterior) && <p>
+              <strong>{venta?.pagoPosteriorMotivo ?? anterior?.pagoPosteriorMotivo}</strong>
+              {(venta?.pagoPosteriorContacto ?? anterior?.pagoPosteriorContacto) && <> · Se lleva: {venta?.pagoPosteriorContacto ?? anterior?.pagoPosteriorContacto}</>}
+            </p>}
+            {antiguedad >= VTD_ANTIGUEDAD_AVISO_MIN && <p className="seller-tray-state" data-tone="amber"><AlertTriangle size={13} aria-hidden /> Abierta hace {antiguedad} min</p>}
+            {estadoAlmacen?.entrega && <dl className="seller-preview-meta"><div><dt>Entrega</dt><dd>{vtdEstadoLabels[estadoAlmacen.entrega]}</dd></div></dl>}
+            {estadoAlmacen?.entrega === 'SOLICITADO' && estadoAlmacen.faltante && <strong className="caja-almacen-faltante" role="status">{faltanteTexto(estadoAlmacen)}. Ajusta la VTD</strong>}
+            {venta && <div><h4>Productos</h4><ul className="seller-preview-line-list">{venta.lines.map((line) => <li key={line.id}>
+              <span><strong>{line.name}</strong>{line.presentacionNombre && <small>{line.presentacionNombre}</small>}</span>
+              <small>× {line.cantidadPresentacion}</small>
+            </li>)}</ul></div>}
+            <div className="seller-preview-total"><span>Total</span><strong>Bs {money(venta?.totalCents ?? Math.round((anterior?.totalBs ?? 0) * 100))}</strong></div>
+          </> : <p>Selecciona una venta directa para ver sus datos.</p>}
+        </SellerTrayPreview>
+      </div>
       {ajustando && <AjustarVentaModal venta={ajustando} onClose={() => setAjustando(null)} onDone={() => { setAjustando(null); load() }} notify={notify} />}
       {anulando && <AnularVentaModal venta={{ id: anulando.id, numero: anulando.numero, total: anulando.totalCents / 100, cobrado: anulando.paidCents / 100 }} puedeAnular={puedeAnular} nota="Si pasó por Caja–Almacén, el sistema te indicará cómo resolverla." onDone={(result) => terminarAnulacion(anulando, result)} onClose={() => setAnulando(null)} />}
       {ticketing && <VtdTicketPreviewModal venta={ticketing} onClose={() => setTicketing(null)} />}
@@ -256,6 +267,14 @@ function VentaDirectaBandeja({ sessionId, notify }: { sessionId: string; notify:
       {cobro.ticketQueue.length > 0 && <VtdTicketPreviewModal venta={cobro.ticketQueue[0]} onClose={cobro.closeTicket} />}
     </FeatureShell>
   )
+}
+
+function EstadoCobroVtd({ venta, pagoPosterior }: { venta?: VentaDirectaRecord; pagoPosterior?: boolean }) {
+  if (venta && venta.paidCents > 0) return <span className="seller-tray-state" data-tone="green">Pagado</span>
+  if (venta?.pagoPosterior || pagoPosterior) return <span className="seller-tray-state" data-tone="amber">Pago posterior</span>
+  // Las VTD históricas anteriores a caja no admiten cobro desde la bandeja.
+  if (venta && !venta.cobroExigible) return <span className="seller-tray-state">Histórica</span>
+  return <span className="seller-tray-state" data-tone="blue">Por cobrar</span>
 }
 
 const aPorCobrar = (venta: VentaDirectaRecord): VtdPorCobrar => ({

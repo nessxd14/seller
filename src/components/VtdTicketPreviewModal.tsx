@@ -2,7 +2,8 @@ import { Printer } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Modal } from './Modal'
 import { DocQr } from './DocQr'
-import { qrContentForVtd } from '../domain/documents/qrContent'
+import { qrContentForVtd, tryDocumentQr } from '../domain/documents/qrContent'
+import { featureFlags } from '../config/featureFlags'
 import { empresaStore as empresa } from '../config/empresaStore'
 import { readDefaultPrintFormat, type PrintFormat } from './printFormat'
 import type { VentaDirectaRecord } from '../application/shared/models'
@@ -20,7 +21,8 @@ export function VtdTicketPreviewModal({ venta, onClose }: { venta: VentaDirectaR
   const [format, setFormat] = useState<PrintFormat>(readDefaultPrintFormat)
   const [qrListo, setQrListo] = useState('')
   const [qrError, setQrError] = useState(false)
-  const content = qrContentForVtd(venta.id)
+  const content = tryDocumentQr(() => qrContentForVtd(venta.id)) ?? ''
+  const preparandoQr = Boolean(content && qrListo !== content)
   const ready = useCallback(() => { setQrListo(content); setQrError(false) }, [content])
   const failed = useCallback(() => setQrError(true), [])
   return (
@@ -57,15 +59,15 @@ export function VtdTicketPreviewModal({ venta, onClose }: { venta: VentaDirectaR
           <div><strong>TOTAL</strong><strong>Bs {money(venta.totalCents)}</strong></div>
         </div>
         <div className="vtd-barcode-wrap">
-          <DocQr content={content} className="vtd-documento-qr" resolution={320} margin={4} onReady={ready} onError={failed} />
+          {content ? <DocQr content={content} className="vtd-documento-qr" resolution={320} margin={4} onReady={ready} onError={failed} /> : <small>QR de Almacén no disponible</small>}
           <small>{venta.numero}</small>
         </div>
-        <p>Entregar contra este ticket en Almacén Central</p>
+        {content && <p>Entregar contra este ticket en Almacén Central</p>}
       </div>
       <footer className="modal-actions">
         {qrError && <span role="alert">No se pudo generar el QR. Cierra y vuelve a abrir el ticket.</span>}
         <button className="secondary-button" onClick={onClose}>Cerrar</button>
-        <button className="primary-button" disabled={qrListo !== content || qrError} onClick={() => window.print()}><Printer /> {qrListo === content ? 'Imprimir' : 'Preparando QR…'}</button>
+        <button className="primary-button" disabled={preparandoQr || qrError || (!content && featureFlags.supabase)} onClick={() => window.print()}><Printer /> {preparandoQr ? 'Preparando QR…' : 'Imprimir'}</button>
       </footer>
     </Modal>
   )

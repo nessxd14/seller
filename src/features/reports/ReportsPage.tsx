@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { BarChart3, ChevronLeft, ChevronRight, Download, ReceiptText, ShoppingBag, WalletCards } from 'lucide-react'
 import { reportsService } from '../../infrastructure/services'
 import type {
   CajaReportRow, CotizacionReportRow, ProductoVendidoRow, ReordenRow, ReportDateRange, ReportSummary, ValuacionRow, VentaRow,
 } from '../../application/ports/reportsRepository'
 import { FeatureShell, FeatureState } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayOptions } from '../shared/SellerTray'
 import { formatMoney, money } from '../../domain/common/money'
 import { buildCsv, downloadCsv, type CsvColumn } from '../../domain/common/csv'
 import { hoyLocal } from '../../domain/common/fechas'
@@ -143,26 +144,30 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
 
   return <FeatureShell className="reports-workspace" eyebrow="ANALÍTICA" title="Reportes" subtitle="Ventas, productos, caja, cotizaciones e inventario"
     action={<button className="secondary-button" onClick={exportCsv} disabled={!hasRows || rangoInvalido || status !== 'ready'}><Download size={14} /> Exportar CSV</button>}>
-    <div className="reportes-vistas" role="group" aria-label="Tipo de reporte">
-      {(Object.keys(REPORT_LABELS) as ReportKind[]).map((key) => <button
-        key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)}
-      >{REPORT_LABELS[key]}</button>)}
-    </div>
-    {tienePeriodo && <div className="feature-toolbar reports-toolbar">
-      <label className="reports-date-label">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-      <label className="reports-date-label">Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-    </div>}
+    <section className="seller-report-filters" aria-label="Filtros del reporte">
+      <SellerTrayOptions label="Tipo de reporte" value={kind}
+        options={(Object.keys(REPORT_LABELS) as ReportKind[]).map((key) => [key, REPORT_LABELS[key]])} onChange={setKind} />
+      {tienePeriodo && <div className="feature-toolbar reports-toolbar">
+        <label className="reports-date-label">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="reports-date-label">Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+      </div>}
+    </section>
 
-    {tienePeriodo && !rangoInvalido && <div className="reports-stat-tiles" aria-label="Resumen del período">
-      <div><span>Total vendido</span><strong>{summary ? bs(summary.totalVendidoCents) : '—'}</strong></div>
-      <div><span>Operaciones</span><strong>{summary ? summary.operaciones : '—'}</strong></div>
-      <div><span>Ticket promedio</span><strong>{summary ? bs(summary.ticketPromedioCents) : '—'}</strong></div>
-      <div><span>Diferencia de caja</span><strong>{summary ? bs(summary.diferenciaCajaCents) : '—'}</strong></div>
+    {tienePeriodo && !rangoInvalido && <div className="seller-metrics" role="group" aria-label="Resumen del período">
+      {([
+        ['Total vendido', summary ? bs(summary.totalVendidoCents) : '—', BarChart3],
+        ['Operaciones', summary?.operaciones ?? '—', ShoppingBag],
+        ['Ticket promedio', summary ? bs(summary.ticketPromedioCents) : '—', ReceiptText],
+        ['Diferencia de caja', summary ? bs(summary.diferenciaCajaCents) : '—', WalletCards],
+      ] as const).map(([label, value, Icon]) => <div key={label}>
+        <span className="seller-tray-icon"><Icon size={17} aria-hidden /></span><span>{label}</span><strong>{value}</strong>
+      </div>)}
     </div>}
 
     {kind === 'reorden' && <div className="reports-banner">Los mínimos de stock (stock_min) aún no están cargados — los indicadores de reorden pueden no ser confiables hasta entonces.</div>}
 
-    {rangoInvalido ? <p className="line-stock-error" role="alert">Selecciona una fecha de inicio y una de fin en orden cronológico.</p> : status === 'loading' ? <FeatureState type="skeleton" text="Cargando reporte" /> : status === 'error' ? <FeatureState type="error" text="No se pudo cargar el reporte" /> : !hasRows ? <FeatureState type="empty" text="No hay datos para el período seleccionado" /> : <>
+    <SellerTray title={REPORT_LABELS[kind]} icon={BarChart3} count={status === 'ready' && !rangoInvalido ? currentTotal + ' registros' : undefined}>
+    {rangoInvalido ? <p className="line-stock-error seller-tray-error" role="alert">Selecciona una fecha de inicio y una de fin en orden cronológico.</p> : status === 'loading' ? <FeatureState type="skeleton" text="Cargando reporte" /> : status === 'error' ? <FeatureState type="error" text="No se pudo cargar el reporte" /> : !hasRows ? <FeatureState type="empty" text={tienePeriodo ? 'No hay datos para el período seleccionado' : 'No hay registros para este reporte'} /> : <>
       {kind === 'ventas' && <div className="feature-table reports-table reports-table-ventas"><div className="table-head"><span>N°</span><span>Fecha</span><span>Vendedor</span><span>Cliente</span><span>Subtotal</span><span>Descuento</span><span>Total</span><span>Métodos</span></div>
         {/* Brief Caja-1 B1: numero (VTA-2026-NNNNN / VTD-2026-NNNNN) en vez del id crudo
             — fallback "#id" solo para ventas anteriores a la numeración (numero null). */}
@@ -183,8 +188,9 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
       {kind === 'valuacion' && <div className="feature-table reports-table reports-table-valuacion"><div className="table-head"><span>Producto</span><span>SKU</span><span>Cantidad</span><span>Costo promedio</span><span>Valor inventario</span></div>
         {valuacion.items.map((row) => <article key={row.productoId}><span>{row.productoNombre}</span><span>{row.skuInterno ?? '—'}</span><span>{row.cantidadActual}</span><span>{bs(row.costoPromedioCents)}</span><span>{bs(row.valorInventarioCents)}</span></article>)}
       </div>}
-      <div className="pagination-bar"><span>Página {page} de {totalPages} · {currentTotal} registros</span><button disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}><ChevronLeft size={14} /></button><button disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}><ChevronRight size={14} /></button></div>
+      <div className="pagination-bar"><span>Página {page} de {totalPages}</span><button aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}><ChevronLeft size={14} /></button><button aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}><ChevronRight size={14} /></button></div>
     </>}
+    </SellerTray>
     {ventaAbierta && <SaleDetailModal id={ventaAbierta} onClose={() => navigate('/')} />}
   </FeatureShell>
 }

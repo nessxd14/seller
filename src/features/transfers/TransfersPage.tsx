@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, ChevronUp, Clock, PackageCheck, Plus, Printer, RotateCcw, Truck, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Clock, PackageCheck, Plus, Printer, RotateCcw, Truck, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TransferDispatchLine, TransferEstado, TransferMotivo, TransferRecord } from '../../application/shared/models'
 import type { AuthSession } from '../../application/auth/AuthSessionProvider'
@@ -6,6 +6,9 @@ import { cantidadDevolucion, diasEnTransito, estadoLineaTraslado, mensajeErrorTr
 import { transferService, productRepository, listPresentations } from '../../infrastructure/services'
 import type { CartItem, Product } from '../../types'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
+import { useTraySelection } from '../shared/useTraySelection'
+import { coincideBusqueda } from '../../domain/customers/textSearch'
 import { Modal } from '../../components/Modal'
 import { usePos } from '../../context/PosContext'
 import { NumberField } from '../../components/NumberField'
@@ -55,7 +58,7 @@ export function TransfersPage({ notify, session, initialRequest = null, onInitia
   const [busy, setBusy] = useState(false)
   const mutation = useRef(false)
   const [relatedId, setRelatedId] = useState<string | null>(null)
-  const [cerradosAbierto, setCerradosAbierto] = useState(false)
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'solicitado' | 'transito' | 'cerrados'>('todos')
   // Contador mm:ss en vivo. `now` (no Date.now() inline en el render — la regla de pureza
   // de hooks lo rechaza) se actualiza cada segundo mientras haya algo EN_TRANSITO con
   // reversible_hasta futuro visible en pantalla.
@@ -83,17 +86,15 @@ export function TransfersPage({ notify, session, initialRequest = null, onInitia
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRequest])
 
-  // Brief K: la bandeja reemplaza al armador de una línea a la vez — tres grupos, en el
-  // orden en que se trabaja.
-  // Brief T3 Tarea 4: mismo criterio de búsqueda por número (completo o sufijo) que
-  // Cotizaciones/Pedidos, más el asunto libre como fallback de texto.
-  const filteredTransfers = useMemo(
-    () => transfers.filter((t) => matchesNumero(t.numero, query) || (t.referencia ?? '').toLowerCase().includes(query.trim().toLowerCase())),
-    [transfers, query]
-  )
-  const porDespachar = useMemo(() => filteredTransfers.filter((t) => t.estado === 'SOLICITADO'), [filteredTransfers])
-  const enTransito = useMemo(() => filteredTransfers.filter((t) => t.estado === 'EN_TRANSITO'), [filteredTransfers])
-  const cerrados = useMemo(() => filteredTransfers.filter((t) => t.estado === 'RECIBIDO' || t.estado === 'CANCELADO' || t.estado === 'RECHAZADO'), [filteredTransfers])
+  const filteredTransfers = useMemo(() => transfers.filter((t) => {
+    const grupo = t.estado === 'SOLICITADO' ? 'solicitado' : t.estado === 'EN_TRANSITO' ? 'transito' : 'cerrados'
+    if (filtroEstado !== 'todos' && grupo !== filtroEstado) return false
+    return matchesNumero(t.numero, query) || coincideBusqueda(
+      [t.referencia, sucursalLabel[t.sucursalOrigenId], sucursalLabel[t.sucursalDestinoId], motivoLabel[t.motivo], t.solicitadoPor].filter(Boolean).join(' '), query)
+  }), [transfers, query, filtroEstado])
+  const seleccion = useTraySelection(filteredTransfers)
+  const ficha = seleccion.active
+  const restante = ficha?.reversibleHasta ? new Date(ficha.reversibleHasta).getTime() - now : 0
 
   const openTransfer = async (transfer: TransferRecord) => {
     try {
@@ -180,22 +181,47 @@ export function TransfersPage({ notify, session, initialRequest = null, onInitia
     setSelected(t); setRelatedId(null); setError('')
   }
 
-  return <FeatureShell className="transfers-workspace" eyebrow="LOGÍSTICA" title="Traslados" subtitle="Solicitar, seguir la salida y confirmar la recepción física" action={<div className="traslado-toolbar"><button className="secondary-button" disabled={busy} onClick={() => { setError(''); void load() }}>Actualizar</button>{puedeSolicitarTraslado(session) && <button className="primary-button" onClick={() => setCreating(true)}><Plus /> Nueva solicitud</button>}</div>}>
+  return <FeatureShell className="transfers-workspace" eyebrow="LOGÍSTICA" title="Traslados" subtitle="Solicita mercadería y sigue el despacho y la recepción entre ubicaciones."
+    action={<div className="traslado-toolbar seller-tray-hero">
+      <button className="secondary-button" disabled={busy} onClick={() => { setError(''); void load() }}>Actualizar</button>
+      {puedeSolicitarTraslado(session) && <button className="primary-button" onClick={() => setCreating(true)}><Plus /> Nueva solicitud</button>}
+    </div>}>
     {error && !selected && <p role="alert" className="line-stock-error">{error}</p>}
-    <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por número o asunto…" />
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando traslados" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar" /> : !transfers.length ? <FeatureState type="empty" text="No hay solicitudes de traslado" /> : !filteredTransfers.length ? <FeatureState type="no-results" text="No hay traslados que coincidan con la búsqueda" /> : <div className="traslados-bandeja">
-      <TrasladoGrupo titulo="Por despachar" items={porDespachar} onSelect={(t) => void openTransfer(t)} now={now} />
-      <TrasladoGrupo titulo="En tránsito" items={enTransito} onSelect={(t) => void openTransfer(t)} now={now} />
-      <div className="traslados-grupo">
-        <button type="button" className="traslados-grupo-header traslados-grupo-toggle" aria-expanded={cerradosAbierto} onClick={() => setCerradosAbierto((v) => !v)}>
-          <span>Cerrados<b>{cerrados.length}</b></span>
-          {cerradosAbierto ? <ChevronUp /> : <ChevronDown />}
-        </button>
-        {cerradosAbierto && (cerrados.length
-          ? <div className="traslados-grupo-cards">{cerrados.map((t) => <TrasladoCard key={t.id} transfer={t} onSelect={(t) => void openTransfer(t)} now={now} />)}</div>
-          : <p className="traslados-grupo-empty">Sin traslados cerrados todavía.</p>)}
-      </div>
-    </div>}
+    <div className="seller-tray-layout">
+      <SellerTray title="Solicitudes" icon={ArrowLeftRight} count={status === 'ready' ? `${filteredTransfers.length} ${filteredTransfers.length === 1 ? 'resultado' : 'resultados'}` : undefined}
+        filters={<FeatureToolbar query={query} onQuery={setQuery} placeholder="Número, asunto, ubicación o solicitante">
+          <SellerTrayOptions label="Estado del traslado" value={filtroEstado}
+            options={[['todos', 'Todos'], ['solicitado', 'Por despachar'], ['transito', 'En tránsito'], ['cerrados', 'Cerrados']]} onChange={setFiltroEstado} />
+        </FeatureToolbar>}>
+        {status === 'loading' ? <FeatureState type="skeleton" text="Cargando traslados" /> : status === 'error' ? <FeatureState type="error" text="No se pudieron cargar los traslados" />
+          : !filteredTransfers.length ? <FeatureState type={transfers.length ? 'no-results' : 'empty'} text={transfers.length ? 'No hay traslados con esos filtros' : 'No hay solicitudes de traslado'} />
+            : <ul className="seller-tray-list">{filteredTransfers.map((t) => <SellerTrayRow key={t.id} icon={ArrowLeftRight}
+              title={t.referencia || motivoLabel[t.motivo]} secondary={`${t.numero} · ${nombreSucursal(t.sucursalOrigenId)} → ${nombreSucursal(t.sucursalDestinoId)}`}
+              selected={ficha?.id === t.id} onSelect={() => seleccion.select(t)}
+              trailing={<><EstadoBadge estado={t.estado} />{t.lines.length > 0 && <small>{t.lines.length} {t.lines.length === 1 ? 'línea' : 'líneas'}</small>}</>} />)}</ul>}
+      </SellerTray>
+      <SellerTrayPreview title="Detalle del traslado" icon={ArrowLeftRight} mobileOpen={seleccion.mobileOpen} onClose={seleccion.close}
+        state={ficha && <EstadoBadge estado={ficha.estado} />}
+        actions={ficha && <button type="button" className="primary-button" onClick={() => void openTransfer(ficha)}><ArrowRight aria-hidden /> Abrir traslado</button>}>
+        {ficha ? <>
+          <div className="seller-preview-identity"><p>{ficha.numero} · {motivoLabel[ficha.motivo]}</p><h3>{ficha.referencia || motivoLabel[ficha.motivo]}</h3></div>
+          <div className="seller-transfer-route">
+            <dl><div><dt>Origen</dt><dd>{nombreSucursal(ficha.sucursalOrigenId)}</dd></div></dl><ArrowRight size={15} aria-hidden />
+            <dl><div><dt>Destino</dt><dd>{nombreSucursal(ficha.sucursalDestinoId)}</dd></div></dl>
+          </div>
+          {ficha.lines.length > 0 && <section><h4>Productos · {ficha.lines.length}</h4><ul className="seller-preview-line-list">
+            {ficha.lines.map((linea) => <li key={linea.id}><span><strong>{linea.name}</strong><small>{linea.sku}</small></span><strong>{fmtQty(linea.cantidadPresentacion ?? linea.cantidadBase)} {linea.presentacionNombre ?? 'uds.'}</strong></li>)}
+          </ul></section>}
+          <section><h4>Seguimiento</h4><dl className="seller-preview-meta">
+            <div><dt>Solicitud registrada</dt><dd>{fechaFmt(ficha.solicitadoEn)}</dd></div>
+            {ficha.solicitadoPor && <div><dt>Solicitado por</dt><dd>{ficha.solicitadoPor}</dd></div>}
+            {ficha.tandaDeId && <div><dt>Faltante de traslado #{ficha.tandaDeId}</dt><dd>Tanda {ficha.numeroTanda}</dd></div>}
+          </dl>
+          {ficha.estado === 'EN_TRANSITO' && restante > 0 && <p>{mmss(restante)} para revertir el despacho.</p>}
+          {diasEnTransito(ficha, now) > 0 && <p>{diasEnTransito(ficha, now)} días sin recepción registrada.</p>}</section>
+        </> : <p>Selecciona una solicitud para ver su recorrido.</p>}
+      </SellerTrayPreview>
+    </div>
     {selected && (
       <TransferDetailPanel
         key={`${selected.id}:${selected.estado}:${selected.lines.map((l) => l.estado).join(',')}`}
@@ -230,32 +256,7 @@ function EstadoBadge({ estado }: { estado: TransferEstado }) {
   return <span className={`traslado-badge traslado-badge-${cls}`}>{label}</span>
 }
 
-function TrasladoGrupo({ titulo, items, onSelect, now }: { titulo: string; items: TransferRecord[]; onSelect: (t: TransferRecord) => void; now: number }) {
-  return <div className="traslados-grupo">
-    <div className="traslados-grupo-header"><span>{titulo}<b>{items.length}</b></span></div>
-    {items.length
-      ? <div className="traslados-grupo-cards">{items.map((t) => <TrasladoCard key={t.id} transfer={t} onSelect={onSelect} now={now} />)}</div>
-      : <p className="traslados-grupo-empty">Nada acá por ahora.</p>}
-  </div>
-}
-
-function TrasladoCard({ transfer, onSelect, now }: { transfer: TransferRecord; onSelect: (t: TransferRecord) => void; now: number }) {
-  const restanteMs = transfer.reversibleHasta ? new Date(transfer.reversibleHasta).getTime() - now : 0
-  const vigente = transfer.estado === 'EN_TRANSITO' && restanteMs > 0
-  return <button type="button" className="traslado-card" onClick={() => onSelect(transfer)}>
-    <div className="traslado-card-top">
-      <strong className="doc-number-mono">{transfer.numero}</strong>
-      <EstadoBadge estado={transfer.estado} />
-    </div>
-    <p className="traslado-card-direccion">{sucursalLabel[transfer.sucursalOrigenId] ?? `Sucursal ${transfer.sucursalOrigenId}`} <ArrowRight size={11} /> {sucursalLabel[transfer.sucursalDestinoId] ?? `Sucursal ${transfer.sucursalDestinoId}`}</p>
-    <p className="traslado-card-meta">{motivoLabel[transfer.motivo]} · {transfer.lines.length} línea{transfer.lines.length === 1 ? '' : 's'}</p>
-    {transfer.referencia && <p className="traslado-card-meta">{transfer.referencia}</p>}
-    {transfer.tandaDeId && <p className="traslado-card-meta">Faltante de traslado #{transfer.tandaDeId} · tanda {transfer.numeroTanda}</p>}
-    {diasEnTransito(transfer, now) > 0 && <p className="traslado-card-countdown">{diasEnTransito(transfer, now)} días sin recepción registrada</p>}
-    <p className="traslado-card-meta">{transfer.solicitadoPor} · {fechaFmt(transfer.solicitadoEn)}</p>
-    {vigente && <p className="traslado-card-countdown"><Clock size={11} /> {mmss(restanteMs)} para revertir</p>}
-  </button>
-}
+const nombreSucursal = (id: number) => sucursalLabel[id] ?? `Sucursal ${id}`
 
 function TransferDetailPanel({ transfer, session, busy, error, relatedId, childrenTransfers, onClose, onDispatch, onRevert, onRegistrarDevolucion, onReceive, onRecover, onRelated }: {
   transfer: TransferRecord

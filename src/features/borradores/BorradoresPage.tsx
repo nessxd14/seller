@@ -1,12 +1,16 @@
-import { AlertTriangle, Clock3, FileText, ShoppingCart, Trash2, Truck, Warehouse, X } from 'lucide-react'
+import { ArrowRight, FileText, ShoppingCart, Trash2, Truck, Warehouse } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
+import { useTraySelection } from '../shared/useTraySelection'
+import { formatMoney, money, moneyFromDecimal } from '../../domain/common/money'
+import { ventaLineTotalCents } from '../../domain/sales/ventaPricing'
 import { Modal } from '../../components/Modal'
 import { coincideBusqueda } from '../../domain/customers/textSearch'
 import { usePos } from '../../context/PosContext'
 import { borradorOperacionService, productRepository } from '../../infrastructure/services'
 import type { BorradorOperacionRecord, BorradorOperacionTipo } from '../../application/shared/models'
-import type { BorradorContenidoTraslado, BorradorContenidoVenta, BorradorContenidoVentaDirecta } from '../../domain/sales/borradorContenido'
+import type { BorradorContenido } from '../../domain/sales/borradorContenido'
 import { revalidarCarrito, type CambioLinea } from '../../domain/sales/borradorRevalidacion'
 
 const tipoLabel: Record<BorradorOperacionTipo, string> = { VENTA: 'Venta', VENTA_DIRECTA: 'Venta directa', TRASLADO: 'Traslado', COTIZACION: 'Cotización' }
@@ -32,7 +36,7 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
   const [errorLista, setErrorLista] = useState(false)
   const [query, setQuery] = useState('')
   const [tipo, setTipo] = useState<BorradorOperacionTipo | ''>('')
-  const [vigencia, setVigencia] = useState('')
+  const [vigencia, setVigencia] = useState<'' | 'vigente' | 'vencido'>('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [revisando, setRevisando] = useState<{ borrador: BorradorOperacionRecord; cambios: CambioLinea[]; aplicar: () => void } | null>(null)
   const [, setTick] = useState(0)
@@ -62,7 +66,7 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
     if (borrador.tipo === 'COTIZACION') { notify('Retomar cotizaciones desde acá no está soportado todavía'); return }
     setBusyId(borrador.id)
     try {
-      const contenido = borrador.contenido as BorradorContenidoVenta | BorradorContenidoVentaDirecta | BorradorContenidoTraslado
+      const contenido = borrador.contenido as BorradorContenido
       // Brief S1: "revalidar productos y precios contra la base y avisar qué cambió" — el
       // canal de precios de VTD/Traslado es siempre retail (VTD es retail-only; el
       // traslado no factura, pero igual conviene detectar productos borrados).
@@ -85,50 +89,70 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
     }
   }
 
-  const filtrados = (borradores ?? []).map((borrador) => ({ borrador, ...faltante(borrador.expiraEn) }))
-    .filter(({ borrador, vencido }) => (!tipo || borrador.tipo === tipo) &&
-      (!vigencia || vencido === (vigencia === 'vencido')) &&
-      coincideBusqueda(`${borrador.titulo ?? ''} ${tipoLabel[borrador.tipo]}`, query))
+  const filtrados = (borradores ?? []).map((borrador) => {
+    const contenido = borrador.contenido as Partial<BorradorContenido> | null
+    const lineas = Array.isArray(contenido?.cart) ? contenido.cart.filter((linea) => linea && Number.isFinite(linea.precioAplicado) && Number.isFinite(linea.cantidad)) : []
+    const cliente = contenido?.tipo === 'VENTA' ? contenido.customer?.name : undefined
+    const subtotal = lineas.reduce((suma, linea) => suma + ventaLineTotalCents(linea), 0)
+    const descuento = contenido?.tipo === 'VENTA' && Number.isFinite(contenido.discount) ? moneyFromDecimal(contenido.discount ?? 0).cents : 0
+    const totalCents = borrador.tipo === 'TRASLADO' || !lineas.length ? null : Math.max(0, subtotal - Math.max(0, descuento))
+    return {
+      id: borrador.id, borrador, cliente, lineas, totalCents, ...faltante(borrador.expiraEn),
+      titulo: borrador.titulo || `${tipoLabel[borrador.tipo]} sin título`,
+    }
+  }).filter(({ borrador, vencido, titulo, cliente, lineas }) => (!tipo || borrador.tipo === tipo) &&
+    (!vigencia || vencido === (vigencia === 'vencido')) &&
+    coincideBusqueda([titulo, cliente, tipoLabel[borrador.tipo], ...lineas.map(({ sku }) => sku)].filter(Boolean).join(' '), query))
+  const seleccion = useTraySelection(filtrados)
+  const actual = seleccion.active
+  const fecha = (valor: string) => new Date(valor).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })
 
   return (
-    <FeatureShell className="borradores-workspace" eyebrow="OPERACIONES" title="Borradores" subtitle="Operaciones guardadas para retomar en cualquier sesión">
-      <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por título o tipo de operación…">
-        <select aria-label="Tipo de operación" value={tipo} onChange={(event) => setTipo(event.target.value as typeof tipo)}>
-          <option value="">Todos los tipos</option>
-          {Object.entries(tipoLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-        <select aria-label="Vigencia" value={vigencia} onChange={(event) => setVigencia(event.target.value)}>
-          <option value="">Cualquier vigencia</option><option value="vigente">Vigentes</option><option value="vencido">Vencidos</option>
-        </select>
-        {(query || tipo || vigencia) && <button type="button" className="secondary-button" onClick={() => {
-          setQuery(''); setTipo(''); setVigencia('')
-        }}><X size={15} aria-hidden />Limpiar filtros</button>}
-      </FeatureToolbar>
-      {errorLista ? <div>
-        <FeatureState type="error" text="No se pudieron cargar los borradores" />
-        <button type="button" className="secondary-button" onClick={() => { setErrorLista(false); load() }}>Reintentar</button>
-      </div> : borradores === null ? <FeatureState type="skeleton" text="Cargando borradores" />
-        : !borradores.length ? <FeatureState type="empty" text="Todavía no guardaste ningún borrador" />
-          : !filtrados.length ? <FeatureState type="no-results" text="No hay borradores con esos filtros" />
-            : <div className="borradores-cards">
-            {filtrados.map(({ borrador, texto, vencido }) => {
-              const Icon = tipoIcon[borrador.tipo]
-              return (
-                <article className={`borrador-card ${vencido ? 'borrador-card-vencido' : ''}`} key={borrador.id}>
-                  <div className="borrador-card-top">
-                    <span className="borrador-card-tipo"><Icon size={12} /> {tipoLabel[borrador.tipo]}</span>
-                    {vencido ? <span className="borrador-card-vencido-tag"><AlertTriangle size={11} /> Vencido</span> : <span className="borrador-card-expira"><Clock3 size={11} /> {texto}</span>}
-                  </div>
-                  <strong className="borrador-card-titulo">{borrador.titulo || `${tipoLabel[borrador.tipo]} sin título`}</strong>
-                  <small className="borrador-card-fecha">Guardado {new Date(borrador.actualizadoEn).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</small>
-                  <div className="borrador-card-actions">
-                    <button className="primary-button" disabled={busyId === borrador.id || borrador.tipo === 'COTIZACION'} onClick={() => void retomar(borrador)}>Retomar</button>
-                    <button className="danger-button" aria-label={`Eliminar borrador ${borrador.titulo || tipoLabel[borrador.tipo]}`} disabled={busyId === borrador.id} onClick={() => void eliminar(borrador)}><Trash2 size={12} /></button>
-                  </div>
-                </article>
-              )
-            })}
-          </div>}
+    <FeatureShell className="borradores-workspace" eyebrow="OPERACIONES" title="Borradores" subtitle="Consulta tus operaciones guardadas y retómalas en Venta."
+      action={<div className="seller-tray-hero"><button type="button" className="primary-button" onClick={onRetomado}>Ir a Venta <ArrowRight size={15} aria-hidden /></button></div>}>
+      <div className="seller-tray-layout">
+        <SellerTray title="Guardados" icon={FileText} count={borradores ? `${filtrados.length} ${filtrados.length === 1 ? 'borrador' : 'borradores'}` : undefined}
+          filters={<FeatureToolbar query={query} onQuery={setQuery} placeholder="Título, cliente o SKU">
+            <select aria-label="Tipo de operación" value={tipo} onChange={(event) => setTipo(event.target.value as typeof tipo)}>
+              <option value="">Todos los tipos</option>
+              {Object.entries(tipoLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+            <SellerTrayOptions label="Vigencia" options={[['', 'Todos'], ['vigente', 'Vigentes'], ['vencido', 'Vencidos']]} value={vigencia} onChange={setVigencia} />
+          </FeatureToolbar>}>
+          {errorLista ? <div>
+            <FeatureState type="error" text="No se pudieron cargar los borradores" />
+            <button type="button" className="secondary-button" onClick={() => { setErrorLista(false); load() }}>Reintentar</button>
+          </div> : borradores === null ? <FeatureState type="skeleton" text="Cargando borradores" />
+            : !filtrados.length ? <FeatureState type={borradores.length ? 'no-results' : 'empty'} text={borradores.length ? 'No hay borradores con esos filtros' : 'Todavía no guardaste ningún borrador'} />
+            : <ul className="seller-tray-list">{filtrados.map((fila) => <SellerTrayRow key={fila.id} icon={tipoIcon[fila.borrador.tipo]}
+              title={fila.titulo} secondary={[fila.cliente, tipoLabel[fila.borrador.tipo], fecha(fila.borrador.actualizadoEn)].filter(Boolean).join(' · ')}
+              selected={actual?.id === fila.id} onSelect={() => seleccion.select(fila)}
+              trailing={<>{fila.totalCents !== null && <strong>{formatMoney(money(fila.totalCents))}</strong>}
+                <span className="seller-tray-state" title={fila.texto} data-tone={fila.vencido ? 'amber' : 'green'}>{fila.vencido ? 'Vencido' : 'Vigente'}</span></>} />)}</ul>}
+        </SellerTray>
+        <SellerTrayPreview title="Vista previa del borrador" icon={FileText} mobileOpen={seleccion.mobileOpen} onClose={seleccion.close}
+          state={actual && <span className="seller-tray-state" title={actual.texto} data-tone={actual.vencido ? 'amber' : 'green'}>{actual.vencido ? 'Vencido' : 'Vigente'}</span>}
+          actions={actual && <>
+            <button type="button" className="secondary-button" aria-label={`Eliminar borrador ${actual.titulo}`} disabled={busyId !== null} onClick={() => void eliminar(actual.borrador)}><Trash2 aria-hidden /></button>
+            <button type="button" className="primary-button" disabled={busyId !== null || actual.borrador.tipo === 'COTIZACION'} onClick={() => void retomar(actual.borrador)}><ShoppingCart aria-hidden /> Retomar borrador</button>
+          </>}>
+          {actual ? <>
+            <div className="seller-preview-identity"><h3>{actual.titulo}</h3><p>{tipoLabel[actual.borrador.tipo]}</p></div>
+            <dl className="seller-preview-meta">
+              {actual.cliente && <div><dt>Cliente</dt><dd>{actual.cliente}</dd></div>}
+              <div><dt>Guardado</dt><dd>{fecha(actual.borrador.actualizadoEn)}</dd></div>
+              <div><dt>{actual.vencido ? 'Venció' : 'Vence'}</dt><dd>{fecha(actual.borrador.expiraEn)}</dd></div>
+            </dl>
+            {actual.lineas.length > 0 && <section><h4>Productos · {actual.lineas.length}</h4>
+              <ul className="seller-preview-line-list">{actual.lineas.map((linea, index) => <li key={`${linea.id}:${index}`}>
+                <span><strong>{linea.nombre}</strong><small>{linea.cantidad} {linea.presentacionNombre ?? linea.unidadMedida ?? 'uds.'}{linea.sku && ` · ${linea.sku}`}</small></span>
+                {actual.totalCents !== null && <strong>{formatMoney(money(ventaLineTotalCents(linea)))}</strong>}
+              </li>)}</ul>
+            </section>}
+            {actual.totalCents !== null && <div className="seller-preview-total"><span>Total del borrador</span><strong>{formatMoney(money(actual.totalCents))}</strong></div>}
+          </> : <p>Selecciona un borrador para ver su contenido.</p>}
+        </SellerTrayPreview>
+      </div>
       {revisando && (
         <Modal title="Cambios desde que se guardó" subtitle="El borrador es una foto del momento — revisá antes de continuar" onClose={() => setRevisando(null)}>
           <div className="modal-body">

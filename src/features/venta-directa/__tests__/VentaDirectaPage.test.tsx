@@ -33,6 +33,8 @@ const base: VentaDirectaRecord = {
   creadoEn: new Date().toISOString(), lines: [{ id: 'l1', productId: '9', name: 'Resma', sku: 'R', cantidadPresentacion: 1, precioUnitarioCents: 15000 }],
 }
 const TRIGGER_MSG = 'VTD-2026-00001 no está cobrada. Cóbrala en caja antes de entregar, o márcala como pago posterior con motivo.'
+const bandeja = () => within(screen.getByRole('region', { name: 'Bandeja VTD' }))
+const ficha = () => within(screen.getByRole('complementary', { name: 'Detalle VTD' }))
 const entrega = () => screen.getByRole('button', { name: /Consultar entrega/ }) as HTMLButtonElement
 
 beforeEach(() => { vi.clearAllMocks(); mocks.listAbiertas.mockResolvedValue([base]); mocks.puedeAnular.mockResolvedValue(true); mocks.listPorCobrar.mockResolvedValue([]); mocks.info.mockResolvedValue([]); mocks.refreshAlmacen.mockResolvedValue(undefined) })
@@ -41,7 +43,7 @@ afterEach(cleanup)
 describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligatorio A3/A5)', () => {
   it('una VTD sin cobrar ofrece cobro y consulta de entrega sin descontar stock desde Caja', async () => {
     render(<VentaDirectaPage notify={() => {}} />)
-    await screen.findByText('POR COBRAR')
+    await bandeja().findByText('Por cobrar')
     expect(screen.getByRole('button', { name: /^Cobrar$/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pago posterior…' })).toBeTruthy()
     expect(entrega().disabled).toBe(false)
@@ -69,11 +71,14 @@ describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligat
       { ...base, id: '3', numero: 'VTD-2026-00003', pagoPosterior: true, pagoPosteriorMotivo: 'Cliente paga el viernes', pagoPosteriorContacto: 'Ana 70011223' },
     ])
     render(<VentaDirectaPage notify={() => {}} />)
-    await screen.findByText('PAGADO')
-    expect(screen.getByText('PAGO POSTERIOR')).toBeTruthy()
-    expect(screen.getByText('Cliente paga el viernes')).toBeTruthy()
-    expect(screen.getByText(/Ana 70011223/)).toBeTruthy()
-    for (const button of screen.getAllByRole('button', { name: /Consultar entrega/ })) expect((button as HTMLButtonElement).disabled).toBe(false)
+    await bandeja().findByText('Pagado')
+    expect(entrega().disabled).toBe(false)
+    const posterior = bandeja().getByRole('button', { name: /VTD-2026-00003/ })
+    expect(within(posterior).getByText('Pago posterior')).toBeTruthy()
+    fireEvent.click(posterior)
+    expect(ficha().getByText('Cliente paga el viernes')).toBeTruthy()
+    expect(ficha().getByText(/Ana 70011223/)).toBeTruthy()
+    expect(entrega().disabled).toBe(false)
     expect(screen.queryByRole('button', { name: /^Cobrar$/ })).toBeNull()
   })
 
@@ -82,7 +87,7 @@ describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligat
     mocks.getById.mockRejectedValue(new Error(TRIGGER_MSG))
     const notify = vi.fn()
     render(<VentaDirectaPage notify={notify} />)
-    await screen.findByText('Histórica')
+    await bandeja().findByText('Histórica')
     fireEvent.click(entrega())
     await waitFor(() => expect(notify).toHaveBeenCalledWith(TRIGGER_MSG))
   })
@@ -91,7 +96,7 @@ describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligat
     mocks.getById.mockResolvedValue({ ...base, estado: 'COMPLETADA', paidCents: 15000 })
     const notify = vi.fn()
     render(<VentaDirectaPage notify={notify} />)
-    await screen.findByText(base.numero!)
+    await bandeja().findByText(base.numero!)
     mocks.listAbiertas.mockResolvedValue([])
     fireEvent.click(entrega())
     await screen.findByText('No hay ventas directas abiertas en este turno')
@@ -104,7 +109,7 @@ describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligat
     mocks.getById.mockResolvedValue(base)
     const notify = vi.fn()
     render(<VentaDirectaPage notify={notify} />)
-    await screen.findByText(base.numero!)
+    await bandeja().findByText(base.numero!)
     fireEvent.click(entrega())
     await waitFor(() => expect(notify).toHaveBeenCalledWith(`${base.numero}: pendiente de autorizar la salida en Almacén`))
     expect(mocks.completar).not.toHaveBeenCalled()
@@ -112,7 +117,7 @@ describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligat
 
   it('al volver a Caja consulta los cambios de Almacén', async () => {
     render(<VentaDirectaPage notify={vi.fn()} />)
-    await screen.findByText(base.numero!)
+    await bandeja().findByText(base.numero!)
     mocks.listAbiertas.mockResolvedValue([])
     fireEvent.focus(window)
     await screen.findByText('No hay ventas directas abiertas en este turno')
@@ -123,7 +128,7 @@ describe('Bandeja de Venta Directa — cobro obligatorio (Brief Caja VTD obligat
     render(<VentaDirectaPage notify={vi.fn()} />)
     expect((await screen.findByRole('alert')).textContent).toBe('Sin conexión')
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
-    await screen.findByText(base.numero!)
+    await bandeja().findByText(base.numero!)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -286,9 +291,9 @@ describe('Bandeja de Venta Directa — VTD de Caja–Almacén', () => {
       { ventaId: '9', cajaAlmacen: true, turnoAbierto: true, entrega: 'SOLICITADO', version: 1, faltante: null, lineas: [], operacionCerrada: false },
     ])
     render(<VentaDirectaPage notify={vi.fn()} />)
-    const seccion = await screen.findByRole('region', { name: 'Por cobrar de otros turnos' })
-    expect(within(seccion).getByText('VTD-7')).toBeTruthy()
-    expect(within(seccion).getByText('VTD-8')).toBeTruthy()
-    expect(within(seccion).queryByText('VTD-9')).toBeNull()
+    fireEvent.click(bandeja().getByRole('button', { name: 'Por cobrar de otros turnos' }))
+    expect(await bandeja().findByText('VTD-7')).toBeTruthy()
+    expect(bandeja().getByText('VTD-8')).toBeTruthy()
+    expect(bandeja().queryByText('VTD-9')).toBeNull()
   })
 })

@@ -6,6 +6,10 @@ import { pedidoPath } from '../../router/appRoute'
 // define, se apunta al detalle del pedido dentro del propio Seller — es lo único
 // navegable hoy y sirve para escanear-y-verificar en el momento. Cambiar SOLO acá si
 // se define un esquema distinto (ej. un endpoint propio para el bot de Telegram).
+export function tryDocumentQr(resolve: () => string): string | null {
+  try { return resolve() } catch { return null }
+}
+
 const appOrigin = (): string => (typeof window !== 'undefined' ? window.location.origin : '')
 
 /** Solicitud TRA del carrito: el mismo documento se alista y recibe en Almacén. */

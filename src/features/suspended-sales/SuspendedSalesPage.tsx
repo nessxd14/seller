@@ -1,6 +1,9 @@
-import { FileText, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowRight, FileText, PauseCircle, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
+import { useTraySelection } from '../shared/useTraySelection'
+import { ventaLineTotalCents } from '../../domain/sales/ventaPricing'
 import { readSuspendedSales, removeSuspendedSale, type SuspendedSale } from '../../infrastructure/local/suspendedSales'
 import { quoteService } from '../../infrastructure/services'
 import { cotizacionPath } from '../../router/appRoute'
@@ -16,7 +19,7 @@ const channelLabel: Record<string, string> = { retail: 'Retail', mayoreo: 'Mayor
 // Brief S11 Bloque C2: total de una cotización — misma fórmula que QuotationsPage (línea
 // neta de descuento por línea, menos el descuento general del encabezado).
 const quoteTotalCents = (quote: QuoteDraft) =>
-  quote.lines.reduce((sum, line) => sum + Math.round(line.unitPriceCents * line.quantity * (10_000 - line.discountBasisPoints) / 10_000), 0) - quote.generalDiscountCents
+  quote.totalCents ?? Math.max(0, quote.lines.reduce((sum, line) => sum + Math.round(line.unitPriceCents * line.quantity * (10_000 - line.discountBasisPoints) / 10_000), 0) - quote.generalDiscountCents)
 
 type SuspendedType = 'retail' | 'cotizacion'
 
@@ -44,11 +47,12 @@ interface UnifiedRow {
  * No hacer: las ventas retail NO se mueven a la base en esta ronda (localStorage está
  * bien para su ciclo de vida corto; migrarlas es otro trabajo).
  */
-export function SuspendedSalesPage({ hasCurrentCart, onRestore, notify }: { hasCurrentCart: boolean; onRestore: (sale: SuspendedSale) => void; notify: (message: string) => void }) {
+export function SuspendedSalesPage({ hasCurrentCart, onRestore, onIrVenta, notify }: { onIrVenta: () => void; hasCurrentCart: boolean; onRestore: (sale: SuspendedSale) => void; notify: (message: string) => void }) {
   const [sales, setSales] = useState(readSuspendedSales)
   const [quotesBorrador, setQuotesBorrador] = useState<QuoteDraft[]>([])
   const [estadoCotizaciones, setEstadoCotizaciones] = useState<'loading' | 'ready' | 'error'>('loading')
   const [query, setQuery] = useState('')
+  const [detalleQuote, setDetalleQuote] = useState<{ id: string; quote: QuoteDraft | null }>()
   const [typeFilter, setTypeFilter] = useState<'all' | SuspendedType>('all')
 
   useEffect(() => {
@@ -91,42 +95,62 @@ export function SuspendedSalesPage({ hasCurrentCart, onRestore, notify }: { hasC
   const restore = (sale: SuspendedSale) => { if (hasCurrentCart && !confirm('Hay una operación actual. ¿Deseas reemplazarla por la venta suspendida?')) return; onRestore(sale); notify('Venta suspendida restaurada') }
   const remove = (id: string) => { if (!confirm('¿Eliminar definitivamente esta venta suspendida local?')) return; removeSuspendedSale(id); setSales(readSuspendedSales()); notify('Venta suspendida eliminada') }
 
-  return <FeatureShell className="suspendidas-workspace" eyebrow="BANDEJA UNIFICADA" title="Suspendidas" subtitle="Ventas retail (este dispositivo) y cotizaciones en borrador (compartidas)">
-    <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar por cliente, canal o número...">
-      <select aria-label="Tipo de operación" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
-        <option value="all">Todos los tipos</option>
-        <option value="retail">Venta retail</option>
-        <option value="cotizacion">Cotización</option>
-      </select>
-    </FeatureToolbar>
-    {typeFilter !== 'retail' && estadoCotizaciones === 'error' && <p className="line-stock-error" role="alert">No se pudieron consultar las cotizaciones guardadas.</p>}
-    {typeFilter !== 'retail' && estadoCotizaciones === 'loading' && <p role="status">Consultando cotizaciones guardadas…</p>}
-    {!filtered.length && (typeFilter === 'retail' || estadoCotizaciones === 'ready') && <FeatureState type={rows.length ? 'no-results' : 'empty'} text="No hay operaciones suspendidas" />}
-    {filtered.length > 0 && <div className="suspended-grid">
-      {filtered.map((row) => <article key={row.id}>
-        <header>
-          <div>
-            <strong>{row.type === 'retail' ? 'Venta retail' : 'Cotización'}{row.number ? ` · ${row.number}` : ''} · {row.channel}</strong>
-            <span>{new Date(row.date).toLocaleString('es-BO')}</span>
-          </div>
-          <i>{row.customer}</i>
-        </header>
-        <div>
-          <span>Tipo<b>{row.type === 'retail' ? 'Venta retail' : 'Cotización'}</b></span>
-          <span>Canal<b>{row.channel}</b></span>
-          <span>Total<b>{formatMoney(money(row.totalCents))}</b></span>
-        </div>
-        <footer>
-          {row.type === 'retail' && row.sale ? <>
-            <button onClick={() => remove(row.sale!.id)}><Trash2 /> Eliminar</button>
-            <button className="restore-sale" onClick={() => restore(row.sale!)}><RotateCcw /> Restaurar</button>
-          </> : row.quoteId && <a className="restore-sale" href={cotizacionPath(row.quoteId)} onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-            event.preventDefault()
-            navigate(event.currentTarget.getAttribute('href') ?? '/')
-          }}><FileText /> Abrir cotización</a>}
-        </footer>
-      </article>)}
-    </div>}
+  const seleccion = useTraySelection(filtered)
+  const actual = seleccion.active
+  const quoteId = actual?.quoteId
+  useEffect(() => {
+    if (!quoteId) return
+    let vigente = true
+    void quoteService.getById(quoteId).then(
+      (quote) => { if (vigente) setDetalleQuote({ id: quoteId, quote }) },
+      () => { if (vigente) setDetalleQuote({ id: quoteId, quote: null }) },
+    )
+    return () => { vigente = false }
+  }, [quoteId])
+  const quote = detalleQuote?.id === quoteId ? detalleQuote?.quote : undefined
+  const tipo = (row: UnifiedRow) => row.type === 'retail' ? 'Venta suspendida' : 'Cotización en borrador'
+
+  return <FeatureShell className="suspendidas-workspace" eyebrow="BANDEJA UNIFICADA" title="Suspendidas"
+    subtitle="Retoma una venta en pausa o abre una cotización en borrador."
+    action={<div className="seller-tray-hero"><button type="button" className="primary-button" onClick={onIrVenta}>Ir a Venta <ArrowRight size={15} aria-hidden /></button></div>}>
+    <div className="seller-tray-layout">
+      <SellerTray title="Operaciones en pausa" icon={PauseCircle} count={`${filtered.length} ${filtered.length === 1 ? 'resultado' : 'resultados'}`}
+        filters={<FeatureToolbar query={query} onQuery={setQuery} placeholder="Cliente, número o canal">
+          <SellerTrayOptions label="Tipo de operación" value={typeFilter} options={[['all', 'Todas'], ['retail', 'Ventas'], ['cotizacion', 'Cotizaciones']]} onChange={setTypeFilter} />
+        </FeatureToolbar>}>
+        {typeFilter !== 'retail' && estadoCotizaciones === 'error' && <p className="line-stock-error" role="alert">No se pudieron consultar las cotizaciones guardadas.</p>}
+        {typeFilter !== 'retail' && estadoCotizaciones === 'loading' && <p role="status">Consultando cotizaciones guardadas…</p>}
+        {!filtered.length && (typeFilter === 'retail' || estadoCotizaciones === 'ready') && <FeatureState type={rows.length ? 'no-results' : 'empty'} text="No hay operaciones suspendidas" />}
+        {filtered.length > 0 && <ul className="seller-tray-list">{filtered.map((row) => <SellerTrayRow key={row.id}
+          icon={row.type === 'retail' ? PauseCircle : FileText} title={row.customer} secondary={[tipo(row), row.number ?? row.channel].join(' · ')}
+          selected={row.id === actual?.id} onSelect={() => seleccion.select(row)}
+          trailing={<strong>{formatMoney(money(row.totalCents))}</strong>} />)}</ul>}
+      </SellerTray>
+      <SellerTrayPreview title="Vista previa de la operación" icon={FileText} mobileOpen={seleccion.mobileOpen} onClose={seleccion.close}
+        state={actual && <span className="seller-tray-state" data-tone="blue">{tipo(actual)}</span>}
+        actions={actual && (actual.sale ? <>
+          <button type="button" className="secondary-button" aria-label="Eliminar venta suspendida" onClick={() => remove(actual.sale!.id)}><Trash2 aria-hidden /></button>
+          <button type="button" className="primary-button" onClick={() => restore(actual.sale!)}><RotateCcw aria-hidden /> Restaurar</button>
+        </> : quoteId && <a className="primary-button" href={cotizacionPath(quoteId)} onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          navigate(cotizacionPath(quoteId))
+        }}><ArrowRight aria-hidden /> Abrir cotización</a>)}>
+        {actual ? <>
+          <div className="seller-preview-identity"><h3>{actual.customer}</h3><p>{quote?.asunto || tipo(actual)}</p></div>
+          <dl className="seller-preview-meta">
+            <div><dt>Canal</dt><dd>{actual.channel}</dd></div>
+            {actual.number && <div><dt>Cotización</dt><dd>{actual.number}</dd></div>}
+            <div><dt>Guardado</dt><dd>{new Date(actual.date).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}</dd></div>
+          </dl>
+          {actual.sale ? <section><h4>Productos · {actual.sale.cart.length}</h4><ul className="seller-preview-line-list">
+            {actual.sale.cart.map((linea) => <li key={linea.id}><span><strong>{linea.nombre}</strong><small>{linea.cantidad} {linea.presentacionNombre ?? 'uds.'}</small></span><strong>{formatMoney(money(ventaLineTotalCents(linea)))}</strong></li>)}
+          </ul></section> : quote ? <section><h4>Productos · {quote.lines.length}</h4><ul className="seller-preview-line-list">
+            {quote.lines.map((linea) => <li key={linea.id}><span><strong>{linea.name}</strong><small>{linea.quantity} {linea.presentacionNombre ?? 'uds.'}</small></span></li>)}
+          </ul></section> : <p role="status">{quote === null ? 'No se pudo cargar el detalle de la cotización.' : 'Consultando productos…'}</p>}
+          <div className="seller-preview-total"><span>{actual.sale ? 'Total de la venta' : 'Total de la cotización'}</span><strong>{formatMoney(money(actual.totalCents))}</strong></div>
+        </> : <p>Selecciona una operación para ver su contenido.</p>}
+      </SellerTrayPreview>
+    </div>
   </FeatureShell>
 }

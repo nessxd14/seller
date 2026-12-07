@@ -1,9 +1,11 @@
-import { Building2, Mail, MapPin, Pencil, Phone, Plus, Receipt, Trash2, UserRound } from 'lucide-react'
+import { Building2, Pencil, Phone, Plus, Receipt, Trash2, UserRound, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { CustomerRecord } from '../../application/shared/models'
 import { authSessionProvider, customerService } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
+import { SellerTray, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
+import { useTraySelection } from '../shared/useTraySelection'
 import { Modal } from '../../components/Modal'
 import { SaldoBadge } from '../../components/SaldoBadge'
 import { NumberField } from '../../components/NumberField'
@@ -55,18 +57,22 @@ function DeleteClienteModal({ customerName, decision, onClose, onConfirm }: { cu
   </Modal>
 }
 
-// Saldo de la tarjeta: cuatro estados posibles, ninguno es "Bs 0,00" salvo que Hermes
-// devuelva exactamente cero. `saldos === null` es todavía no se consultó;
-// `saldos.mapa === null` es puente caído; `saldos.mapa.get(id) === undefined` es
-// cliente sin cuenta corriente en Hermes.
-function SaldoFooter({ customerId, saldos }: { customerId: string; saldos: { mapa: Map<number, SaldoClienteLote> | null } | null }) {
-  if (!saldos) return <span>Consultando saldo…</span>
-  if (!saldos.mapa) return <span>Saldo no disponible</span>
-  const s = saldos.mapa.get(Number(customerId))
-  if (!s) return <span className="saldo-sin-cuenta">Sin cuenta en Hermes</span>
-  if (s.saldoConfirmado === 0) return <span className="saldo-al-dia">Al día</span>
-  const debe = s.saldoConfirmado > 0
-  return <><span className={debe ? 'saldo-deudor' : 'saldo-acreedor'}>{debe ? 'Debe' : 'Saldo a favor'}</span><strong>{formatMoney(money(Math.round(Math.abs(s.saldoConfirmado) * 100)))}</strong></>
+type ConsultaSaldos = { mapa: Map<number, SaldoClienteLote> | null } | null
+
+function EstadoCuenta({ customer, saldos }: { customer: CustomerRecord; saldos: ConsultaSaldos }) {
+  const saldo = saldos?.mapa?.get(Number(customer.id))
+  let etiqueta = 'Al día'
+  let tono = 'green'
+  if (featureFlags.supabase && (customer.type === 'retail' || !saldo)) {
+    etiqueta = customer.type === 'retail' ? 'Seguimiento en Seller' : !saldos ? 'Consultando' : !saldos.mapa ? 'No disponible' : 'Sin cuenta'
+    tono = 'neutral'
+  } else {
+    const monto = featureFlags.supabase ? saldo?.saldoProvisional ?? 0 : customer.pendingBalanceCents ?? 0
+    if (monto > 0) { etiqueta = 'Pendiente'; tono = 'amber' }
+    if (monto < 0) { etiqueta = 'Saldo a favor'; tono = 'green' }
+    if (monto === 0 && saldo && saldo.saldoConfirmado !== saldo.saldoProvisional) { etiqueta = 'En revisión'; tono = 'blue' }
+  }
+  return <span className="seller-tray-state" data-tone={tono}>{etiqueta}</span>
 }
 
 export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (message: string) => void; onVerHistorialPagos?: (customer: CustomerRecord) => void }) {
@@ -74,7 +80,6 @@ export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (messag
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [selected, setSelected] = useState<CustomerRecord | null>(null)
   const [editing, setEditing] = useState<CustomerRecord | null>(null)
   // Brief T2 Tarea 1: "nuevo" no se infiere del shape del id (formatos distintos entre
   // Supabase/mock, ver comentario en CustomerPicker.tsx) — cada llamador de setEditing ya
@@ -88,8 +93,8 @@ export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (messag
   // efecto (react-hooks/set-state-in-effect) para marcar "cargando".
   const [saldoRevision, setSaldoRevision] = useState(0)
   useEffect(() => { const update = () => setSaldoRevision(n => n+1); window.addEventListener('saldo-cliente-actualizado', update); return () => window.removeEventListener('saldo-cliente-actualizado', update) }, [])
-  const [saldos, setSaldos] = useState<{ mapa: Map<number, SaldoClienteLote> | null } | null>(null)
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [saldos, setSaldos] = useState<ConsultaSaldos>(null)
+  const [deleteTarget, setDeleteTarget] = useState<CustomerRecord | null>(null)
   const [deleteDecision, setDeleteDecision] = useState<DeleteClienteDecision>({ kind: 'loading' })
   const load = () => customerService.list().then((rows) => { setCustomers(rows); setStatus('ready') }).catch(() => setStatus('error'))
   useEffect(() => { void load() }, [])
@@ -102,61 +107,97 @@ export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (messag
     return () => { cancelado = true }
   }, [customers, saldoRevision])
   const filtered = useMemo(() => customers.filter((customer) => (!typeFilter || customer.type === typeFilter) && coincideBusqueda([customer.name, customer.businessName, customer.document, customer.email, customer.phone, customer.city].filter(Boolean).join(' '), query)), [customers, query, typeFilter])
+  const seleccion = useTraySelection(filtered)
+  const selected = seleccion.active
   const create = () => { setEditingIsNew(true); setEditing({ id: crypto.randomUUID(), name: '', type: 'wholesale', document: '', phone: '', email: '', address: '', usualChannel: 'mayoreo', paymentTerms: 'Contado', creditLimitCents: 0, pendingBalanceCents: 0 }) }
   const save = async (customer: CustomerRecord) => { await customerService.save(customer); setEditing(null); await load(); notify('Cliente guardado') }
   const selectedSaldo = selected ? saldos?.mapa?.get(Number(selected.id)) : undefined
   const openDeleteCheck = async (customer: CustomerRecord) => {
-    setDeleteModalOpen(true)
+    setDeleteTarget(customer)
     setDeleteDecision({ kind: 'loading' })
     const numId = Number(customer.id)
     if (!Number.isFinite(numId)) { setDeleteDecision({ kind: 'blocked', reason: 'Cliente inválido' }); return }
     setDeleteDecision(await decidirEliminacionCliente(numId))
   }
   const confirmDeleteCustomer = async (motivo: string) => {
-    if (!selected) return
+    if (!deleteTarget) return
     const actorSession = await authSessionProvider.getSession()
     const actor = actorSession?.user.email ?? actorSession?.user.name ?? 'pos'
     try {
-      await eliminarCliente(Number(selected.id), motivo, actor)
-      setDeleteModalOpen(false)
-      setSelected(null)
+      await eliminarCliente(Number(deleteTarget.id), motivo, actor)
+      setDeleteTarget(null)
+      seleccion.close()
       await load()
-      notify(`Cliente ${selected.name} eliminado`)
+      notify(`Cliente ${deleteTarget.name} eliminado`)
     } catch (error) {
       notify(error instanceof Error ? error.message : 'No se pudo eliminar el cliente')
     }
   }
-  return <FeatureShell className="management-page customers-page" eyebrow="RELACIONES COMERCIALES" title="Clientes" subtitle="Toda la información de tus clientes, en un solo lugar." action={<button className="primary-button" onClick={create}><Plus /> Nuevo cliente</button>}>
-    <div className="management-stats">
-      <div><span>Directorio</span><strong>{customers.length}</strong><small>clientes registrados</small></div>
-      <div><span>Mayoristas</span><strong>{customers.filter((c) => c.type === 'wholesale').length}</strong><small>relaciones de mayoreo</small></div>
-      <div><span>Instituciones y empresas</span><strong>{customers.filter((c) => c.type === 'institutional' || c.type === 'corporate').length}</strong><small>cuentas comerciales</small></div>
+  const saldoBase = featureFlags.supabase ? selectedSaldo?.saldoConfirmado : selected?.pendingBalanceCents
+  const saldoCentavos = saldoBase == null ? undefined : featureFlags.supabase ? Math.round(saldoBase * 100) : saldoBase
+  return <FeatureShell className="customers-page" eyebrow="RELACIONES COMERCIALES" title="Clientes"
+    subtitle="Consulta sus documentos, datos de contacto y estado de cuenta."
+    action={<div className="seller-tray-hero"><button className="primary-button" onClick={create}><Plus /> Nuevo cliente</button></div>}>
+    <div className="seller-tray-layout">
+      <SellerTray title="Directorio" icon={UsersRound} count={status === 'ready' ? `${filtered.length} ${filtered.length === 1 ? 'cliente' : 'clientes'}` : undefined}
+        filters={<FeatureToolbar query={query} onQuery={setQuery} placeholder="Nombre, documento, teléfono o correo">
+          <select aria-label="Tipo de cliente" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <option value="">Todos los tipos</option>{Object.entries(customerTypeLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+          {(query || typeFilter) && <button type="button" className="secondary-button" onClick={() => { setQuery(''); setTypeFilter('') }}>Limpiar filtros</button>}
+        </FeatureToolbar>}>
+        {status === 'loading' ? <FeatureState type="skeleton" text="Cargando clientes" /> : status === 'error' ? <>
+          <FeatureState type="error" text="No se pudieron cargar los clientes" /><button className="secondary-button" onClick={() => { setStatus('loading'); void load() }}>Reintentar</button>
+        </> : !filtered.length ? <FeatureState type={customers.length ? 'no-results' : 'empty'} text={customers.length ? 'No encontramos coincidencias' : 'Tu directorio está listo para el primer cliente'} />
+          : <ul className="seller-tray-list">{filtered.map((customer) => <SellerTrayRow key={customer.id} title={customer.name}
+            icon={customer.type === 'institutional' || customer.type === 'corporate' ? Building2 : UserRound}
+            secondary={[customerTypeLabel[customer.type], customer.document && (customer.type === 'institutional' ? `NIT ${customer.document}` : customer.document)].filter(Boolean).join(' · ')}
+            selected={selected?.id === customer.id} onSelect={() => seleccion.select(customer)}
+            trailing={<EstadoCuenta customer={customer} saldos={saldos} />} />)}</ul>}
+      </SellerTray>
+      <SellerTrayPreview title="Ficha del cliente" icon={UserRound} mobileOpen={seleccion.mobileOpen} onClose={seleccion.close}
+        state={selected && <EstadoCuenta customer={selected} saldos={saldos} />}
+        actions={selected && <>
+          {onVerHistorialPagos && selected.type !== 'retail' && <button className="secondary-button" onClick={() => onVerHistorialPagos(selected)}><Receipt /> Historial de pagos</button>}
+          {featureFlags.supabase && <button className="secondary-button" aria-label="Eliminar cliente" onClick={() => void openDeleteCheck(selected)}><Trash2 /></button>}
+          <button className="primary-button" onClick={() => { setEditingIsNew(false); setEditing(selected); seleccion.close() }}><Pencil /> Editar ficha</button>
+        </>}>
+        {selected ? <>
+          <div className="seller-preview-identity"><h3>{selected.name}</h3>
+            <p>{[customerTypeLabel[selected.type], selected.paymentTerms, selected.origin === 'shopify' ? 'Shopify' : 'Manual'].filter(Boolean).join(' · ')}</p>
+          </div>
+          <dl className="seller-preview-meta">
+            {selected.businessName && <div><dt>Razón social</dt><dd>{selected.businessName}</dd></div>}
+            <div><dt>{selected.type === 'institutional' ? 'NIT' : 'Documento / NIT'}</dt><dd>{selected.document || '—'}</dd></div>
+            <div><dt>Canal habitual</dt><dd>{usualChannelLabel[selected.usualChannel] ?? selected.usualChannel}</dd></div>
+            <div><dt>Teléfono</dt><dd>{selected.phone || '—'}</dd></div>
+            <div><dt>Correo</dt><dd>{selected.email || '—'}</dd></div>
+            <div><dt>Ciudad</dt><dd>{selected.city || '—'}</dd></div>
+            {selected.address && <div><dt>Dirección</dt><dd>{selected.address}</dd></div>}
+            {selected.topeAutorizado != null && <div><dt>Tope autorizado</dt><dd>{formatMoney(money(Math.round(selected.topeAutorizado * 100)))}</dd></div>}
+          </dl>
+          <section className="seller-customer-account"><h4>Estado de cuenta</h4>
+            {featureFlags.supabase && selected.type === 'retail' ? <p>Seguimiento en Seller.</p>
+              : saldoCentavos === undefined && featureFlags.supabase ? <p>{!saldos ? 'Consultando…' : !saldos.mapa ? 'No disponible' : 'Sin cuenta en Hermes'}.</p>
+                : <div className="seller-customer-balance">
+                  <div><small>Saldo pendiente confirmado</small><strong>{formatMoney(money(Math.max(0, saldoCentavos ?? 0)))}</strong></div>
+                  <div><small>Saldo a favor confirmado</small><strong>{formatMoney(money(Math.max(0, -(saldoCentavos ?? 0))))}</strong></div>
+                </div>}
+            {selectedSaldo?.limiteCredito != null && <p>Límite de crédito de {formatMoney(money(Math.round(selectedSaldo.limiteCredito * 100)))}.</p>}
+            {!featureFlags.supabase && selected.creditLimitCents != null && <p>Límite de crédito de {formatMoney(money(selected.creditLimitCents))}.</p>}
+            {featureFlags.supabase && selected.type !== 'retail' && <SaldoBadge clienteId={selected.id} />}
+          </section>
+        </> : <p>Selecciona un cliente para ver su ficha.</p>}
+      </SellerTrayPreview>
     </div>
-    <FeatureToolbar query={query} onQuery={setQuery} placeholder="Buscar nombre, NIT, teléfono o correo…">
-      <select aria-label="Tipo de cliente" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option value="">Todos los tipos</option>{Object.entries(customerTypeLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-      {(query || typeFilter) && <button className="secondary-button" onClick={() => { setQuery(''); setTypeFilter('') }}>Limpiar filtros</button>}
-    </FeatureToolbar>
-    <div className="management-list-heading"><h2>Directorio de clientes</h2><span aria-live="polite">{filtered.length} de {customers.length} clientes</span></div>
-    {status === 'loading' ? <FeatureState type="skeleton" text="Cargando clientes" /> : status === 'error' ? <><FeatureState type="error" text="No se pudieron cargar los clientes" /><button className="secondary-button" onClick={() => { setStatus('loading'); void load() }}>Reintentar</button></> : !filtered.length ? <FeatureState type={customers.length ? 'no-results' : 'empty'} text={customers.length ? 'No encontramos coincidencias' : 'Tu directorio está listo para el primer cliente'} /> : <div className="customer-grid">{filtered.map((customer) => <button className="customer-card" key={customer.id} onClick={() => setSelected(customer)}>
-      <div className="customer-card-heading"><div className="customer-avatar">{customer.type === 'institutional' || customer.type === 'corporate' ? <Building2 /> : <UserRound />}</div><div><strong>{customer.name}</strong><span>{customerTypeLabel[customer.type]}</span></div><span className="customer-card-arrow">↗</span></div>
-      <div className="customer-card-contact"><span><UserRound /> {customer.document || 'Sin documento'}</span><span><Phone /> {customer.phone || 'Sin teléfono'}</span><span><Mail /> {customer.email || 'Sin correo'}</span></div>
-      <div className="customer-card-tags"><span>{usualChannelLabel[customer.usualChannel] ?? customer.usualChannel}</span><span>{customer.paymentTerms || 'Sin condiciones'}</span><span>{customer.origin === 'shopify' ? 'Shopify' : 'Manual'}</span></div>
-      <footer>{featureFlags.supabase ? customer.type === 'retail' ? <span>Retail · seguimiento en Seller</span> : <SaldoFooter customerId={customer.id} saldos={saldos} /> : <><span>{(customer.pendingBalanceCents ?? 0) < 0 ? 'Saldo a favor' : 'Saldo pendiente'}</span><strong>{formatMoney(money(Math.abs(customer.pendingBalanceCents ?? 0)))}</strong></>}</footer>
-    </button>)}</div>}
-    {selected && <Modal title="Ficha del cliente" subtitle="Datos de contacto y condiciones comerciales" className="commercial-modal customer-modal" onClose={() => setSelected(null)} wide>
-      <div className="modal-body">
-        <div className="customer-profile-hero"><div className="customer-avatar"><UserRound /></div><div><span className="summary-eyebrow">{customerTypeLabel[selected.type]}</span><h3>{selected.name}</h3><p>{selected.document ? 'Documento / NIT: ' + selected.document : 'Documento pendiente de completar'}</p></div><span className="status-chip ok">{selected.origin === 'shopify' ? 'Shopify' : 'Manual'}</span></div>
-        <div className="customer-profile-columns">
-          <section className="commercial-section"><div className="commercial-section-heading"><span className="section-icon"><Phone /></span><div><h3>Contacto</h3><p>Información para comunicarte con el cliente.</p></div></div><div className="profile-details"><p><Phone /> {selected.phone || 'Sin teléfono'}</p><p><Mail /> {selected.email || 'Sin correo'}</p><p><MapPin /> {[selected.address, selected.city].filter(Boolean).join(', ') || 'Sin dirección'}</p></div>{selected.businessName && <p className="customer-business-name"><Building2 size={15} /> {selected.businessName}</p>}</section>
-          <section className="commercial-section"><div className="commercial-section-heading"><span className="section-icon"><Building2 /></span><div><h3>Condiciones comerciales</h3><p>Canal, pago y cuenta del cliente.</p></div></div><dl className="product-meta-list"><div><dt>Canal habitual</dt><dd>{usualChannelLabel[selected.usualChannel] ?? selected.usualChannel}</dd></div><div><dt>Condiciones de pago</dt><dd>{selected.paymentTerms || 'Sin especificar'}</dd></div>{selected.topeAutorizado != null && <div><dt>Tope autorizado</dt><dd>{formatMoney(money(Math.round(selected.topeAutorizado * 100)))}</dd></div>}</dl></section>
-        </div>
-        <div className="customer-metrics">{featureFlags.supabase ? selected.type === 'retail' ? <div><span>Seguimiento</span><strong>Solo en Seller</strong></div> : <>{selectedSaldo?.limiteCredito != null && <div><span>Límite de crédito</span><strong>{formatMoney(money(Math.round(selectedSaldo.limiteCredito * 100)))}</strong></div>}<div><span>{selectedSaldo && selectedSaldo.saldoConfirmado < 0 ? 'Saldo a favor' : 'Saldo pendiente'}</span><strong>{!saldos ? 'Consultando…' : !saldos.mapa ? 'No disponible' : !selectedSaldo ? 'Sin cuenta en Hermes' : formatMoney(money(Math.round(Math.abs(selectedSaldo.saldoConfirmado) * 100)))}</strong></div></> : <><div><span>Límite de crédito</span><strong>{formatMoney(money(selected.creditLimitCents ?? 0))}</strong></div><div><span>{(selected.pendingBalanceCents ?? 0) < 0 ? 'Saldo a favor' : 'Saldo pendiente'}</span><strong>{formatMoney(money(Math.abs(selected.pendingBalanceCents ?? 0)))}</strong></div></>}</div>
-        {featureFlags.supabase && selected.type !== 'retail' && <SaldoBadge clienteId={selected.id} />}
-      </div>
-      <footer className="modal-actions"><button className="secondary-button document-cancel" onClick={() => setSelected(null)}>Cerrar</button>{onVerHistorialPagos && selected.type !== 'retail' && <button className="secondary-button" onClick={() => onVerHistorialPagos(selected)}><Receipt /> Historial de pagos</button>}{featureFlags.supabase && <button className="danger-button" onClick={() => void openDeleteCheck(selected)}><Trash2 /> Eliminar</button>}<button className="primary-button" onClick={() => { setEditingIsNew(false); setEditing(selected); setSelected(null) }}><Pencil /> Editar cliente</button></footer>
-    </Modal>}
-    {editing && <CustomerEditor customer={editing} isNew={editingIsNew} onClose={() => setEditing(null)} onSave={save} onGoToCustomer={(c) => { setEditing(null); setSelected(c) }} />}
-    {deleteModalOpen && selected && <DeleteClienteModal customerName={selected.name} decision={deleteDecision} onClose={() => setDeleteModalOpen(false)} onConfirm={confirmDeleteCustomer} />}
+    {editing && <CustomerEditor customer={editing} isNew={editingIsNew} onClose={() => setEditing(null)} onSave={save} onGoToCustomer={(c) => {
+      setEditing(null)
+      setQuery('')
+      setTypeFilter('')
+      setCustomers((current) => current.some(({ id }) => id === c.id) ? current : [...current, c])
+      seleccion.select(c)
+    }} />}
+    {deleteTarget && <DeleteClienteModal customerName={deleteTarget.name} decision={deleteDecision} onClose={() => setDeleteTarget(null)} onConfirm={confirmDeleteCustomer} />}
   </FeatureShell>
 }
 
