@@ -13,7 +13,7 @@ const { stub } = await vi.hoisted(async () => {
 vi.mock('../../infrastructure/services', () => ({ authSessionProvider: { getSession: () => mocks.getSession(), subscribe: () => () => undefined }, pedidoVendedorService: { cola: () => mocks.cola() } }))
 vi.mock('../../infrastructure/supabase/SupabaseAuthSessionProvider', () => ({ supabaseAuthSessionProvider: { signOut: vi.fn() } }))
 vi.mock('../../infrastructure/supabase/ProductRepository.supabase', () => ({ productRepository: { resolveScannedCode: (c: string) => mocks.resolve(c) } }))
-vi.mock('../../config/empresaStore', () => ({ loadEmpresaConfig: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../../config/empresaStore', () => ({ loadEmpresaConfig: vi.fn().mockResolvedValue(undefined), empresaStore: { ciudad: '' } }))
 vi.mock('../../context/PosContext', () => ({
   PosProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   usePos: () => ({ newOperation: vi.fn(), cart: [], loadSuspendedSale: vi.fn(), addProduct: vi.fn(), mode: 'venta', updateQuantity: vi.fn(), removeItem: vi.fn(), selectedLineId: null, setSelectedLineId: vi.fn(), undoLastAdd: vi.fn() }),
@@ -23,6 +23,8 @@ vi.mock('../../components/CartPanel', () => ({ CartPanel: ({ pedidosVendedorEnEs
 vi.mock('../../components/PosHeader', () => ({ PosHeader: stub('pos-header') }))
 vi.mock('../../features/caja-pedidos/PedidoVendedorCobro', () => ({ PedidoVendedorCobro: ({ initialPedidoId }: { initialPedidoId?: string | null }) => <div data-testid="flujo-pedidos" data-pedido={initialPedidoId ?? ''} /> }))
 vi.mock('../../components/PosSidebar', () => ({ PosSidebar: stub('pos-sidebar') }))
+vi.mock('../../components/useTurnoFooterLabel', () => ({ useTurnoFooterLabel: () => 'Caja cerrada' }))
+vi.mock('../../features/cash/arqueos/ArqueoCampana', () => ({ ArqueoCampana: stub('campana') }))
 vi.mock('../../components/ProductCatalog', () => ({
   ProductCatalog: ({ desktopHeader }: { desktopHeader?: (cantidad: number) => React.ReactNode }) =>
     <div data-testid="catalog">{desktopHeader?.(0)}</div>,

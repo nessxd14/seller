@@ -6,6 +6,7 @@ import { CartPanel } from '../components/CartPanel'
 import { PosHeader } from '../components/PosHeader'
 import { PagoModal } from '../components/PagoModal'
 import { PosSidebar } from '../components/PosSidebar'
+import { KitShell } from '../components/KitShell'
 import { DesktopSale } from '../components/DesktopSale'
 import { QuotationsPage } from '../features/quotations/QuotationsPage'
 import { OrdersPage } from '../features/orders/OrdersPage'
@@ -419,14 +420,7 @@ function PosContent() {
       onCerrarSesion={featureFlags.supabase ? () => void supabaseAuthSessionProvider.signOut() : undefined} /></Suspense>
   }
   const esVenta = activeModule === 'Venta' && !blocked && moduloPermitido
-  return <div className={`app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-modo={mode}>
-    <PosSidebar active={activeModule} onNavigate={navigate} />
-    <div className="workspace">
-      <PosHeader active={activeModule} user={session?.user} onOpenSettings={() => navigate('Configuración')}
-        onOpenShortcuts={() => setShortcutsOpen(true)} notify={notify}
-        onRegistrarPago={esVenta ? undefined : () => setPagoModalOpen(true)}
-        onSignOut={featureFlags.supabase ? () => void supabaseAuthSessionProvider.signOut() : undefined} />
-      {blockKind ? <IntegrationState kind={blockKind} /> : !moduloPermitido
+  const contenido = blockKind ? <IntegrationState kind={blockKind} /> : !moduloPermitido
         ? <main className="catalog"><div className="module-blocked" role="alert"><h2>Tu rol no permite abrir este módulo</h2></div></main>
         : esVenta ? <DesktopSale
           search={search} setSearch={setSearch} category={category} setCategory={setCategory}
@@ -437,10 +431,27 @@ function PosContent() {
             onGoToCash={() => setActiveModule('Caja')}
             onRequestTransfer={(request) => { setPendingTransfer(request); setActiveModule('Traslados') }}
             pedidosVendedorEnEspera={enEspera} onOpenPedidosVendedor={puedeCobrarPedidos ? () => setPedidosVendedor({}) : undefined} />}
-        /> : page}
-    </div>
+        /> : page
+  const extras = <>
     {!featureFlags.supabase && <AuthDevSelector onChange={setSession} />}
-    {toast && <div className="toast">✓ <span>{toast}</span></div>}{pagoModalOpen && <PagoModal onClose={() => setPagoModalOpen(false)} notify={notify} />}{pedidosVendedor && sessionId && <PedidoVendedorCobro initialCart={pedidoEnCarrito} onCartChange={setPedidoEnCarrito} sessionId={sessionId} initialPedidoId={pedidosVendedor.pedidoId} notify={notify} onChanged={() => setRefrescoCola((n) => n + 1)} onClose={() => setPedidosVendedor(null)} />}{ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onPick={(product) => { setAmbiguousIds(null); void presentacionAlAgregar(product.id, 'tienda').then((permiso) => { if (!permiso.ok) { notify(permiso.mensaje); return } addProduct(product); notify(`${product.nombre} agregado`) }) }} onClose={() => setAmbiguousIds(null)} />}{shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}</div>
+    {toast && <div className="toast">✓ <span>{toast}</span></div>}{pagoModalOpen && <PagoModal onClose={() => setPagoModalOpen(false)} notify={notify} />}{pedidosVendedor && sessionId && <PedidoVendedorCobro initialCart={pedidoEnCarrito} onCartChange={setPedidoEnCarrito} sessionId={sessionId} initialPedidoId={pedidosVendedor.pedidoId} notify={notify} onChanged={() => setRefrescoCola((n) => n + 1)} onClose={() => setPedidosVendedor(null)} />}{ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onPick={(product) => { setAmbiguousIds(null); void presentacionAlAgregar(product.id, 'tienda').then((permiso) => { if (!permiso.ok) { notify(permiso.mensaje); return } addProduct(product); notify(`${product.nombre} agregado`) }) }} onClose={() => setAmbiguousIds(null)} />}{shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}</>
+  const onRegistrarPago = esVenta ? undefined : () => setPagoModalOpen(true)
+  const onSignOut = featureFlags.supabase ? () => void supabaseAuthSessionProvider.signOut() : undefined
+  if (featureFlags.uiKit) {
+    return <KitShell active={activeModule} onNavigate={navigate} isEnabled={(m) => moduloHabilitado(m) && (PERMISOS_MODULO[m] ?? (() => true))(session)}
+      user={session?.user} onOpenShortcuts={() => setShortcutsOpen(true)} onRegistrarPago={onRegistrarPago} onSignOut={onSignOut}
+      notify={notify} esVenta={esVenta} modo={mode} extras={extras}>{contenido}</KitShell>
+  }
+  return <div className={`app-shell pos-root seller-shell${esVenta ? '' : ' module-mode'}`} data-modo={mode}>
+    <PosSidebar active={activeModule} onNavigate={navigate} />
+    <div className="workspace">
+      <PosHeader active={activeModule} user={session?.user} onOpenSettings={() => navigate('Configuración')}
+        onOpenShortcuts={() => setShortcutsOpen(true)} notify={notify}
+        onRegistrarPago={onRegistrarPago}
+        onSignOut={onSignOut} />
+      {contenido}
+    </div>
+    {extras}</div>
 }
 
 // Kit de interfaz (src/ui): vista previa navegable en /maqueta y /maqueta/caja, sin sesión ni datos.
