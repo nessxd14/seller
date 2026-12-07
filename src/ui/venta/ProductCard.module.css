@@ -1,0 +1,52 @@
+.card {
+  --stock-rgb: 22, 163, 74;
+  --stock-ink: #15803d;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid rgba(var(--stock-rgb), .28);
+  border-radius: var(--sx-radius-md);
+  background: #fff;
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.card[data-stock='warehouse'] { --stock-rgb: 37, 99, 235; --stock-ink: #1d4ed8; }
+.card[data-stock='shop'] { --stock-rgb: 234, 88, 12; --stock-ink: #9a3412; }
+.card[data-stock='none'] { --stock-rgb: 220, 38, 38; --stock-ink: #b91c1c; }
+@media (hover: hover) { .card:hover { border-color: #abc2e6; box-shadow: 0 4px 16px #17376012; } }
+
+.photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, rgba(var(--stock-rgb), .05), rgba(var(--stock-rgb), .17)), var(--sx-field);
+}
+.image {
+  width: calc(100% - 28px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  mask-image: radial-gradient(ellipse, black 42%, transparent 75%);
+}
+.card[data-stock='none'] .image { opacity: .68; }
+.placeholder { width: 42%; height: 42%; color: rgba(var(--stock-rgb), .55); }
+.stockBadge { position: absolute; top: 9px; left: 9px; color: var(--stock-ink); background: #fff; border: 1px solid rgba(var(--stock-rgb), .28); }
+.cartBadge { position: absolute; left: 9px; bottom: 8px; }
+.vtdBadge { position: absolute; right: 6px; bottom: 8px; color: var(--sx-green); background: #e7f6eef2; }
+
+.body { flex: 1; display: grid; grid-template-rows: 1fr auto auto; gap: 7px; min-width: 0; padding: 9px; }
+.body h3 { font-size: 13px; overflow-wrap: anywhere; }
+.body small { display: block; font-size: 10px; }
+.stock { display: flex; flex-wrap: wrap; gap: 4px; }
+.end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.price { font-size: 15px; font-weight: 800; }
+.end small { line-height: 1.2; }
+.add { color: var(--sx-blue-text); background: var(--sx-sky); border-color: var(--sx-sky-line); }
+
+@media (max-width: 620px) {
+  .image { width: min(100%, 130px); }
+  .body { padding: 7px; }
+  .body h3 { font-size: 12px; }
+}
+@media (max-width: 370px) { .price { font-size: 13px; } }

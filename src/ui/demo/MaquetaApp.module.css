@@ -1,0 +1,2 @@
+.demo { display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--sx-blue); }

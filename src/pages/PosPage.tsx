@@ -443,4 +443,11 @@ function PosContent() {
     {toast && <div className="toast">✓ <span>{toast}</span></div>}{pagoModalOpen && <PagoModal onClose={() => setPagoModalOpen(false)} notify={notify} />}{pedidosVendedor && sessionId && <PedidoVendedorCobro initialCart={pedidoEnCarrito} onCartChange={setPedidoEnCarrito} sessionId={sessionId} initialPedidoId={pedidosVendedor.pedidoId} notify={notify} onChanged={() => setRefrescoCola((n) => n + 1)} onClose={() => setPedidosVendedor(null)} />}{ambiguousIds && <AmbiguousScanPicker productIds={ambiguousIds} onPick={(product) => { setAmbiguousIds(null); void presentacionAlAgregar(product.id, 'tienda').then((permiso) => { if (!permiso.ok) { notify(permiso.mensaje); return } addProduct(product); notify(`${product.nombre} agregado`) }) }} onClose={() => setAmbiguousIds(null)} />}{shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}</div>
 }
 
-export function PosPage() { return <PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider> }
+// Kit de interfaz (src/ui): vista previa navegable en /maqueta y /maqueta/caja, sin sesión ni datos.
+// Solo en desarrollo, modo mock o con VITE_MAQUETA=1 (para un preview de Vercel).
+const MaquetaApp = lazy(() => import('../ui/demo/MaquetaApp'))
+const maquetaHabilitada = import.meta.env.DEV || import.meta.env.VITE_POS_MODE === 'mock' || import.meta.env.VITE_MAQUETA === '1'
+
+export function PosPage() {
+  if (maquetaHabilitada && /^\/maqueta(\/|$)/.test(window.location.pathname)) return <Suspense fallback={null}><MaquetaApp /></Suspense>
+  return <PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider> }

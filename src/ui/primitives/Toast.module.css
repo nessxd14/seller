@@ -1,0 +1,27 @@
+.toast {
+  position: fixed;
+  z-index: 50;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 13px;
+  border-radius: var(--sx-radius);
+  background: var(--sx-navy);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 8px 28px #14203330;
+  pointer-events: none;
+}
+.toast svg { width: 17px; height: 17px; color: #86dfb7; }
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation: in 180ms var(--sx-ease); }
+  .toast svg { animation: stamp 340ms 65ms var(--sx-ease) backwards; }
+}
+@keyframes in { from { opacity: 0; } }
+@keyframes stamp { 0% { transform: scale(.72); } 65% { transform: scale(1.13); } 100% { transform: scale(1); } }
+@media (max-width: 620px) { .toast { bottom: 76px; } }

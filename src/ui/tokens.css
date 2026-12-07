@@ -1,0 +1,65 @@
+/*
+ * Tokens del kit de Seller (maqueta rediseño, dic 2026).
+ *
+ * Todo vive bajo [data-seller-ui]: el kit no toca :root ni las variables del POS viejo
+ * (--orange, --line, --muted…), así que las ~60 hojas globales de src/ no lo afectan y él
+ * tampoco las afecta a ellas. Los componentes solo leen variables --sx-*.
+ */
+[data-seller-ui] {
+  color-scheme: light;
+
+  /* Tinta y superficies */
+  --sx-ink: #142033;
+  --sx-muted: #526279;
+  --sx-line: #dce5f1;
+  --sx-line-strong: #b4c8e9;
+  --sx-page: #f3f6fa;
+  --sx-paper: #fff;
+  --sx-paper-soft: #f7faff;
+  --sx-field: #f8faff;
+
+  /* Marca */
+  --sx-blue: #2563eb;
+  --sx-blue-hover: #1d4ed8;
+  --sx-blue-text: #194cae;
+  --sx-sky: #edf4ff;
+  --sx-sky-line: #d4e3ff;
+  --sx-navy: #14243c;
+  --sx-navy-2: #1c3d6a;
+
+  /* Tonos de estado (texto / fondo / borde) */
+  --sx-green: #176343;
+  --sx-green-bg: #e7f6ee;
+  --sx-green-line: #b7dfcb;
+  --sx-green-solid: #187855;
+  --sx-amber: #835311;
+  --sx-amber-bg: #fff4dd;
+  --sx-amber-line: #f1d9a6;
+  --sx-red: #9f342c;
+  --sx-red-bg: #fcece9;
+  --sx-red-line: #efc3bd;
+  --sx-violet: #62368c;
+  --sx-violet-bg: #f2ebfb;
+  --sx-violet-line: #dac8ed;
+  --sx-violet-solid: #7045a0;
+  --sx-neutral: #526279;
+  --sx-neutral-bg: #edf1f7;
+
+  /* Forma */
+  --sx-radius-xs: 7px;
+  --sx-radius-sm: 9px;
+  --sx-radius: 10px;
+  --sx-radius-md: 13px;
+  --sx-radius-lg: 15px;
+  --sx-radius-xl: 20px;
+
+  --sx-shadow: 0 8px 32px rgba(39, 72, 121, .06), inset 0 1px 0 #fff;
+  --sx-shadow-pop: 0 12px 28px #14243c2b;
+  --sx-shadow-dialog: 0 22px 70px #101f4352;
+
+  --sx-ease: cubic-bezier(.2, .7, .25, 1);
+  --sx-font: "Manrope Variable", system-ui, sans-serif;
+
+  /* Táctil: en celular todo control mide al menos esto */
+  --sx-touch: 44px;
+}

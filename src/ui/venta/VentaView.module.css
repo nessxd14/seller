@@ -1,0 +1,17 @@
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 346px; align-items: start; gap: 16px; }
+.mobileCart { display: none; }
+
+@media (max-width: 1260px) { .layout { grid-template-columns: minmax(0, 1fr) 308px; } }
+@media (max-width: 850px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) {
+  .mobileCart {
+    position: fixed;
+    z-index: 3;
+    inset: auto 10px calc(72px + env(safe-area-inset-bottom)) 10px;
+    display: flex;
+    box-shadow: 0 4px 18px #162e7060;
+  }
+  .mobileCart[data-mode='vtd'] { background: var(--sx-green-solid); border-color: var(--sx-green-solid); }
+  .mobileCart[data-mode='transfer'] { background: var(--sx-violet-solid); border-color: var(--sx-violet-solid); }
+}
+@media (max-width: 620px) { .layout { padding-bottom: 64px; } }

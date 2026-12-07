@@ -101,6 +101,9 @@ Si un ensayo falla con "already exists", primero se revisa qué ya está aplicad
 ### UI
 
 - `DESIGN.md` y `.impeccable/design.json` mandan sobre la UI. Las reglas de estilo de ECC no las pisan.
+- Rediseño dic 2026: las pantallas nuevas se arman con el kit de `src/ui/` (leer `src/ui/README.md`
+  antes de tocarlo). No se copian clases ni HTML de `maquetas/`, y no se agregan hojas globales
+  nuevas a `src/main.tsx` para el rediseño.
 
 ---
 
