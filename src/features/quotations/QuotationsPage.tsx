@@ -1,5 +1,5 @@
 import { AlertTriangle, Copy, Eye, FileText, LoaderCircle, Plus, ShoppingCart, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import type { QuoteDraft, QuoteWorkflowStatus } from '../../application/shared/models'
 import { orderService, quoteService, sensitiveOperations } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
@@ -58,7 +58,31 @@ const ordenCotizacion = {
   'createdAt:desc': 'Fecha más reciente',
 } as const
 
-export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initialDraft = null, onInitialDraftConsumed }: { notify: (message: string) => void; onOrderCreated: () => void; readOnly?: boolean; initialDraft?: QuoteDraft | null; onInitialDraftConsumed?: () => void }) {
+/** Lo que la bandeja del kit necesita de la página: cotizaciones filtradas y las acciones de siempre. */
+export interface BandejaCotizaciones {
+  status: 'loading' | 'ready' | 'error'
+  filas: Array<{ quote: QuoteDraft; total: number }>
+  query: string
+  setQuery: (value: string) => void
+  filter: 'all' | QuoteWorkflowStatus
+  setFilter: (value: 'all' | QuoteWorkflowStatus) => void
+  fecha: string
+  setFecha: (value: string) => void
+  estados: QuoteWorkflowStatus[]
+  orden: string
+  ordenes: Readonly<Record<string, string>>
+  setOrden: (value: string) => void
+  limpiar: () => void
+  readOnly: boolean
+  crear: () => void
+  abrir: (id: string) => void
+  previsualizar: (id: string) => void
+  previsualizando: string | null
+  duplicar: (id: string) => void
+  duplicando: string | null
+}
+
+export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initialDraft = null, onInitialDraftConsumed, Bandeja }: { notify: (message: string) => void; onOrderCreated: () => void; readOnly?: boolean; initialDraft?: QuoteDraft | null; onInitialDraftConsumed?: () => void; Bandeja?: ComponentType<{ bandeja: BandejaCotizaciones }> }) {
   const [quotes, setQuotes] = useState<QuoteDraft[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [query, setQuery] = useState('')
@@ -237,6 +261,25 @@ export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initi
     onOrderCreated()
     notify('Pedido creado desde cotización')
   }
+  // Editor y vista previa: los mismos con la bandeja anterior y con la del kit de interfaz.
+  const modales = <>
+    {editingLoading && <Modal title="Cargando cotización" onClose={closeEditor}><FeatureState type="skeleton" text="Cargando cotización" /></Modal>}
+    {editing && <DraftOrderEditor key={`${editingIsExisting ? 'guardada' : 'nueva'}:${editing.id}`} quote={editing} readOnly={readOnly} isExistingQuote={editingIsExisting} onClose={closeEditor} onSave={save} onCreateOrder={createOrderDirect} onConvert={editingIsExisting ? convert : undefined} />}
+    {preview && <DocumentoExportable mode="cotizacion" doc={{ number: preview.number, createdAt: preview.createdAt, status: preview.status, solicitanteNombre: preview.solicitanteNombre, terms: preview.terms, notes: preview.notes, subtotalCents: preview.subtotalCents, totalCents: preview.totalCents, customerId: preview.customerId, customerName: preview.customerName, channel: preview.channel, lines: preview.lines, validUntil: preview.validUntil, conditionPago: preview.conditionPago, medioPago: preview.medioPago, asunto: preview.asunto, documentDate: preview.documentDate, generalDiscountCents: preview.generalDiscountCents, creadoPor: preview.creadoPor }} onClose={() => setPreview(null)} />}
+  </>
+  if (Bandeja) return <>
+    <Bandeja bandeja={{
+      status, filas: filtered.map((quote) => ({ quote, total: listTotal(quote) })),
+      query, setQuery, filter, setFilter, fecha, setFecha, estados: estadosCotizacion,
+      orden: `${sortKey}:${sortDir}`, ordenes: ordenCotizacion,
+      setOrden: (valor) => { const [key, direction] = valor.split(':') as [SortKey, SortDir]; setSortKey(key); setSortDir(direction) },
+      limpiar: () => { setQuery(''); setFilter('all'); setFecha('') },
+      readOnly, crear: create, abrir: (id) => navigate(cotizacionPath(id)),
+      previsualizar: (id) => void openPreview(id), previsualizando: previewLoadingId,
+      duplicar: (id) => void duplicate(id), duplicando: duplicateLoadingId,
+    }} />
+    {modales}
+  </>
   return <FeatureShell className="quotations-page" eyebrow="GESTIÓN COMERCIAL" title="Cotizaciones" subtitle="Prepara cotizaciones para tus clientes y conviértelas en pedidos."
     action={!readOnly && <button className="primary-button" onClick={create}><Plus /> Nueva cotización</button>}>
     <section className="cotizaciones-bandeja" aria-labelledby="cotizaciones-bandeja-titulo">
@@ -288,8 +331,6 @@ export function QuotationsPage({ notify, onOrderCreated, readOnly = false, initi
           })}
         </div>}
     </section>
-    {editingLoading && <Modal title="Cargando cotización" onClose={closeEditor}><FeatureState type="skeleton" text="Cargando cotización" /></Modal>}
-    {editing && <DraftOrderEditor key={`${editingIsExisting ? 'guardada' : 'nueva'}:${editing.id}`} quote={editing} readOnly={readOnly} isExistingQuote={editingIsExisting} onClose={closeEditor} onSave={save} onCreateOrder={createOrderDirect} onConvert={editingIsExisting ? convert : undefined} />}
-    {preview && <DocumentoExportable mode="cotizacion" doc={{ number: preview.number, createdAt: preview.createdAt, status: preview.status, solicitanteNombre: preview.solicitanteNombre, terms: preview.terms, notes: preview.notes, subtotalCents: preview.subtotalCents, totalCents: preview.totalCents, customerId: preview.customerId, customerName: preview.customerName, channel: preview.channel, lines: preview.lines, validUntil: preview.validUntil, conditionPago: preview.conditionPago, medioPago: preview.medioPago, asunto: preview.asunto, documentDate: preview.documentDate, generalDiscountCents: preview.generalDiscountCents, creadoPor: preview.creadoPor }} onClose={() => setPreview(null)} />}
+    {modales}
   </FeatureShell>
 }

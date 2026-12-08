@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpRight, Check, ChevronLeft, FilePenLine, FileText, Package, Plus, Trash2, Users } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronLeft, FilePenLine, FileText, Package, Plus, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { PageHeader } from '../shell/PageHeader'
 import { Badge, EmptyState, Surface, SurfaceHead, TotalBand } from '../primitives/Display'
 import { Button } from '../primitives/Button'
@@ -11,8 +11,10 @@ import type { OperationRecord, QuoteEditorValue, QuoteLine } from './types'
 import s from './Comercial.module.css'
 
 /* ============================ Bandeja ============================ */
+export type QuoteRecord = Pick<OperationRecord, 'id' | 'title' | 'subtitle' | 'amount' | 'status'> & { warning?: string }
+
 export interface CotizacionesViewProps {
-  records: OperationRecord[]
+  records: QuoteRecord[]
   search: string
   onSearch: (v: string) => void
   status: string
@@ -21,6 +23,14 @@ export interface CotizacionesViewProps {
   onOpen: (id: string) => void
   onNew: () => void
   headerExtra?: ReactNode
+  /** Reemplaza el conteo de la cabecera (p. ej. mientras carga). */
+  count?: string
+  extraFilters?: ReactNode
+  rowActions?: (record: QuoteRecord) => ReactNode
+  rowLabel?: (record: QuoteRecord) => string
+  emptyState?: ReactNode
+  /** Sin permiso para crear. */
+  readOnly?: boolean
 }
 
 export function CotizacionesView(p: CotizacionesViewProps) {
@@ -28,15 +38,15 @@ export function CotizacionesView(p: CotizacionesViewProps) {
     <>
       {p.headerExtra && <div className={s.editorHead} style={{ justifyContent: 'end', marginBottom: 6 }}>{p.headerExtra}</div>}
       <PageHeader title="Cotizaciones" description="Prepara una cotización y pásala a Pedido con sus datos de solicitud."
-        actions={<Button variant="primary" size="lg" icon={Plus} onClick={p.onNew}>Nueva cotización</Button>} />
-      <TrayPanel title="Bandeja" icon={FileText} count={plural(p.records.length, 'cotización', 'cotizaciones')}
+        actions={!p.readOnly && <Button variant="primary" size="lg" icon={Plus} onClick={p.onNew}>Nueva cotización</Button>} />
+      <TrayPanel title="Bandeja" icon={FileText} count={p.count ?? plural(p.records.length, 'cotización', 'cotizaciones')}
         search={{ value: p.search, onChange: p.onSearch, placeholder: 'Número, cliente, asunto o unidad solicitante' }}
-        filters={<><span style={{ flex: 1 }} /><SelectField autoWidth aria-label="Estado" options={p.statusOptions} value={p.status} onChange={(e) => p.onStatus(e.target.value)} /></>}>
+        filters={<><span style={{ flex: 1 }} /><SelectField autoWidth aria-label="Estado" options={p.statusOptions} value={p.status} onChange={(e) => p.onStatus(e.target.value)} />{p.extraFilters}</>}>
         {p.records.length
           ? <RecordList label="Cotizaciones">{p.records.map((r) => (
-              <RecordRow key={r.id} icon={FileText} title={r.title} subtitle={r.subtitle} value={money(r.amount)}
-                meta={r.status && <Badge dot compact tone={r.status.tone}>{r.status.label}</Badge>} onSelect={() => p.onOpen(r.id)} />))}</RecordList>
-          : <EmptyState icon={FileText} title="Sin cotizaciones" description="Crea la primera con «Nueva cotización»." />}
+              <RecordRow key={r.id} icon={FileText} title={r.title} subtitle={r.subtitle} value={money(r.amount)} label={p.rowLabel?.(r)} actions={p.rowActions?.(r)}
+                meta={<>{r.warning && <Badge compact tone="amber" icon={TriangleAlert}>{r.warning}</Badge>}{r.status && <Badge dot compact tone={r.status.tone}>{r.status.label}</Badge>}</>} onSelect={() => p.onOpen(r.id)} />))}</RecordList>
+          : p.emptyState ?? <EmptyState icon={FileText} title="Sin cotizaciones" description="Crea la primera con «Nueva cotización»." />}
       </TrayPanel>
     </>
   )
