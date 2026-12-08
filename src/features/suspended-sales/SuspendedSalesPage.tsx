@@ -1,5 +1,5 @@
 import { ArrowRight, FileText, PauseCircle, RotateCcw, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
 import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
 import { useTraySelection } from '../shared/useTraySelection'
@@ -23,7 +23,7 @@ const quoteTotalCents = (quote: QuoteDraft) =>
 
 type SuspendedType = 'retail' | 'cotizacion'
 
-interface UnifiedRow {
+export interface FilaSuspendida {
   id: string
   type: SuspendedType
   channel: string
@@ -33,6 +33,25 @@ interface UnifiedRow {
   number?: string
   quoteId?: string
   sale?: SuspendedSale
+}
+type UnifiedRow = FilaSuspendida
+
+/** Lo que la bandeja del kit necesita de la página: filas filtradas y las acciones de siempre. */
+export interface BandejaSuspendidas {
+  filas: FilaSuspendida[]
+  seleccionada?: string
+  seleccionar: (id: string) => void
+  /** Detalle de la cotización elegida: undefined mientras se consulta, null si falló. */
+  quote?: QuoteDraft | null
+  estadoCotizaciones: 'loading' | 'ready' | 'error'
+  query: string
+  setQuery: (value: string) => void
+  tipo: 'all' | SuspendedType
+  setTipo: (value: 'all' | SuspendedType) => void
+  irVenta: () => void
+  restaurar: (sale: SuspendedSale) => void
+  eliminar: (id: string) => void
+  abrirCotizacion: (id: string) => void
 }
 
 /**
@@ -47,7 +66,7 @@ interface UnifiedRow {
  * No hacer: las ventas retail NO se mueven a la base en esta ronda (localStorage está
  * bien para su ciclo de vida corto; migrarlas es otro trabajo).
  */
-export function SuspendedSalesPage({ hasCurrentCart, onRestore, onIrVenta, notify }: { onIrVenta: () => void; hasCurrentCart: boolean; onRestore: (sale: SuspendedSale) => void; notify: (message: string) => void }) {
+export function SuspendedSalesPage({ hasCurrentCart, onRestore, onIrVenta, notify, Bandeja }: { onIrVenta: () => void; hasCurrentCart: boolean; onRestore: (sale: SuspendedSale) => void; notify: (message: string) => void; Bandeja?: ComponentType<{ bandeja: BandejaSuspendidas }> }) {
   const [sales, setSales] = useState(readSuspendedSales)
   const [quotesBorrador, setQuotesBorrador] = useState<QuoteDraft[]>([])
   const [estadoCotizaciones, setEstadoCotizaciones] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -109,6 +128,13 @@ export function SuspendedSalesPage({ hasCurrentCart, onRestore, onIrVenta, notif
   }, [quoteId])
   const quote = detalleQuote?.id === quoteId ? detalleQuote?.quote : undefined
   const tipo = (row: UnifiedRow) => row.type === 'retail' ? 'Venta suspendida' : 'Cotización en borrador'
+
+  if (Bandeja) return <Bandeja bandeja={{
+    filas: filtered, seleccionada: actual?.id,
+    seleccionar: (id) => { const fila = filtered.find((row) => row.id === id); if (fila) seleccion.select(fila) },
+    quote, estadoCotizaciones, query, setQuery, tipo: typeFilter, setTipo: setTypeFilter,
+    irVenta: onIrVenta, restaurar: restore, eliminar: remove, abrirCotizacion: (id) => navigate(cotizacionPath(id)),
+  }} />
 
   return <FeatureShell className="suspendidas-workspace" eyebrow="BANDEJA UNIFICADA" title="Suspendidas"
     subtitle="Retoma una venta en pausa o abre una cotización en borrador."

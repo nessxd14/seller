@@ -1,7 +1,7 @@
 import type { Tone } from '../primitives/Display'
 
 /** Línea de producto en una vista previa. Monto en centavos. */
-export interface PreviewLine { key: string; name: string; detail?: string; amount: number }
+export interface PreviewLine { key: string; name: string; detail?: string; amount?: number }
 
 /**
  * Registro de bandeja con vista previa: venta suspendida, borrador o cotización.
@@ -9,14 +9,18 @@ export interface PreviewLine { key: string; name: string; detail?: string; amoun
  */
 export interface OperationRecord {
   id: string
-  kind: 'sale' | 'quote' | 'vtd'
+  kind: 'sale' | 'quote' | 'vtd' | 'transfer'
   title: string
   /** «Cotización en borrador · COT-2026-00453», «Elena Rojas · Venta · 7 dic, 10:50». */
   subtitle: string
   amount: number
   /** «1 línea», «6 unidades». */
   countLabel?: string
-  status?: { label: string; tone: Tone }
+  status?: { label: string; tone: Tone; title?: string }
+  /** El registro no tiene importe (p. ej. un traslado). */
+  hideAmount?: boolean
+  /** La acción principal no está disponible para este registro. */
+  actionDisabled?: boolean
   preview: {
     title: string
     subtitle?: string
@@ -24,6 +28,8 @@ export interface OperationRecord {
     lines: PreviewLine[]
     linesNote?: string
     totalLabel: string
+    /** Reemplaza los productos mientras no se conozcan. */
+    linesStatus?: string
   }
 }
 

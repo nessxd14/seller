@@ -1,5 +1,6 @@
 import { ArrowRight, FileText, ShoppingCart, Trash2, Truck, Warehouse } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
+import { tipoBorradorLabel as tipoLabel, type FilaBorrador } from './borradorFila'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
 import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
 import { useTraySelection } from '../shared/useTraySelection'
@@ -13,7 +14,6 @@ import type { BorradorOperacionRecord, BorradorOperacionTipo } from '../../appli
 import type { BorradorContenido } from '../../domain/sales/borradorContenido'
 import { revalidarCarrito, type CambioLinea } from '../../domain/sales/borradorRevalidacion'
 
-const tipoLabel: Record<BorradorOperacionTipo, string> = { VENTA: 'Venta', VENTA_DIRECTA: 'Venta directa', TRASLADO: 'Traslado', COTIZACION: 'Cotización' }
 const tipoIcon: Record<BorradorOperacionTipo, typeof ShoppingCart> = { VENTA: ShoppingCart, VENTA_DIRECTA: Warehouse, TRASLADO: Truck, COTIZACION: FileText }
 
 const faltante = (expiraEn: string): { texto: string; vencido: boolean } => {
@@ -24,13 +24,34 @@ const faltante = (expiraEn: string): { texto: string; vencido: boolean } => {
   return { texto: horas > 0 ? `Vence en ${horas} h ${minutos} min` : `Vence en ${minutos} min`, vencido: false }
 }
 
+/** Lo que la bandeja del kit necesita de la página: borradores filtrados y las acciones de siempre. */
+export interface BandejaBorradores {
+  filas: FilaBorrador[]
+  cargados: boolean
+  total: number
+  error: boolean
+  reintentar: () => void
+  seleccionada?: string
+  seleccionar: (id: string) => void
+  query: string
+  setQuery: (value: string) => void
+  tipo: BorradorOperacionTipo | ''
+  setTipo: (value: BorradorOperacionTipo | '') => void
+  vigencia: '' | 'vigente' | 'vencido'
+  setVigencia: (value: '' | 'vigente' | 'vencido') => void
+  ocupado: boolean
+  irVenta: () => void
+  retomar: (fila: FilaBorrador) => void
+  eliminar: (fila: FilaBorrador) => void
+}
+
 /**
  * Brief S1 — bandeja de borradores: guardado explícito y cross-device (borrador_operacion,
  * RLS por usuario), presentada aparte de Suspendidas ("es una acción distinta"). El barrido
  * de verdad lo hace un pg_cron a los 7 días — acá solo se MARCA vencido a las 24 h, nunca
  * se oculta (brief: "no desaparece de golpe").
  */
-export function BorradoresPage({ notify, onRetomado }: { notify: (message: string) => void; onRetomado: () => void }) {
+export function BorradoresPage({ notify, onRetomado, Bandeja }: { notify: (message: string) => void; onRetomado: () => void; Bandeja?: ComponentType<{ bandeja: BandejaBorradores }> }) {
   const { loadSuspendedSale, loadTrasladoDraft, loadVtdDraft } = usePos()
   const [borradores, setBorradores] = useState<BorradorOperacionRecord[] | null>(null)
   const [errorLista, setErrorLista] = useState(false)
@@ -107,6 +128,41 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
   const actual = seleccion.active
   const fecha = (valor: string) => new Date(valor).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })
 
+  // Aviso de precios o productos cambiados: el mismo con las dos bandejas.
+  const modalCambios = <>
+      {revisando && (
+        <Modal title="Cambios desde que se guardó" subtitle="El borrador es una foto del momento — revisá antes de continuar" onClose={() => setRevisando(null)}>
+          <div className="modal-body">
+            <ul className="borrador-cambios-list">
+              {revisando.cambios.map((c, i) => (
+                <li key={i}>
+                  {c.tipo === 'eliminado'
+                    ? <span><strong>{c.nombre}</strong> ya no existe en el catálogo — se sacó de la línea.</span>
+                    : <span><strong>{c.nombre}</strong>: precio guardado Bs {c.precioAnterior?.toFixed(2)}, precio actual Bs {c.precioActual?.toFixed(2)}.</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <footer className="modal-actions">
+            <button className="secondary-button" onClick={() => setRevisando(null)}>Cancelar</button>
+            <button className="primary-button" onClick={revisando.aplicar}>Continuar de todas formas</button>
+          </footer>
+        </Modal>
+      )}
+  </>
+
+  if (Bandeja) return <>
+    <Bandeja bandeja={{
+      filas: filtrados, cargados: borradores !== null, total: borradores?.length ?? 0, error: errorLista,
+      reintentar: () => { setErrorLista(false); load() },
+      seleccionada: actual?.id,
+      seleccionar: (id) => { const fila = filtrados.find((item) => item.id === id); if (fila) seleccion.select(fila) },
+      query, setQuery, tipo, setTipo, vigencia, setVigencia, ocupado: busyId !== null, irVenta: onRetomado,
+      retomar: (fila) => void retomar(fila.borrador), eliminar: (fila) => void eliminar(fila.borrador),
+    }} />
+    {modalCambios}
+  </>
+
   return (
     <FeatureShell className="borradores-workspace" eyebrow="OPERACIONES" title="Borradores" subtitle="Consulta tus operaciones guardadas y retómalas en Venta."
       action={<div className="seller-tray-hero"><button type="button" className="primary-button" onClick={onRetomado}>Ir a Venta <ArrowRight size={15} aria-hidden /></button></div>}>
@@ -153,25 +209,7 @@ export function BorradoresPage({ notify, onRetomado }: { notify: (message: strin
           </> : <p>Selecciona un borrador para ver su contenido.</p>}
         </SellerTrayPreview>
       </div>
-      {revisando && (
-        <Modal title="Cambios desde que se guardó" subtitle="El borrador es una foto del momento — revisá antes de continuar" onClose={() => setRevisando(null)}>
-          <div className="modal-body">
-            <ul className="borrador-cambios-list">
-              {revisando.cambios.map((c, i) => (
-                <li key={i}>
-                  {c.tipo === 'eliminado'
-                    ? <span><strong>{c.nombre}</strong> ya no existe en el catálogo — se sacó de la línea.</span>
-                    : <span><strong>{c.nombre}</strong>: precio guardado Bs {c.precioAnterior?.toFixed(2)}, precio actual Bs {c.precioActual?.toFixed(2)}.</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <footer className="modal-actions">
-            <button className="secondary-button" onClick={() => setRevisando(null)}>Cancelar</button>
-            <button className="primary-button" onClick={revisando.aplicar}>Continuar de todas formas</button>
-          </footer>
-        </Modal>
-      )}
+      {modalCambios}
     </FeatureShell>
   )
 }

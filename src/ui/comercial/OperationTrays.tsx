@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpRight, Eye, FilePenLine, FileText, PauseCircle, RotateCcw, ShoppingCart, Trash2, Warehouse } from 'lucide-react'
+import { ArrowUpRight, Eye, FilePenLine, FileText, PauseCircle, RotateCcw, ShoppingCart, Trash2, Truck, Warehouse } from 'lucide-react'
 import { PageHeader } from '../shell/PageHeader'
 import { Badge, EmptyState, TotalBand } from '../primitives/Display'
 import { Button } from '../primitives/Button'
@@ -8,7 +8,7 @@ import { money, plural } from '../format'
 import { KeyValues, LineItems, PreviewActions, PreviewBody, PreviewTitle, RecordList, RecordRow, SectionTitle, TrayLayout, TrayPanel } from '../shared/Tray'
 import type { OperationRecord } from './types'
 
-const ICON = { sale: ShoppingCart, quote: FileText, vtd: Warehouse }
+const ICON = { sale: ShoppingCart, quote: FileText, vtd: Warehouse, transfer: Truck }
 
 interface TrayProps<F extends string> {
   records: OperationRecord[]
@@ -19,6 +19,13 @@ interface TrayProps<F extends string> {
   selectedId?: string
   onSelect: (id: string) => void
   onGoVenta: () => void
+  /** Reemplaza el conteo de la cabecera (p. ej. mientras carga). */
+  count?: string
+  extraFilters?: ReactNode
+  notice?: ReactNode
+  emptyState?: ReactNode
+  /** Hay una acción en curso. */
+  busy?: boolean
 }
 
 function Preview({ record, emptyText, actions, headIcon }: { record?: OperationRecord; emptyText: string; actions: ReactNode; headIcon: typeof Eye }) {
@@ -28,9 +35,11 @@ function Preview({ record, emptyText, actions, headIcon }: { record?: OperationR
         <PreviewBody>
           <PreviewTitle title={record.preview.title} subtitle={record.preview.subtitle} />
           <KeyValues rows={record.preview.facts} />
-          <SectionTitle note={record.preview.linesNote}>Productos</SectionTitle>
-          <LineItems label="Productos" items={record.preview.lines.map((l) => ({ ...l, amount: money(l.amount) }))} />
-          <TotalBand label={record.preview.totalLabel} value={money(record.amount)} />
+          {record.preview.linesStatus ? <p role="status">{record.preview.linesStatus}</p> : record.preview.lines.length > 0 && <>
+            <SectionTitle note={record.preview.linesNote}>Productos</SectionTitle>
+            <LineItems label="Productos" items={record.preview.lines.map((l) => ({ ...l, amount: l.amount === undefined ? undefined : money(l.amount) }))} />
+          </>}
+          {!record.hideAmount && <TotalBand label={record.preview.totalLabel} value={money(record.amount)} />}
           {actions}
         </PreviewBody>
       ) : <EmptyState icon={headIcon} title="Nada para mostrar" description={emptyText} />}
@@ -58,9 +67,10 @@ export function SuspendidasView(p: SuspendidasViewProps) {
           ? <PreviewActions end><Button variant="primary" size="lg" icon={ArrowUpRight} onClick={() => p.onOpenQuote(current.id)}>Abrir cotización</Button></PreviewActions>
           : <PreviewActions><Button size="lg" iconOnly variant="danger" icon={Trash2} aria-label="Eliminar venta suspendida" onClick={() => p.onDelete(current.id)} />
               <Button variant="primary" size="lg" icon={RotateCcw} onClick={() => p.onRestore(current.id)}>Restaurar venta</Button></PreviewActions>)} />}>
-        <TrayPanel title="Operaciones en pausa" icon={PauseCircle} count={plural(p.records.length, 'resultado')}
+        <TrayPanel title="Operaciones en pausa" icon={PauseCircle} count={p.count ?? plural(p.records.length, 'resultado')}
           search={{ value: p.search, onChange: p.onSearch, placeholder: 'Cliente, número o canal' }}
-          filters={<Segmented label="Tipo de operación" items={SUSPENDED_FILTERS} value={p.filter} onChange={p.onFilter} />}>
+          filters={<><Segmented label="Tipo de operación" items={SUSPENDED_FILTERS} value={p.filter} onChange={p.onFilter} />{p.extraFilters}</>}>
+          {p.notice}
           <OperationList {...p} emptyTitle="Sin operaciones en pausa" emptyText="Las ventas que suspendas en Venta aparecen aquí." />
         </TrayPanel>
       </TrayLayout>
@@ -84,12 +94,13 @@ export function BorradoresView(p: BorradoresViewProps) {
         actions={<Button variant="primary" size="lg" onClick={p.onGoVenta}>Ir a Venta</Button>} />
       <TrayLayout side={<Preview record={current} headIcon={FilePenLine} emptyText="Elige un borrador."
         actions={current && <PreviewActions>
-          <Button size="lg" iconOnly variant="danger" icon={Trash2} aria-label="Eliminar borrador" onClick={() => p.onDelete(current.id)} />
-          <Button variant="primary" size="lg" icon={ShoppingCart} onClick={() => p.onRetake(current.id)}>Retomar borrador</Button>
+          <Button size="lg" iconOnly variant="danger" icon={Trash2} aria-label="Eliminar borrador" disabled={p.busy} onClick={() => p.onDelete(current.id)} />
+          <Button variant="primary" size="lg" icon={ShoppingCart} disabled={p.busy || current.actionDisabled} onClick={() => p.onRetake(current.id)}>Retomar borrador</Button>
         </PreviewActions>} />}>
-        <TrayPanel title="Guardados" icon={FilePenLine} count={plural(p.records.length, 'borrador')}
+        <TrayPanel title="Guardados" icon={FilePenLine} count={p.count ?? plural(p.records.length, 'borrador', 'borradores')}
           search={{ value: p.search, onChange: p.onSearch, placeholder: 'Título, cliente o SKU' }}
-          filters={<Segmented label="Estado del borrador" items={DRAFT_FILTERS} value={p.filter} onChange={p.onFilter} />}>
+          filters={<><Segmented label="Estado del borrador" items={DRAFT_FILTERS} value={p.filter} onChange={p.onFilter} />{p.extraFilters}</>}>
+          {p.notice}
           <OperationList {...p} emptyTitle="Sin borradores" emptyText="Guarda un borrador desde Venta con Mayús + clic en Suspender." />
         </TrayPanel>
       </TrayLayout>
@@ -97,13 +108,13 @@ export function BorradoresView(p: BorradoresViewProps) {
   )
 }
 
-function OperationList({ records, selectedId, onSelect, emptyTitle, emptyText }: { records: OperationRecord[]; selectedId?: string; onSelect: (id: string) => void; emptyTitle: string; emptyText: string }) {
-  if (!records.length) return <EmptyState icon={FileText} title={emptyTitle} description={emptyText} />
+function OperationList({ records, selectedId, onSelect, emptyTitle, emptyText, emptyState }: { records: OperationRecord[]; selectedId?: string; onSelect: (id: string) => void; emptyTitle: string; emptyText: string; emptyState?: ReactNode }) {
+  if (!records.length) return emptyState ?? <EmptyState icon={FileText} title={emptyTitle} description={emptyText} />
   return (
     <RecordList label="Operaciones">
       {records.map((r) => (
-        <RecordRow key={r.id} icon={ICON[r.kind]} tone={r.kind === 'vtd' ? 'green' : 'blue'} title={r.title} subtitle={r.subtitle} value={money(r.amount)}
-          meta={r.status ? <Badge dot compact tone={r.status.tone}>{r.status.label}</Badge> : r.countLabel && <small>{r.countLabel}</small>}
+        <RecordRow key={r.id} icon={ICON[r.kind]} tone={r.kind === 'vtd' ? 'green' : 'blue'} title={r.title} subtitle={r.subtitle} value={r.hideAmount ? undefined : money(r.amount)}
+          meta={r.status ? <span title={r.status.title}><Badge dot compact tone={r.status.tone}>{r.status.label}</Badge></span> : r.countLabel && <small>{r.countLabel}</small>}
           selected={r.id === selectedId} onSelect={() => onSelect(r.id)} />
       ))}
     </RecordList>
