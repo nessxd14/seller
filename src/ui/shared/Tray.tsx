@@ -32,7 +32,7 @@ export interface TrayPanelProps {
   /** «3 borradores», «6 productos»… */
   count?: string
   headExtra?: ReactNode
-  search?: { value: string; onChange: (value: string) => void; placeholder: string }
+  search?: { value: string; onChange: (value: string) => void; placeholder: string; /** Enter en el buscador. */ onSubmit?: () => void }
   /** Filtros a la derecha del buscador (Segmented, selects, botones). */
   filters?: ReactNode
   /** El buscador ocupa todo el ancho libre. */
@@ -50,7 +50,7 @@ export function TrayPanel({ title, icon, count, headExtra, search, filters, fill
       </header>
       {(search || filters) && (
         <div className={cx(s.toolbar, fillSearch && s.toolbarFill)}>
-          {search && <SearchField compact value={search.value} onChange={(e) => search.onChange(e.target.value)} placeholder={search.placeholder} aria-label={search.placeholder} />}
+          {search && <SearchField compact value={search.value} onChange={(e) => search.onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) search.onSubmit?.() }} placeholder={search.placeholder} aria-label={search.placeholder} />}
           {filters}
         </div>
       )}

@@ -12,9 +12,20 @@ export interface StockProduct {
   prices: Record<PriceChannel, number>
   shop: number
   warehouse: number
+  /** Reemplaza el «SKU · detalle» bajo el nombre. */
+  subtitle?: string
+  /** Reemplaza las cifras de disponibilidad cuando no se conocen. */
+  stockNote?: string
 }
 
 export type StockState = 'ok' | 'low' | 'out'
+export type InventoryRow = StockProduct & {
+  /** undefined = todavía no se conoce; se muestra `pending`. */
+  state?: StockState
+  pending?: string
+  /** Texto ya formateado de Tienda, Almacén y Total. */
+  cells?: [string, string, string]
+}
 export const STOCK_STATE: Record<StockState, { label: string; tone: Tone }> = {
   ok: { label: 'Disponible', tone: 'green' },
   low: { label: 'Stock bajo', tone: 'amber' },

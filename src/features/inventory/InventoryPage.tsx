@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Boxes, ChevronLeft, ChevronRight, PackageCheck, Search, Store, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import type { Product } from '../../types'
 import { featureFlags } from '../../config/featureFlags'
 import { productRepository, getStockByProduct, getStockByProductsBatch } from '../../infrastructure/services'
@@ -24,11 +24,47 @@ function nombreUbicacion(row: StockByLocation): string {
 
 type RowStock = { tienda: number; almacen: number; total: number; hasSucursalSplit: boolean }
 
+export interface FilaInventario {
+  id: number
+  product: Product
+  stock?: RowStock
+  state: 'no-stock' | 'low-stock' | 'ok' | null
+}
+
+/** Lo que la bandeja del kit necesita de la página: las filas de esta página, el detalle y sus acciones. */
+export interface BandejaInventario {
+  filas: FilaInventario[]
+  total: number
+  pagina: number
+  paginas: number
+  irAPagina: (pagina: number) => void
+  estado: 'loading' | 'ready' | 'error'
+  consultandoStock: boolean
+  errorStock: boolean
+  reintentarStock: () => void
+  /** null hasta tener el stock de toda la página. */
+  resumen: { unidades: number; conStock: number; bajo: number; sinStock: number } | null
+  umbralBajo: number
+  query: string
+  setQuery: (value: string) => void
+  buscarYa: () => void
+  ubicacion: 'todas' | 'tienda' | 'almacen'
+  setUbicacion: (value: 'todas' | 'tienda' | 'almacen') => void
+  filtro: 'all' | 'no-stock' | 'low-stock'
+  setFiltro: (value: 'all' | 'no-stock' | 'low-stock') => void
+  seleccionada?: FilaInventario
+  seleccionar: (id: number) => void
+  /** Detalle por ubicación: undefined mientras se consulta, null si falló. */
+  detalle?: { onHand: StockByLocation[]; saldoDisponible: number } | null
+  nombreUbicacion: (row: StockByLocation) => string
+  irTraslados: () => void
+}
+
 // Item 4: on-demand stock, per visible page only (never bulk-queries stock_actual, per Brief
 // A's constraint) — for a real Supabase-backed 1000+ row catalog this means Tienda/Almacén/
 // Total columns are only populated for the 50 rows currently on screen, refetched on page
 // change. Mock mode skips the fetch entirely: Product already carries stockTienda/stockAlmacen.
-export function InventoryPage({ onIrTraslados }: { onIrTraslados: () => void }) {
+export function InventoryPage({ onIrTraslados, Bandeja }: { onIrTraslados: () => void; Bandeja?: ComponentType<{ bandeja: BandejaInventario }> }) {
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -116,6 +152,17 @@ export function InventoryPage({ onIrTraslados }: { onIrTraslados: () => void }) 
   const badge = (estado: (typeof filasPagina)[number]['state']) => estado
     ? <span className="seller-tray-state" data-tone={estadoLabel[estado][1]}>{estadoLabel[estado][0]}</span>
     : <small>{errorStockPagina ? 'Sin verificar' : 'Consultando…'}</small>
+
+  if (Bandeja) return <Bandeja bandeja={{
+    filas, total, pagina: page, paginas: totalPages, irAPagina: goToPage, estado: status, consultandoStock,
+    errorStock: errorStockPagina, reintentarStock: () => { setErrorStockPagina(false); setRevisionStock((value) => value + 1) },
+    resumen: cargado ? { unidades, conStock: deCadaEstado('ok') + deCadaEstado('low-stock'), bajo: deCadaEstado('low-stock'), sinStock: deCadaEstado('no-stock') } : null,
+    umbralBajo: LOW_STOCK_THRESHOLD,
+    query, setQuery, buscarYa: () => { setPage(1); void runSearch(query, 1) },
+    ubicacion, setUbicacion, filtro: stockFilter, setFiltro: setStockFilter,
+    seleccionada: seleccionado, seleccionar: (id) => { const fila = filas.find((item) => item.id === id); if (fila) seleccion.select(fila) },
+    detalle: detalleActual, nombreUbicacion, irTraslados: onIrTraslados,
+  }} />
 
   return <FeatureShell className="inventory-workspace" eyebrow="OPERACIONES" title="Inventario" subtitle="Consulta cuánto hay en Tienda y Almacén Central."
     action={<div className="seller-tray-hero"><button type="button" className="secondary-button" onClick={onIrTraslados}><ArrowLeftRight size={16} /> Ir a Traslados</button></div>}>
