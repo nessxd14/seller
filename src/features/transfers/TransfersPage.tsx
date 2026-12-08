@@ -1,10 +1,12 @@
 import { ArrowLeftRight, ArrowRight, Clock, PackageCheck, Plus, Printer, RotateCcw, Truck, Undo2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { fechaFmt, fmtQty, mmss, motivoLabel, nombreSucursal, sucursalLabel } from './transferFormat'
+import { useTransferForm, type TransferFormProps } from './useTransferForm'
 import type { TransferDispatchLine, TransferEstado, TransferMotivo, TransferRecord } from '../../application/shared/models'
 import type { AuthSession } from '../../application/auth/AuthSessionProvider'
 import { cantidadDevolucion, diasEnTransito, estadoLineaTraslado, mensajeErrorTraslado, pendienteTraslado, puedeDespacharTraslado, puedeSolicitarTraslado, recibibleTraslado, sucursalPermiteTraslado } from '../../domain/sales/transfers'
-import { transferService, productRepository, listPresentations } from '../../infrastructure/services'
-import type { CartItem, Product } from '../../types'
+import { transferService, productRepository } from '../../infrastructure/services'
+import type { CartItem } from '../../types'
 import { FeatureShell, FeatureState, FeatureToolbar } from '../shared/FeatureShell'
 import { SellerTray, SellerTrayOptions, SellerTrayPreview, SellerTrayRow } from '../shared/SellerTray'
 import { useTraySelection } from '../shared/useTraySelection'
@@ -16,20 +18,8 @@ import { TrasladoExportable } from '../../components/TrasladoExportable'
 import { TrasladoQr } from '../../components/TrasladoQr'
 import { matchesNumero } from '../../domain/documents/matchesNumero'
 
-// Exportados (Brief S8): TrasladoExportable los reusa tal cual — no duplicarlos ahí.
-export const motivoLabel: Record<TransferMotivo, string> = { VENTA_DIRECTA: 'Venta directa', REPOSICION: 'Reposición', DEVOLUCION: 'Devolución' }
-// Brief K: mismos ids que PosContext.tsx / TrasladoTargetPicker (1 = Almacén Central, 2 = Tienda).
-export const sucursalLabel: Record<number, string> = { 1: 'Almacén Central', 2: 'Tienda' }
-export const fmtQty = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 2 })
-export const fechaFmt = (iso?: string) => iso ? new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
-// Brief K: "reusar el helper mmss(ms) que ya existe en PedidosApp.jsx" (WMS) — mismo
-// gesto, puerto TS. m:ss, sin ceros a la izquierda en los minutos.
-const mmss = (ms: number) => {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${String(s).padStart(2, '0')}`
-}
+// Exportados (Brief S8): TrasladoExportable e InicioPiso los reusan tal cual — viven en transferFormat.
+export { fechaFmt, fmtQty, motivoLabel, sucursalLabel }
 
 export interface PendingTransferRequest {
   productId: string
@@ -38,7 +28,32 @@ export interface PendingTransferRequest {
   quantity: number
 }
 
-export function TransfersPage({ notify, session, initialRequest = null, onInitialRequestConsumed, onRegistrarDevolucion }: {
+type FiltroTraslados = 'todos' | 'solicitado' | 'transito' | 'cerrados'
+
+/** Lo que la bandeja del kit necesita de la página: traslados filtrados y las acciones de siempre. */
+export interface BandejaTraslados {
+  traslados: TransferRecord[]
+  total: number
+  estado: 'loading' | 'ready' | 'error'
+  seleccionado?: TransferRecord
+  seleccionar: (id: string) => void
+  query: string
+  setQuery: (value: string) => void
+  filtro: FiltroTraslados
+  setFiltro: (value: FiltroTraslados) => void
+  /** Reloj de la cuenta para revertir. */
+  ahora: number
+  error: string
+  ocupado: boolean
+  actualizar: () => void
+  /** undefined = este usuario no puede solicitar traslados. */
+  nuevo?: () => void
+  abrir: (transfer: TransferRecord) => void
+}
+
+export function TransfersPage({ notify, session, initialRequest = null, onInitialRequestConsumed, onRegistrarDevolucion, Bandeja, Editor = CreateTransferModal }: {
+  Bandeja?: ComponentType<{ bandeja: BandejaTraslados }>
+  Editor?: ComponentType<TransferFormProps>
   session?: AuthSession | null
   notify: (message: string) => void
   initialRequest?: PendingTransferRequest | null
@@ -181,6 +196,45 @@ export function TransfersPage({ notify, session, initialRequest = null, onInitia
     setSelected(t); setRelatedId(null); setError('')
   }
 
+  // Detalle y solicitud nueva: los mismos con las dos bandejas.
+  const modales = <>
+    {selected && (
+      <TransferDetailPanel
+        key={`${selected.id}:${selected.estado}:${selected.lines.map((l) => l.estado).join(',')}`}
+        transfer={selected}
+        session={session} busy={busy} error={error} relatedId={relatedId}
+        childrenTransfers={transfers.filter((t) => t.tandaDeId === selected.id)}
+        onClose={() => { if (!busy) { setSelected(null); setError(''); setRelatedId(null) } }}
+        onDispatch={(lines) => void runMutation(() => dispatchTransfer(selected, lines))}
+        onRevert={() => void runMutation(() => revertTransfer(selected))}
+        onRegistrarDevolucion={onRegistrarDevolucion ? () => void runMutation(() => registrarDevolucion(selected)) : undefined}
+        onReceive={(lines) => void runMutation(() => receiveTransfer(selected, lines))}
+        onRecover={() => void runMutation(() => recoverTransfer(selected))}
+        onRelated={(id) => void runMutation(() => openRelated(id))}
+      />
+    )}
+    {creating && (
+      <Editor
+        initialRequest={creationRequest}
+        session={session}
+        onClose={() => { setCreating(false); setCreationRequest(null) }}
+        onCreated={async () => { setCreating(false); setCreationRequest(null); await load(); notify('Solicitud de traslado creada') }}
+      />
+    )}
+  </>
+
+  if (Bandeja) return <>
+    <Bandeja bandeja={{
+      traslados: filteredTransfers, total: transfers.length, estado: status, seleccionado: ficha,
+      seleccionar: (id) => { const transfer = filteredTransfers.find((item) => item.id === id); if (transfer) seleccion.select(transfer) },
+      query, setQuery, filtro: filtroEstado, setFiltro: setFiltroEstado, ahora: now,
+      error: selected ? '' : error, ocupado: busy, actualizar: () => { setError(''); void load() },
+      nuevo: puedeSolicitarTraslado(session) ? () => setCreating(true) : undefined,
+      abrir: (transfer) => void openTransfer(transfer),
+    }} />
+    {modales}
+  </>
+
   return <FeatureShell className="transfers-workspace" eyebrow="LOGÍSTICA" title="Traslados" subtitle="Solicita mercadería y sigue el despacho y la recepción entre ubicaciones."
     action={<div className="traslado-toolbar seller-tray-hero">
       <button className="secondary-button" disabled={busy} onClick={() => { setError(''); void load() }}>Actualizar</button>
@@ -222,29 +276,7 @@ export function TransfersPage({ notify, session, initialRequest = null, onInitia
         </> : <p>Selecciona una solicitud para ver su recorrido.</p>}
       </SellerTrayPreview>
     </div>
-    {selected && (
-      <TransferDetailPanel
-        key={`${selected.id}:${selected.estado}:${selected.lines.map((l) => l.estado).join(',')}`}
-        transfer={selected}
-        session={session} busy={busy} error={error} relatedId={relatedId}
-        childrenTransfers={transfers.filter((t) => t.tandaDeId === selected.id)}
-        onClose={() => { if (!busy) { setSelected(null); setError(''); setRelatedId(null) } }}
-        onDispatch={(lines) => void runMutation(() => dispatchTransfer(selected, lines))}
-        onRevert={() => void runMutation(() => revertTransfer(selected))}
-        onRegistrarDevolucion={onRegistrarDevolucion ? () => void runMutation(() => registrarDevolucion(selected)) : undefined}
-        onReceive={(lines) => void runMutation(() => receiveTransfer(selected, lines))}
-        onRecover={() => void runMutation(() => recoverTransfer(selected))}
-        onRelated={(id) => void runMutation(() => openRelated(id))}
-      />
-    )}
-    {creating && (
-      <CreateTransferModal
-        initialRequest={creationRequest}
-        session={session}
-        onClose={() => { setCreating(false); setCreationRequest(null) }}
-        onCreated={async () => { setCreating(false); setCreationRequest(null); await load(); notify('Solicitud de traslado creada') }}
-      />
-    )}
+    {modales}
   </FeatureShell>
 }
 
@@ -255,8 +287,6 @@ function EstadoBadge({ estado }: { estado: TransferEstado }) {
   const label = estado === 'SOLICITADO' ? 'Por despachar' : estado === 'EN_TRANSITO' ? 'En tránsito' : estado === 'RECIBIDO' ? 'Recibido' : estado === 'RECHAZADO' ? 'Rechazado' : 'Cancelado'
   return <span className={`traslado-badge traslado-badge-${cls}`}>{label}</span>
 }
-
-const nombreSucursal = (id: number) => sucursalLabel[id] ?? `Sucursal ${id}`
 
 function TransferDetailPanel({ transfer, session, busy, error, relatedId, childrenTransfers, onClose, onDispatch, onRevert, onRegistrarDevolucion, onReceive, onRecover, onRelated }: {
   transfer: TransferRecord
@@ -359,97 +389,19 @@ function TransferDetailPanel({ transfer, session, busy, error, relatedId, childr
   </Modal>
 }
 
-function CreateTransferModal({ initialRequest, session, onClose, onCreated }: {
-  session?: AuthSession | null
-  initialRequest?: PendingTransferRequest | null
-  onClose: () => void
-  onCreated: () => void | Promise<void>
-}) {
-  const [motivo, setMotivo] = useState<TransferMotivo>(initialRequest ? 'VENTA_DIRECTA' : 'REPOSICION')
-  const [referencia, setReferencia] = useState('')
-  const [nota, setNota] = useState('')
-  const [lines, setLines] = useState<Array<{ productId: string; name: string; sku: string; presentacionId?: number; presentacionNombre?: string; quantity: number; nota?: string }>>(
-    initialRequest ? [{ productId: initialRequest.productId, name: initialRequest.productName, sku: initialRequest.productSku, quantity: initialRequest.quantity }] : []
-  )
-  const [productQuery, setProductQuery] = useState('')
-  const [productResults, setProductResults] = useState<Product[]>([])
-  const [presentationsByProduct, setPresentationsByProduct] = useState<Record<string, Array<{ id: number; nombre: string; factorUnidadBase: number; esBase: boolean }>>>({})
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [reverse, setReverse] = useState(false)
-  const origin = reverse ? 2 : 1
-  const destination = reverse ? 1 : 2
-
-  useEffect(() => {
-    if (!initialRequest) return
-    let alive = true
-    void listPresentations(Number(initialRequest.productId)).then((list) => {
-      if (!alive) return
-      setPresentationsByProduct((prev) => ({ ...prev, [initialRequest.productId]: list }))
-      const chosen = list.find((p) => p.esBase) ?? list[0]
-      if (chosen && !chosen.esBase) setLines((prev) => prev.map((l) => l.productId === initialRequest.productId ? { ...l, presentacionId: chosen.id, presentacionNombre: chosen.nombre } : l))
-    }).catch(() => { if (alive) setError('No se pudieron cargar las presentaciones. Reabre la solicitud para reintentar.') })
-    return () => { alive = false }
-  }, [initialRequest])
-
-  useEffect(() => {
-    let cancelled = false
-    const handle = setTimeout(() => {
-      if (!productQuery.trim()) { setProductResults([]); return }
-      void productRepository.search({ query: productQuery, active: true, page: { page: 1, pageSize: 20 } }).then((page) => { if (!cancelled) setProductResults(page.items) }).catch(() => { if (!cancelled) setError('No se pudo buscar productos. Reintenta.') })
-    }, 250)
-    return () => { cancelled = true; clearTimeout(handle) }
-  }, [productQuery])
-
-  const addProduct = (product: Product) => {
-    if (lines.some((line) => line.productId === String(product.id))) { setProductQuery(''); setProductResults([]); return }
-    setLines((prev) => [...prev, { productId: String(product.id), name: product.nombre, sku: product.sku, quantity: 1 }])
-    void listPresentations(product.id).then((list) => {
-      setPresentationsByProduct((prev) => ({ ...prev, [String(product.id)]: list }))
-      const chosen = list.find((p) => p.esBase) ?? list[0]
-      if (chosen && !chosen.esBase) updateLine(String(product.id), { presentacionId: chosen.id, presentacionNombre: chosen.nombre })
-    }).catch(() => setError('No se pudieron cargar las presentaciones. Vuelve a agregar el producto.'))
-    setProductQuery('')
-    setProductResults([])
-  }
-
-  const updateLine = (productId: string, patch: Partial<{ quantity: number; presentacionId?: number; presentacionNombre?: string; nota?: string }>) =>
-    setLines((prev) => prev.map((line) => (line.productId === productId ? { ...line, ...patch } : line)))
-
-  const removeLine = (productId: string) => setLines((prev) => prev.filter((line) => line.productId !== productId))
-
-  const valid = puedeSolicitarTraslado(session) && lines.length > 0 && lines.every((line) => Number.isFinite(line.quantity) && line.quantity > 0)
-
-  const submit = async () => {
-    if (!valid || saving) return
-    setSaving(true)
-    setError('')
-    try {
-      await transferService.create({
-        motivo,
-        referencia: referencia || undefined,
-        nota: nota || undefined,
-        sucursalOrigenId: origin,
-        sucursalDestinoId: destination,
-        lines: lines.map((line) => ({
-          productId: line.productId,
-          nota: line.nota,
-          ...(line.presentacionId != null ? { presentacionId: line.presentacionId, cantidadPresentacion: line.quantity } : { cantidadBase: line.quantity }),
-        })),
-      })
-      await onCreated()
-    } catch (e) {
-      setError(mensajeErrorTraslado(e, 'No se pudo crear la solicitud'))
-    } finally {
-      setSaving(false)
-    }
-  }
+function CreateTransferModal(props: TransferFormProps) {
+  const { onClose } = props
+  const {
+    motivo, changeMotivo, referencia, setReferencia, nota, setNota, reverse, setReverse, origin, destination,
+    lines, updateLine, addProduct, removeLine, choosePresentation, presentationsByProduct,
+    productQuery, setProductQuery, productResults, saving, error, valid, submit,
+  } = useTransferForm(props)
 
   return <Modal title="Nueva solicitud de traslado" subtitle={`${sucursalLabel[origin]} → ${sucursalLabel[destination]}`} onClose={() => { if (!saving) onClose() }} wide>
     <div className="modal-body form-grid">
       {error && <p role="alert" className="line-stock-error full">{error}</p>}
       <label>Dirección<select aria-label="Dirección del traslado" disabled={saving} value={reverse ? 'reverse' : 'forward'} onChange={(e) => setReverse(e.target.value === 'reverse')}><option value="forward">Almacén → Tienda</option><option value="reverse">Tienda → Almacén</option></select></label>
-      <label>Motivo<select value={motivo} disabled={saving} onChange={(e) => { setMotivo(e.target.value as TransferMotivo); if (e.target.value === 'DEVOLUCION') setReverse(true) }}><option value="VENTA_DIRECTA">Venta directa</option><option value="REPOSICION">Reposición</option><option value="DEVOLUCION">Devolución</option></select></label>
+      <label>Motivo<select value={motivo} disabled={saving} onChange={(e) => changeMotivo(e.target.value as TransferMotivo)}><option value="VENTA_DIRECTA">Venta directa</option><option value="REPOSICION">Reposición</option><option value="DEVOLUCION">Devolución</option></select></label>
       <label>Referencia (opcional)<input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Ej. TR-0005" /></label>
       <label className="full">Nota (opcional)<input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Motivo del traslado, notas para almacén..." /></label>
       <div className="full line-add-controls">
@@ -472,10 +424,7 @@ function CreateTransferModal({ initialRequest, session, onClose, onCreated }: {
                 <select
                   aria-label={`Presentación ${line.name}`}
                   value={line.presentacionId ?? presentations.find((p) => p.esBase)?.id ?? presentations[0]?.id}
-                  onChange={(e) => {
-                    const chosen = presentations.find((p) => p.id === Number(e.target.value))
-                    if (chosen) updateLine(line.productId, { presentacionId: chosen.esBase ? undefined : chosen.id, presentacionNombre: chosen.esBase ? undefined : chosen.nombre })
-                  }}
+                  onChange={(e) => choosePresentation(line.productId, Number(e.target.value))}
                 >
                   {presentations.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
                 </select>

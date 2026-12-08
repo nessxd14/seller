@@ -78,3 +78,6 @@
   .menuItem { flex: none; }
 }
 @media (max-width: 620px) { .sheetGrid { grid-template-columns: minmax(0, 1fr); } }
+.editorLine { display: grid; grid-template-columns: minmax(0, 1fr) 110px 150px 36px; align-items: center; gap: 8px; }
+.editorLine > span { display: grid; }
+.editorLine small { color: var(--sx-muted); font-size: 11px; }
