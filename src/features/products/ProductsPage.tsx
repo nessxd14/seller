@@ -1,5 +1,6 @@
 import { Boxes, ChevronLeft, ChevronRight, Info, LayoutGrid, Search, TrendingUp } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
+import { locationLabel } from './productStockLabels'
 import type { Product } from '../../types'
 import { productRepository, getStockByProduct, getStockBySucursalBatch } from '../../infrastructure/services'
 import type { StockByLocation } from '../../infrastructure/supabase/ProductRepository.supabase'
@@ -14,16 +15,6 @@ const PreciosTab = lazy(() => import('./PreciosTab').then((m) => ({ default: m.P
 
 const bs = (value: number) => `Bs ${value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-// sucursal_id (2=Tienda, 1=Almacén Central) is the meaningful business location; ubicacion_id
-// is a finer-grained bin within a sucursal (real ubicacion rows start at id 4, so a product's
-// stock is spread across several ubicacion rows per sucursal). Show both together so the
-// per-location breakdown is actually informative instead of a bare "Ubicación 27".
-const sucursalName = (sucursalId?: number) => sucursalId === 2 ? 'Tienda' : sucursalId === 1 ? 'Almacén Central' : undefined
-const locationLabel = (row: StockByLocation) => {
-  const sucursal = sucursalName(row.sucursalId)
-  return sucursal ? `${sucursal} · Ubicación ${row.ubicacionId}` : `Ubicación ${row.ubicacionId}`
-}
-
 const PAGE_SIZE = 50
 const canalesPrecio = [
   ['Retail', 'precioRetail'], ['Mayoreo', 'precioMayoreo'],
@@ -31,7 +22,33 @@ const canalesPrecio = [
 ] as const
 type Disponibilidad = Awaited<ReturnType<typeof getStockBySucursalBatch>>
 
-export function ProductsPage({ notify }: { notify: (message: string) => void }) {
+/** Lo que la bandeja del kit necesita de la página: la página de resultados, la ficha abierta y sus acciones. */
+export interface BandejaProductos {
+  productos: Product[]
+  /** Los que pasan el filtro de disponibilidad. */
+  visibles: Product[]
+  total: number
+  pagina: number
+  paginas: number
+  irAPagina: (pagina: number) => void
+  estado: 'loading' | 'ready' | 'error'
+  query: string
+  setQuery: (value: string) => void
+  /** Enter: busca sin esperar (lector de códigos de barras). */
+  buscarYa: () => void
+  filtroStock: string
+  setFiltroStock: (value: string) => void
+  /** undefined mientras se consulta la disponibilidad de esta página. */
+  consulta?: { datos?: Disponibilidad; error?: true }
+  reintentarDisponibilidad: () => void
+  ficha: Product | null
+  stock: { onHand: StockByLocation[]; saldoDisponible: number } | null
+  cargandoStock: boolean
+  abrir: (product: Product) => void
+  cerrarFicha: () => void
+}
+
+export function ProductsPage({ notify, Bandeja }: { notify: (message: string) => void; Bandeja?: ComponentType<{ bandeja: BandejaProductos }> }) {
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -90,6 +107,13 @@ export function ProductsPage({ notify }: { notify: (message: string) => void }) 
     setStockLoading(true)
     void getStockByProduct(product.id).then((result) => { if (stockRequestRef.current === requestId) setStock(result) }).catch(() => { if (stockRequestRef.current === requestId) notify('No se pudo cargar el stock') }).finally(() => { if (stockRequestRef.current === requestId) setStockLoading(false) })
   }
+
+  if (Bandeja) return <Bandeja bandeja={{
+    productos: products, visibles, total, pagina: page, paginas: totalPages, irAPagina: goToPage, estado: status,
+    query, setQuery, buscarYa: () => { setPage(1); void runSearch(query, 1) }, filtroStock, setFiltroStock,
+    consulta: consultaActual, reintentarDisponibilidad: () => { setConsultaDisponibilidad(undefined); setIntentoStock((n) => n + 1) },
+    ficha: selected, stock, cargandoStock: stockLoading, abrir: openProduct, cerrarFicha: () => setSelected(null),
+  }} />
 
   return <FeatureShell className="products-workspace" eyebrow="CATÁLOGO" title="Productos" subtitle="Compara precios por canal y consulta las existencias por ubicación.">
     <section className="productos-bandeja" aria-labelledby="productos-bandeja-titulo">
