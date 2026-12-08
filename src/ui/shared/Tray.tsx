@@ -74,15 +74,20 @@ export interface RecordRowProps {
   meta?: ReactNode
   selected?: boolean
   onSelect: () => void
+  /** Nombre accesible de la fila, si el texto visible no basta. */
+  label?: string
+  /** Botones propios de la fila, fuera del botón que la elige. */
+  actions?: ReactNode
 }
-export function RecordRow({ icon, tone, title, subtitle, value, meta, selected, onSelect }: RecordRowProps) {
+export function RecordRow({ icon, tone, title, subtitle, value, meta, selected, onSelect, label, actions }: RecordRowProps) {
   return (
-    <li>
-      <button type="button" className={s.record} aria-current={selected ? 'true' : undefined} onClick={onSelect}>
+    <li className={actions ? s.recordActions : undefined}>
+      <button type="button" className={s.record} aria-label={label} aria-current={selected ? 'true' : undefined} onClick={onSelect}>
         <Glyph icon={icon} tone={tone} size="sm" />
         <span className={s.recordText}><strong>{title}</strong>{subtitle && <small>{subtitle}</small>}</span>
         <span className={s.recordEnd}>{value && <strong className="sx-num">{value}</strong>}{meta}</span>
       </button>
+      {actions && <div>{actions}</div>}
     </li>
   )
 }

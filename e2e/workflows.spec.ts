@@ -116,10 +116,10 @@ test('convierte cotización, crea pedido y bloquea edición', async ({ page }) =
   await page.getByRole('button', { name: 'Convertir a pedido' }).click()
   await expect(titulo(page, 'Pedidos')).toBeVisible()
   await modulo(page, 'Cotizaciones').click()
-  const converted = page.locator('article').filter({ hasText: 'COT-2026-0042' })
+  const converted = page.getByRole('listitem').filter({ hasText: 'COT-2026-0042' })
   await expect(converted.getByText('Convertida')).toBeVisible()
   await expect(converted.getByRole('button', { name: /^Convertir/ })).toHaveCount(0)
-  await converted.getByRole('link', { name: /Ver cotización/ }).click()
+  await converted.getByRole('button', { name: /Ver cotización/ }).click()
   await expect(page.getByRole('dialog').getByRole('button', { name: /Convertir a pedido|Guardar/ })).toHaveCount(0)
 })
 
