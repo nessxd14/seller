@@ -58,6 +58,7 @@ vi.mock('../../features/borradores/BorradoresPage', () => ({ BorradoresPage: stu
 vi.mock('../../features/borradores/BorradoresPageKit', () => ({ BorradoresPageKit: stub('borradores') }))
 vi.mock('../../features/settings/ConfigPage', () => ({ ConfigPage: stub('config') }))
 vi.mock('../../features/reports/ReportsPage', () => ({ ReportsPage: stub('reports') }))
+vi.mock('../../features/reports/ReportsPageKit', () => ({ ReportsPageKit: stub('reports') }))
 vi.mock('../../features/comisiones/ComisionesPage', () => ({ ComisionesPage: stub('comisiones') }))
 vi.mock('../../features/auth/LoginScreen', () => ({ LoginScreen: stub('login') }))
 vi.mock('../../features/auth/AuthDevSelector', () => ({ AuthDevSelector: stub('dev') }))

@@ -231,7 +231,14 @@ export function DataTable<T>({ columns, rows, rowKey, label }: { columns: DataCo
     </div>
   )
 }
-export function TextLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+export function TextLink({ children, onClick, href, label }: { children: ReactNode; onClick: () => void; /** Enlace real: Ctrl+clic abre otra pestaña. */ href?: string; label?: string }) {
+  if (href) {
+    return <a className={s.link} href={href} aria-label={label} onClick={(e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      onClick()
+    }}>{children}</a>
+  }
   return <button type="button" className={s.link} onClick={onClick}>{children}</button>
 }
 export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
