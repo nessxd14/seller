@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Boxes, Clock3, Download, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '../shell/PageHeader'
 import { Surface } from '../primitives/Display'
@@ -15,7 +16,12 @@ export const REPORT_TABS: Array<{ key: ReportTab; label: string }> = [
 
 export interface ReportChart { title: string; kind: 'columns' | 'ranks'; items: Array<{ label: string; value: number }>; format: (n: number) => string }
 export interface ReportKpi { icon: LucideIcon; label: string; value: string; note?: string }
-export interface ReportTable<T> { title: string; columns: DataColumn<T>[]; rows: T[]; rowKey: (row: T) => string; total: number; page: number; pages: number; onPage: (p: number) => void }
+export interface ReportTable<T> { title: string; columns: DataColumn<T>[]; rows: T[]; rowKey: (row: T) => string; total: number; page: number; pages: number; onPage: (p: number) => void
+  /** Reemplaza el «N registros» de la cabecera (vacío lo oculta). */
+  count?: string
+  /** Si se pasa, reemplaza la tabla (cargando, error, sin datos). */
+  empty?: ReactNode
+}
 
 export interface ReportesViewProps<T> {
   tab: ReportTab
@@ -26,6 +32,9 @@ export interface ReportesViewProps<T> {
   charts: ReportChart[]
   table: ReportTable<T>
   onExport: () => void
+  exportDisabled?: boolean
+  /** Aviso sobre el reporte visible. */
+  notice?: ReactNode
 }
 
 /** Reportes: pestañas, rango, KPIs (el primero oscuro), gráficos y tabla paginada. */
@@ -33,7 +42,7 @@ export function ReportesView<T>(p: ReportesViewProps<T>) {
   return (
     <>
       <PageHeader title="Reportes" description="Consulta resultados de ventas, caja, cotizaciones e inventario."
-        actions={<Button variant="primary" size="lg" icon={Download} onClick={p.onExport}>Exportar CSV</Button>} />
+        actions={<Button variant="primary" size="lg" icon={Download} onClick={p.onExport} disabled={p.exportDisabled}>Exportar CSV</Button>} />
       <Surface className={s.reportTop}>
         <Segmented label="Tipo de reporte" value={p.tab} onChange={p.onTab} items={REPORT_TABS} />
         {p.range ? (
@@ -46,7 +55,8 @@ export function ReportesView<T>(p: ReportesViewProps<T>) {
           </div>
         ) : <span className={s.range}><Boxes aria-hidden />Existencias al momento de la consulta</span>}
       </Surface>
-      <KpiRow columns={p.kpis.length}>{p.kpis.map((k, i) => <Kpi key={k.label} dark={i === 0} icon={k.icon} label={k.label} value={k.value} note={k.note} />)}</KpiRow>
+      {p.kpis.length > 0 && <KpiRow columns={p.kpis.length}>{p.kpis.map((k, i) => <Kpi key={k.label} dark={i === 0} icon={k.icon} label={k.label} value={k.value} note={k.note} />)}</KpiRow>}
+      {p.notice}
       {p.charts.length > 0 && (
         <div className={cx(s.charts, p.charts.length === 1 && s.chartsOne, p.charts.every((c) => c.kind === 'ranks') && s.chartsEven)}>
           {p.charts.map((c) => (
@@ -59,9 +69,9 @@ export function ReportesView<T>(p: ReportesViewProps<T>) {
       )}
       <Surface aria-label={p.table.title}>
         <header className={s.chartHead} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <h2>{p.table.title}</h2><small>{plural(p.table.total, 'registro')}</small>
+          <h2>{p.table.title}</h2><small role="status">{p.table.count ?? plural(p.table.total, 'registro')}</small>
         </header>
-        <DataTable label={p.table.title} columns={p.table.columns} rows={p.table.rows} rowKey={p.table.rowKey} />
+        {p.table.empty ?? <DataTable label={p.table.title} columns={p.table.columns} rows={p.table.rows} rowKey={p.table.rowKey} />}
         {p.table.pages > 1 ? <Pager page={p.table.page} pages={p.table.pages} onPage={p.table.onPage} /> : <div style={{ height: 12 }} />}
       </Surface>
     </>

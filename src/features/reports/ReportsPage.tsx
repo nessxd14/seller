@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { BarChart3, ChevronLeft, ChevronRight, Download, ReceiptText, ShoppingBag, WalletCards } from 'lucide-react'
 import { reportsService } from '../../infrastructure/services'
 import type {
@@ -15,7 +15,37 @@ import { ventaPath } from '../../router/appRoute'
 import { RowLink } from '../../router/RowLink'
 import { SaleDetailModal } from './SaleDetailModal'
 
-type ReportKind = 'ventas' | 'productos' | 'caja' | 'cotizaciones' | 'reorden' | 'valuacion'
+export type ReportKind = 'ventas' | 'productos' | 'caja' | 'cotizaciones' | 'reorden' | 'valuacion'
+
+export type FilasReportes =
+  | { kind: 'ventas'; items: VentaRow[] }
+  | { kind: 'productos'; items: ProductoVendidoRow[] }
+  | { kind: 'caja'; items: CajaReportRow[] }
+  | { kind: 'cotizaciones'; items: CotizacionReportRow[] }
+  | { kind: 'reorden'; items: ReordenRow[] }
+  | { kind: 'valuacion'; items: ValuacionRow[] }
+
+/** Lo que otra presentación necesita para dibujar los reportes sin repetir su lógica. */
+export interface BandejaReportes {
+  kind: ReportKind
+  setKind: (kind: ReportKind) => void
+  titulo: string
+  desde: string
+  hasta: string
+  setDesde: (value: string) => void
+  setHasta: (value: string) => void
+  tienePeriodo: boolean
+  rangoInvalido: boolean
+  estado: 'loading' | 'ready' | 'error'
+  resumen: ReportSummary | null
+  filas: FilasReportes
+  total: number
+  pagina: number
+  paginas: number
+  irAPagina: (page: number) => void
+  exportar: () => void
+  puedeExportar: boolean
+}
 
 const REPORT_LABELS: Record<ReportKind, string> = {
   ventas: 'Ventas',
@@ -42,7 +72,7 @@ const firstOfMonthIso = () => { const now = new Date(); return new Date(now.getF
 const bs = (cents: number) => formatMoney(money(cents))
 const fecha = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('es-BO')
 
-export function ReportsPage({ notify }: { notify: (message: string) => void }) {
+export function ReportsPage({ notify, Bandeja }: { notify: (message: string) => void; Bandeja?: ComponentType<{ bandeja: BandejaReportes }> }) {
   const [kind, setKind] = useState<ReportKind>('ventas')
   const [from, setFrom] = useState(firstOfMonthIso())
   const [to, setTo] = useState(hoyLocal())
@@ -142,8 +172,27 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
   const totalPages = Math.max(1, Math.ceil(currentTotal / PAGE_SIZE))
   const hasRows = kind === 'ventas' ? ventas.items.length : kind === 'productos' ? productos.items.length : kind === 'caja' ? caja.items.length : kind === 'cotizaciones' ? cotizaciones.items.length : kind === 'reorden' ? reorden.items.length : valuacion.items.length
 
+  const puedeExportar = Boolean(hasRows) && !rangoInvalido && status === 'ready'
+  const detalle = ventaAbierta && <SaleDetailModal id={ventaAbierta} onClose={() => navigate('/')} />
+
+  if (Bandeja) {
+    const filas: FilasReportes = kind === 'ventas' ? { kind, items: ventas.items }
+      : kind === 'productos' ? { kind, items: productos.items }
+        : kind === 'caja' ? { kind, items: caja.items }
+          : kind === 'cotizaciones' ? { kind, items: cotizaciones.items }
+            : kind === 'reorden' ? { kind, items: reorden.items }
+              : { kind, items: valuacion.items }
+    return <>
+      <Bandeja bandeja={{
+        kind, setKind, titulo: REPORT_LABELS[kind], desde: from, hasta: to, setDesde: setFrom, setHasta: setTo, tienePeriodo, rangoInvalido,
+        estado: status, resumen: summary, filas, total: currentTotal, pagina: page, paginas: totalPages, irAPagina: setPage, exportar: exportCsv, puedeExportar,
+      }} />
+      {detalle}
+    </>
+  }
+
   return <FeatureShell className="reports-workspace" eyebrow="ANALÍTICA" title="Reportes" subtitle="Ventas, productos, caja, cotizaciones e inventario"
-    action={<button className="secondary-button" onClick={exportCsv} disabled={!hasRows || rangoInvalido || status !== 'ready'}><Download size={14} /> Exportar CSV</button>}>
+    action={<button className="secondary-button" onClick={exportCsv} disabled={!puedeExportar}><Download size={14} /> Exportar CSV</button>}>
     <section className="seller-report-filters" aria-label="Filtros del reporte">
       <SellerTrayOptions label="Tipo de reporte" value={kind}
         options={(Object.keys(REPORT_LABELS) as ReportKind[]).map((key) => [key, REPORT_LABELS[key]])} onChange={setKind} />
@@ -191,6 +240,6 @@ export function ReportsPage({ notify }: { notify: (message: string) => void }) {
       <div className="pagination-bar"><span>Página {page} de {totalPages}</span><button aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}><ChevronLeft size={14} /></button><button aria-label="Página siguiente" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}><ChevronRight size={14} /></button></div>
     </>}
     </SellerTray>
-    {ventaAbierta && <SaleDetailModal id={ventaAbierta} onClose={() => navigate('/')} />}
+    {detalle}
   </FeatureShell>
 }
