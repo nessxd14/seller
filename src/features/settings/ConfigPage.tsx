@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Printer, RefreshCw, Search, ShieldCheck, Store, User } from 'lucide-react'
 import { configService } from '../../infrastructure/services'
 import { loadEmpresaConfig } from '../../config/empresaStore'
@@ -10,7 +10,7 @@ import { featureFlags } from '../../config/featureFlags'
 import { pendienteSyncHermesRepository, type PendienteSyncHermes } from '../../infrastructure/supabase/PendienteSyncHermesRepository'
 import { pendienteSyncHermesPagoRepository, type PendienteSyncHermesPago } from '../../infrastructure/supabase/PendienteSyncHermesPagoRepository'
 import { registrarCargoSaldo, registrarPago } from '../../infrastructure/hermes/client'
-import { uploadDocumentoEmpresa, getDocumentoEmpresaSignedUrl } from '../../infrastructure/supabase/DocumentosEmpresaStorage'
+import { useImageUpload, type ImageUploadOptions } from './useImageUpload'
 
 const emptyEmpresa: EmpresaConfig = { razonSocial: '', nit: '', direccion: '', ciudad: '', telefono: '', email: '', pieDocumento: '', selloUrl: '', firmaUrl: '', firmaNombre: '', firmaCargo: '' }
 const moneyBs = (value: number) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -23,9 +23,38 @@ const sections = [
   { id: 'hermes', label: 'Sincronización Hermes', icon: RefreshCw },
 ] as const
 
-type SettingsSection = (typeof sections)[number]['id']
+export type SettingsSection = (typeof sections)[number]['id']
 
-export function ConfigPage({ notify, canEdit }: { notify: (message: string) => void; canEdit: boolean }) {
+/** Lo que otra presentación necesita para dibujar la configuración sin repetir su lógica. */
+export interface BandejaConfig {
+  canEdit: boolean
+  notify: (message: string) => void
+  secciones: SettingsSection[]
+  section: SettingsSection
+  setSection: (section: SettingsSection) => void
+  empresa: EmpresaConfig
+  setEmpresa: (empresa: EmpresaConfig) => void
+  empresaStatus: 'loading' | 'ready' | 'error'
+  saving: boolean
+  guardar: () => void
+  /** El sello y la firma viven en Supabase Storage. */
+  conFirma: boolean
+  usuarios: UserSummary[]
+  totalUsuarios: number
+  usersStatus: 'loading' | 'ready' | 'error'
+  userQuery: string
+  setUserQuery: (value: string) => void
+  sucursales: SucursalSummary[]
+  cajas: CajaSummary[]
+  printFormat: PrintFormat
+  changeFormat: (value: PrintFormat) => void
+  docPrintFormat: DocPrintFormat
+  changeDocFormat: (value: DocPrintFormat) => void
+  /** Colas de reintento con Hermes, solo en la sección correspondiente. */
+  sync: ReactNode
+}
+
+export function ConfigPage({ notify, canEdit, Bandeja }: { notify: (message: string) => void; canEdit: boolean; Bandeja?: ComponentType<{ bandeja: BandejaConfig }> }) {
   const [section, setSection] = useState<SettingsSection>('empresa')
   const [userQuery, setUserQuery] = useState('')
   const [empresa, setEmpresa] = useState<EmpresaConfig>(emptyEmpresa)
@@ -69,11 +98,27 @@ export function ConfigPage({ notify, canEdit }: { notify: (message: string) => v
   const normalizedQuery = userQuery.trim().toLocaleLowerCase('es')
   const visibleUsers = users.filter((user) => [user.nombre, user.email, user.rol]
     .some((value) => value?.toLocaleLowerCase('es').includes(normalizedQuery)))
+  const visibleSections = sections.filter(({ id }) => id !== 'hermes' || featureFlags.supabase)
+  const sync = section === 'hermes' && featureFlags.supabase && <>
+    <HermesSyncSection notify={notify} canEdit={canEdit} />
+    <HermesPagosSyncSection notify={notify} canEdit={canEdit} />
+  </>
+
+  if (Bandeja) {
+    return <Bandeja bandeja={{
+      canEdit, notify, secciones: visibleSections.map(({ id }) => id), section, setSection,
+      empresa, setEmpresa, empresaStatus, saving,
+      guardar: () => { if (canEdit && !saving && empresa.razonSocial.trim()) void saveEmpresa() },
+      conFirma: featureFlags.supabase,
+      usuarios: visibleUsers, totalUsuarios: users.length, usersStatus, userQuery, setUserQuery,
+      sucursales, cajas, printFormat, changeFormat, docPrintFormat, changeDocFormat, sync,
+    }} />
+  }
 
   return <FeatureShell className="settings-workspace" eyebrow="SISTEMA" title="Configuración" subtitle="Datos de la empresa, usuarios y preferencias de impresión">
     <div className="seller-settings-layout">
       <nav className="seller-settings-nav" aria-label="Secciones de configuración">
-        {sections.filter(({ id }) => id !== 'hermes' || featureFlags.supabase).map(({ id, label, icon: Icon }) => <button
+        {visibleSections.map(({ id, label, icon: Icon }) => <button
           type="button" key={id} aria-current={section === id ? 'true' : undefined} onClick={() => setSection(id)}
         ><Icon size={17} aria-hidden="true" />{label}</button>)}
       </nav>
@@ -163,10 +208,7 @@ export function ConfigPage({ notify, canEdit }: { notify: (message: string) => v
           </section>
           {empresaStatus === 'ready' && <CompanyPreview empresa={empresa} format={printFormat} />}
         </div>}
-        {section === 'hermes' && featureFlags.supabase && <>
-          <HermesSyncSection notify={notify} canEdit={canEdit} />
-          <HermesPagosSyncSection notify={notify} canEdit={canEdit} />
-        </>}
+        {sync}
       </div>
     </div>
   </FeatureShell>
@@ -290,28 +332,9 @@ function HermesPagosSyncSection({ notify, canEdit }: { notify: (message: string)
   </section>
 }
 
-// Brief S11 Bloque A: sube al bucket `documentos-empresa` (privado, escritura solo admin,
-// ver política RLS) y devuelve la ruta del objeto — el llamador la guarda con
-// saveEmpresaConfig en el siguiente "Guardar cambios", no acá (subir no es lo mismo que
-// confirmar). La ruta no sirve para <img src>, así que la vista previa resuelve su propia
-// URL firmada localmente.
-function ImageUploadField({ label, hint, url, disabled, onUploaded, notify }: { label: string; hint: string; url: string; disabled: boolean; onUploaded: (url: string) => void; notify: (message: string) => void }) {
-  const [uploading, setUploading] = useState(false)
-  const [previewUrl, setPreviewUrl] = useState('')
-  useEffect(() => { void getDocumentoEmpresaSignedUrl(url).then(setPreviewUrl) }, [url])
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
-    setUploading(true)
-    try {
-      const uploaded = await uploadDocumentoEmpresa(file, label === 'Sello' ? 'sello' : 'firma')
-      onUploaded(uploaded)
-      notify(`${label} actualizado — guardá los cambios para confirmar`)
-    } catch {
-      notify(`No se pudo subir ${label.toLowerCase()}`)
-    } finally {
-      setUploading(false)
-    }
-  }
+function ImageUploadField({ hint, disabled, ...options }: ImageUploadOptions & { hint: string; disabled: boolean }) {
+  const { label } = options
+  const { uploading, previewUrl, onFile } = useImageUpload(options)
   return <label className="full image-upload-field">
     {label}
     <div className="image-upload-row">
