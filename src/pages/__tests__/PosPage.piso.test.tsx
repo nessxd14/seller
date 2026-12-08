@@ -60,6 +60,7 @@ vi.mock('../../features/venta-directa/VentaDirectaPageKit', () => ({ VentaDirect
 vi.mock('../../features/borradores/BorradoresPage', () => ({ BorradoresPage: stub('borradores') }))
 vi.mock('../../features/borradores/BorradoresPageKit', () => ({ BorradoresPageKit: stub('borradores') }))
 vi.mock('../../features/settings/ConfigPage', () => ({ ConfigPage: stub('config') }))
+vi.mock('../../features/settings/ConfigPageKit', () => ({ ConfigPageKit: stub('config') }))
 vi.mock('../../features/reports/ReportsPage', () => ({ ReportsPage: stub('reports') }))
 vi.mock('../../features/reports/ReportsPageKit', () => ({ ReportsPageKit: stub('reports') }))
 vi.mock('../../features/comisiones/ComisionesPage', () => ({ ComisionesPage: stub('comisiones') }))
