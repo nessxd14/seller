@@ -51,6 +51,7 @@ vi.mock('../../features/products/ProductsPageKit', () => ({ ProductsPageKit: stu
 vi.mock('../../features/inventory/InventoryPage', () => ({ InventoryPage: stub('inventory') }))
 vi.mock('../../features/inventory/InventoryPageKit', () => ({ InventoryPageKit: stub('inventory') }))
 vi.mock('../../features/transfers/TransfersPage', () => ({ TransfersPage: stub('transfers') }))
+vi.mock('../../features/transfers/TransfersPageKit', () => ({ TransfersPageKit: stub('transfers') }))
 vi.mock('../../features/venta-directa/VentaDirectaPage', () => ({ VentaDirectaPage: stub('vtd') }))
 vi.mock('../../features/venta-directa/VentaDirectaPageKit', () => ({ VentaDirectaPageKit: stub('vtd') }))
 vi.mock('../../features/borradores/BorradoresPage', () => ({ BorradoresPage: stub('borradores') }))

@@ -51,8 +51,12 @@ export interface TransferRecord {
   status: TransferStatus
   /** «Entregar en recepción de Tienda.» */
   note?: string
-  lines: Array<{ key: string; name: string; sku: string; requested: number; atOrigin: number }>
+  /** Número visible, si `id` es interno. */
+  number?: string
+  statusLabel?: string
+  lines: Array<{ key: string; name: string; sku: string; requested: number; /** Sin dato, no se muestra. */ atOrigin?: number; requestedLabel?: string }>
   timeline: Array<{ label: string; at: string }>
+  footnotes?: string[]
 }
 
 export interface ReportSaleRow { id: string; date: string; seller: string; customer: string; method: string; discount: number; total: number }
