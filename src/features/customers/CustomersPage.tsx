@@ -1,5 +1,7 @@
 import { Building2, Pencil, Phone, Plus, Receipt, Trash2, UserRound, UsersRound } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { customerTypeLabel, estadoCuenta, usualChannelLabel, type ConsultaSaldos } from './customerEstado'
+import { useCustomerEditor, type CustomerEditorProps } from './useCustomerEditor'
 import type { CustomerRecord } from '../../application/shared/models'
 import { authSessionProvider, customerService } from '../../infrastructure/services'
 import { formatMoney, money } from '../../domain/common/money'
@@ -9,19 +11,12 @@ import { useTraySelection } from '../shared/useTraySelection'
 import { Modal } from '../../components/Modal'
 import { SaldoBadge } from '../../components/SaldoBadge'
 import { NumberField } from '../../components/NumberField'
-import { consultarSaldos, verificarClienteEnHermes, type SaldoClienteLote } from '../../infrastructure/hermes/client'
+import { consultarSaldos, verificarClienteEnHermes } from '../../infrastructure/hermes/client'
 import { featureFlags } from '../../config/featureFlags'
 import { eliminarCliente, puedeEliminarseCliente } from '../../infrastructure/supabase/CustomerAdmin.supabase'
 import { decidirEliminacionCliente as decidirEliminacionClientePura, type DeleteClienteDecision as DeleteClienteDecisionPura } from '../../domain/customers/deletionDecision'
 import { coincideBusqueda } from '../../domain/customers/textSearch'
-import { requiereConfirmacion } from '../../domain/customers/duplicateWarning'
-import { customerRepository } from '../../infrastructure/supabase/CustomerRepository.supabase'
-import type { ClienteSimilar } from '../../infrastructure/supabase/CustomerSimilarity.supabase'
 import { DuplicateCustomerPanel } from '../../components/DuplicateCustomerPanel'
-
-const customerTypeLabel: Record<CustomerRecord['type'], string> = { retail: 'Minorista', wholesale: 'Mayorista', institutional: 'Institución / Gobierno', corporate: 'Corporativo' }
-
-const usualChannelLabel: Record<string, string> = { retail: 'Retail', mayoreo: 'Mayoreo', institucional: 'Institucional', corporativo: 'Corporativo' }
 
 // Brief S11 Bloque B4: puede_eliminarse_cliente (lado Cation) -> verificar Hermes ->
 // eliminar_cliente. Orden estricto, no se puede saltear — si el puente de Hermes falla o
@@ -57,25 +52,32 @@ function DeleteClienteModal({ customerName, decision, onClose, onConfirm }: { cu
   </Modal>
 }
 
-type ConsultaSaldos = { mapa: Map<number, SaldoClienteLote> | null } | null
-
 function EstadoCuenta({ customer, saldos }: { customer: CustomerRecord; saldos: ConsultaSaldos }) {
-  const saldo = saldos?.mapa?.get(Number(customer.id))
-  let etiqueta = 'Al día'
-  let tono = 'green'
-  if (featureFlags.supabase && (customer.type === 'retail' || !saldo)) {
-    etiqueta = customer.type === 'retail' ? 'Seguimiento en Seller' : !saldos ? 'Consultando' : !saldos.mapa ? 'No disponible' : 'Sin cuenta'
-    tono = 'neutral'
-  } else {
-    const monto = featureFlags.supabase ? saldo?.saldoProvisional ?? 0 : customer.pendingBalanceCents ?? 0
-    if (monto > 0) { etiqueta = 'Pendiente'; tono = 'amber' }
-    if (monto < 0) { etiqueta = 'Saldo a favor'; tono = 'green' }
-    if (monto === 0 && saldo && saldo.saldoConfirmado !== saldo.saldoProvisional) { etiqueta = 'En revisión'; tono = 'blue' }
-  }
+  const { etiqueta, tono } = estadoCuenta(customer, saldos, featureFlags.supabase)
   return <span className="seller-tray-state" data-tone={tono}>{etiqueta}</span>
 }
 
-export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (message: string) => void; onVerHistorialPagos?: (customer: CustomerRecord) => void }) {
+/** Lo que la bandeja del kit necesita de la página: clientes filtrados, saldos y las acciones de siempre. */
+export interface BandejaClientes {
+  clientes: CustomerRecord[]
+  total: number
+  estado: 'loading' | 'ready' | 'error'
+  reintentar: () => void
+  saldos: ConsultaSaldos
+  seleccionado?: CustomerRecord
+  seleccionar: (id: string) => void
+  query: string
+  setQuery: (value: string) => void
+  tipo: string
+  setTipo: (value: string) => void
+  nuevo: () => void
+  editar: (customer: CustomerRecord) => void
+  /** undefined = no se puede eliminar en este modo. */
+  eliminar?: (customer: CustomerRecord) => void
+  verHistorialPagos?: (customer: CustomerRecord) => void
+}
+
+export function CustomersPage({ notify, onVerHistorialPagos, Bandeja, Editor = CustomerEditor }: { notify: (message: string) => void; onVerHistorialPagos?: (customer: CustomerRecord) => void; Bandeja?: ComponentType<{ bandeja: BandejaClientes }>; Editor?: ComponentType<CustomerEditorProps> }) {
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -135,6 +137,31 @@ export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (messag
   }
   const saldoBase = featureFlags.supabase ? selectedSaldo?.saldoConfirmado : selected?.pendingBalanceCents
   const saldoCentavos = saldoBase == null ? undefined : featureFlags.supabase ? Math.round(saldoBase * 100) : saldoBase
+  // Formulario y eliminación: los mismos con las dos bandejas.
+  const modales = <>
+    {editing && <Editor customer={editing} isNew={editingIsNew} onClose={() => setEditing(null)} onSave={save} onGoToCustomer={(c) => {
+      setEditing(null)
+      setQuery('')
+      setTypeFilter('')
+      setCustomers((current) => current.some(({ id }) => id === c.id) ? current : [...current, c])
+      seleccion.select(c)
+    }} />}
+    {deleteTarget && <DeleteClienteModal customerName={deleteTarget.name} decision={deleteDecision} onClose={() => setDeleteTarget(null)} onConfirm={confirmDeleteCustomer} />}
+  </>
+
+  if (Bandeja) return <>
+    <Bandeja bandeja={{
+      clientes: filtered, total: customers.length, estado: status, reintentar: () => { setStatus('loading'); void load() },
+      saldos, seleccionado: selected,
+      seleccionar: (id) => { const customer = filtered.find((item) => item.id === id); if (customer) seleccion.select(customer) },
+      query, setQuery, tipo: typeFilter, setTipo: setTypeFilter, nuevo: create,
+      editar: (customer) => { setEditingIsNew(false); setEditing(customer) },
+      eliminar: featureFlags.supabase ? (customer) => void openDeleteCheck(customer) : undefined,
+      verHistorialPagos: onVerHistorialPagos,
+    }} />
+    {modales}
+  </>
+
   return <FeatureShell className="customers-page" eyebrow="RELACIONES COMERCIALES" title="Clientes"
     subtitle="Consulta sus documentos, datos de contacto y estado de cuenta."
     action={<div className="seller-tray-hero"><button className="primary-button" onClick={create}><Plus /> Nuevo cliente</button></div>}>
@@ -190,64 +217,13 @@ export function CustomersPage({ notify, onVerHistorialPagos }: { notify: (messag
         </> : <p>Selecciona un cliente para ver su ficha.</p>}
       </SellerTrayPreview>
     </div>
-    {editing && <CustomerEditor customer={editing} isNew={editingIsNew} onClose={() => setEditing(null)} onSave={save} onGoToCustomer={(c) => {
-      setEditing(null)
-      setQuery('')
-      setTypeFilter('')
-      setCustomers((current) => current.some(({ id }) => id === c.id) ? current : [...current, c])
-      seleccion.select(c)
-    }} />}
-    {deleteTarget && <DeleteClienteModal customerName={deleteTarget.name} decision={deleteDecision} onClose={() => setDeleteTarget(null)} onConfirm={confirmDeleteCustomer} />}
+    {modales}
   </FeatureShell>
 }
 
-// Brief T2 Tarea 1: 23505 (unique_violation) de uq_cliente_documento — buscar cuál es el
-// cliente que ya tiene ese documento para poder linkearlo, en vez de mostrar el error
-// crudo de Postgres.
-async function buscarClientePorDocumento(documento: string, excludeId: string): Promise<CustomerRecord | null> {
-  const doc = documento.trim()
-  if (!doc) return null
-  const candidatos = await customerService.list({ query: doc, page: { page: 1, pageSize: 5 } })
-  return candidatos.find((c) => c.id !== excludeId && c.document.trim().toUpperCase() === doc.toUpperCase()) ?? null
-}
-
-function CustomerEditor({ customer, isNew, onClose, onSave, onGoToCustomer }: { customer: CustomerRecord; isNew: boolean; onClose: () => void; onSave: (value: CustomerRecord) => void | Promise<void>; onGoToCustomer: (customer: CustomerRecord) => void }) {
-  const [value, setValue] = useState(customer)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [duplicado, setDuplicado] = useState<CustomerRecord | null>(null)
-  const [candidatosSimilares, setCandidatosSimilares] = useState<ClienteSimilar[]>([])
-  const documentoFaltante = !value.document.trim()
-  const requiereNit = value.type === 'institutional'
-  const requiereTope = value.type === 'institutional' || value.type === 'corporate'
-
-  const usarCandidato = async (candidate: ClienteSimilar) => {
-    const full = await customerRepository.getById(String(candidate.id))
-    onGoToCustomer(full ?? { ...value, id: String(candidate.id), name: candidate.nombre, document: candidate.documento ?? '', businessName: candidate.razonSocial ?? undefined })
-  }
-
-  const submit = async () => {
-    if (saving || !value.name.trim()) return
-    if (requiereNit && documentoFaltante) { setError('El NIT es obligatorio para una institución.'); return }
-    if (isNew && requiereConfirmacion(candidatosSimilares) && !confirm('Se encontraron clientes parecidos. ¿Crear uno nuevo de todos modos?')) return
-    setSaving(true)
-    setError('')
-    setDuplicado(null)
-    try {
-      await onSave({ ...value, name: value.name.trim(), document: value.document.trim() })
-    } catch (err) {
-      const pgError = err as { code?: string; message?: string }
-      if (pgError?.code === '23505') {
-        const existing = await buscarClientePorDocumento(value.document, value.id)
-        setDuplicado(existing)
-        setError('Ya existe un cliente con ese documento')
-      } else {
-        setError(err instanceof Error ? err.message : 'No se pudo guardar el cliente')
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
+function CustomerEditor(props: CustomerEditorProps) {
+  const { isNew, onClose, onGoToCustomer } = props
+  const { value, setValue, saving, error, duplicado, documentoFaltante, requiereNit, requiereTope, setCandidatosSimilares, usarCandidato, submit } = useCustomerEditor(props)
 
   return <Modal title={isNew ? 'Nuevo cliente' : 'Editar cliente'} subtitle="Completa sus datos para agilizar cotizaciones, pedidos y ventas." className="commercial-modal customer-modal" onClose={() => { if (!saving) onClose() }} wide><form id="customer-editor" className="modal-body customer-editor" onSubmit={(e) => { e.preventDefault(); void submit() }}>
     <section className="commercial-section"><div className="commercial-section-heading"><span className="section-icon"><UserRound /></span><div><h3>Identificación</h3><p>{requiereNit ? 'El nombre y el NIT son obligatorios para instituciones.' : 'El nombre es obligatorio. Puedes completar el documento después.'}</p></div><span className="section-step">01</span></div><div className="form-grid">

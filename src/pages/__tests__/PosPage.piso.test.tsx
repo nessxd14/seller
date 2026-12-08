@@ -45,6 +45,7 @@ vi.mock('../../features/quotations/QuotationsPageKit', () => ({ QuotationsPageKi
 vi.mock('../../features/orders/OrdersPage', () => ({ OrdersPage: stub('orders') }))
 vi.mock('../../features/orders/OrdersPageKit', () => ({ OrdersPageKit: stub('orders') }))
 vi.mock('../../features/customers/CustomersPage', () => ({ CustomersPage: stub('customers') }))
+vi.mock('../../features/customers/CustomersPageKit', () => ({ CustomersPageKit: stub('customers') }))
 vi.mock('../../features/cash/CashPage', () => ({ CashPage: stub('cash') }))
 vi.mock('../../features/suspended-sales/SuspendedSalesPage', () => ({ SuspendedSalesPage: stub('suspended') }))
 vi.mock('../../features/suspended-sales/SuspendedSalesPageKit', () => ({ SuspendedSalesPageKit: stub('suspended') }))

@@ -51,8 +51,32 @@ export interface CustomerRecord {
   credit: number
   openOrders: number
   status: { label: string; tone: Tone }
+  /** Reemplaza el «tipo · condición» bajo el nombre de la ficha. */
+  summary?: string
+  /** Reemplaza los datos estándar de la ficha. */
+  facts?: Array<[string, string]>
+  /** Reemplaza los saldos cuando no se pueden mostrar. */
+  accountMessage?: string
+  /** Rótulos de «saldo pendiente» y «saldo a favor». */
+  balanceLabels?: [string, string]
+  accountNotes?: string[]
 }
-
+/** Todos los datos editables de un cliente. Los montos van en centavos. */
+export interface CustomerEditorValue {
+  type: CustomerType
+  name: string
+  businessName: string
+  document: string
+  phone: string
+  email: string
+  city: string
+  address: string
+  usualChannel: string
+  paymentTerms: string
+  creditLimitCents?: number
+  /** undefined = sin tope. */
+  ceilingCents?: number
+}
 export interface CustomerFormValue {
   type: CustomerType
   name: string

@@ -29,7 +29,7 @@
 .account dt { color: var(--sx-muted); font-size: 11px; }
 .account dd { font-size: 16px; font-weight: 800; }
 .account small { font-size: 11px; }
-.fichaActions { display: flex; justify-content: end; }
+.fichaActions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
 @media (max-width: 1020px) {
   .editor { grid-template-columns: minmax(0, 1fr); }
   .summary { position: static; }

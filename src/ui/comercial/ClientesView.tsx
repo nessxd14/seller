@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Check, FilePenLine, FileText, Landmark, Plus, Users, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Check, FilePenLine, FileText, Landmark, Plus, Receipt, Trash2, Users, X } from 'lucide-react'
 import { PageHeader } from '../shell/PageHeader'
 import { Badge, EmptyState } from '../primitives/Display'
 import { Button } from '../primitives/Button'
@@ -22,6 +22,15 @@ export interface ClientesViewProps {
   onSelect: (id: string) => void
   onNew: () => void
   onEdit: (id: string) => void
+  onHistory?: (id: string) => void
+  onDelete?: (id: string) => void
+  /** Reemplaza el conteo de la cabecera (p. ej. mientras carga). */
+  count?: string
+  extraFilters?: ReactNode
+  notice?: ReactNode
+  emptyState?: ReactNode
+  /** Contenido al final del estado de cuenta de la ficha. */
+  accountExtra?: ReactNode
 }
 
 const organization = (t: CustomerType) => t === 'institutional' || t === 'corporate' || t === 'wholesale'
@@ -36,26 +45,35 @@ export function ClientesView(p: ClientesViewProps) {
         <TrayPanel title="Ficha del cliente" icon={Landmark} headExtra={c && <Badge dot tone={c.status.tone}>{c.status.label}</Badge>}>
           {c ? (
             <div className={s.ficha}>
-              <div><h3>{c.name}</h3><small>{c.typeLabel} · {c.condition}</small></div>
-              <KeyValues rows={[[c.document.split(' · ')[0], c.document.split(' · ')[1] ?? '—'], ['Canal habitual', c.usualChannel ?? '—'], ['Teléfono', c.phone || '—'], ['Correo', c.email || '—'], ['Ciudad', c.city || '—']]} />
+              <div><h3>{c.name}</h3><small>{c.summary ?? `${c.typeLabel} · ${c.condition}`}</small></div>
+              <KeyValues rows={c.facts ?? [[c.document.split(' · ')[0], c.document.split(' · ')[1] ?? '—'], ['Canal habitual', c.usualChannel ?? '—'], ['Teléfono', c.phone || '—'], ['Correo', c.email || '—'], ['Ciudad', c.city || '—']]} />
               <h4>Estado de cuenta</h4>
-              <dl className={s.account}>
-                <div><dt>Saldo pendiente</dt><dd className="sx-num">{money(c.balanceDue)}</dd>{c.openOrders > 0 && <small>{plural(c.openOrders, 'pedido abierto', 'pedidos abiertos')}</small>}</div>
-                <div><dt>Saldo a favor</dt><dd className="sx-num">{money(c.credit)}</dd></div>
-              </dl>
-              <div className={s.fichaActions}><Button variant="primary" size="lg" icon={FilePenLine} onClick={() => p.onEdit(c.id)}>Editar ficha</Button></div>
+              {c.accountMessage ? <p>{c.accountMessage}</p> : (
+                <dl className={s.account}>
+                  <div><dt>{c.balanceLabels?.[0] ?? 'Saldo pendiente'}</dt><dd className="sx-num">{money(c.balanceDue)}</dd>{c.openOrders > 0 && <small>{plural(c.openOrders, 'pedido abierto', 'pedidos abiertos')}</small>}</div>
+                  <div><dt>{c.balanceLabels?.[1] ?? 'Saldo a favor'}</dt><dd className="sx-num">{money(c.credit)}</dd></div>
+                </dl>
+              )}
+              {c.accountNotes?.map((note) => <small key={note}>{note}</small>)}
+              {p.accountExtra}
+              <div className={s.fichaActions}>
+                {p.onHistory && <Button size="lg" icon={Receipt} onClick={() => p.onHistory?.(c.id)}>Historial de pagos</Button>}
+                {p.onDelete && <Button size="lg" iconOnly variant="danger" icon={Trash2} aria-label="Eliminar cliente" onClick={() => p.onDelete?.(c.id)} />}
+                <Button variant="primary" size="lg" icon={FilePenLine} onClick={() => p.onEdit(c.id)}>Editar ficha</Button>
+              </div>
             </div>
           ) : <EmptyState icon={Users} title="Elige un cliente" />}
         </TrayPanel>
       }>
-        <TrayPanel title="Directorio" icon={Users} count={plural(p.customers.length, 'cliente')}
+        <TrayPanel title="Directorio" icon={Users} count={p.count ?? plural(p.customers.length, 'cliente')}
           search={{ value: p.search, onChange: p.onSearch, placeholder: 'Nombre, documento, teléfono o correo' }}
-          filters={<><span style={{ flex: 1 }} /><SelectField autoWidth aria-label="Tipo de cliente" options={p.typeOptions} value={p.type} onChange={(e) => p.onType(e.target.value)} /></>}>
+          filters={<><span style={{ flex: 1 }} />{p.extraFilters}<SelectField autoWidth aria-label="Tipo de cliente" options={p.typeOptions} value={p.type} onChange={(e) => p.onType(e.target.value)} /></>}>
+          {p.notice}
           {p.customers.length
             ? <RecordList label="Clientes">{p.customers.map((x) => (
                 <RecordRow key={x.id} icon={organization(x.type) ? Landmark : Users} title={x.name} subtitle={`${x.typeLabel} · ${x.document}`}
                   meta={<Badge dot compact tone={x.status.tone}>{x.status.label}</Badge>} selected={x.id === p.selectedId} onSelect={() => p.onSelect(x.id)} />))}</RecordList>
-            : <EmptyState icon={Users} title="Sin clientes para esta búsqueda" />}
+            : p.emptyState ?? <EmptyState icon={Users} title="Sin clientes para esta búsqueda" />}
         </TrayPanel>
       </TrayLayout>
     </>
