@@ -1,22 +1,76 @@
-.catalog { container: catalog / inline-size; }
-.toolbar { display: grid; gap: 9px; padding: 14px 16px; }
-.title { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; flex-wrap: wrap; }
-.meta { display: flex; align-items: center; gap: 8px; }
-.meta small { font-size: 11px; }
-.searchRow, .filters { display: flex; align-items: center; gap: 7px; }
-.filters { justify-content: space-between; min-width: 0; }
-.searchRow > button { min-height: 44px; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 16px 15px; }
-.grid > :only-child:not(article) { grid-column: 1 / -1; }
-.hiddenPrices { visibility: hidden; }
-@container catalog (max-width: 660px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 620px) {
-  .toolbar, .grid { padding-inline: 9px; }
-  .grid { gap: 7px; }
-  .scanLabel { display: none; }
-  .filters select { max-width: 50%; }
-}
+.catalog { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.grow { flex: 1; }
+.count { color: var(--sx-muted); font-size: 12px; font-weight: 600; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-/* Piezas que la integración mete dentro de la grilla. */
-.groupHead, .wide { grid-column: 1 / -1; min-width: 0; }
-.groupHead { margin-top: 6px; color: var(--sx-muted); font-size: 12px; font-weight: 800; }
+/* Lista de precios: control segmentado. */
+.segmented { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: #e6edf7; }
+.segmented button {
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s, color .18s, box-shadow .18s, transform .12s var(--sx-ease);
+}
+.segmented button:active { transform: scale(.96); }
+.segmented button[aria-pressed='true'] { background: #fff; color: var(--sx-blue-text); box-shadow: 0 1px 3px #14243c22; }
+
+/* Selects del toolbar (stock y marca). */
+.selectWrap { position: relative; display: flex; }
+.selectWrap > svg { position: absolute; top: 11px; right: 10px; width: 14px; height: 14px; color: var(--sx-muted); pointer-events: none; }
+.select, .selectWrap select {
+  height: 36px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--sx-ink);
+  font: 600 12.5px var(--sx-font);
+  appearance: none;
+  cursor: pointer;
+}
+.selectWrap select:not(.select) { padding-right: 12px; appearance: auto; }
+
+/* Pestañas como chips. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 999px;
+  background: #fff;
+  color: #334459;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s, transform .12s var(--sx-ease);
+}
+.chip:active { transform: scale(.96); }
+.chip[aria-pressed='true'] { border-color: var(--sx-blue); background: var(--sx-blue); color: #fff; }
+
+.grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 2px 2px 60px;
+}
+.groupHead { grid-column: 1 / -1; margin: 8px 2px 0; color: var(--sx-muted); font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.wide { grid-column: 1 / -1; }
+
+.hints { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--sx-muted); font-size: 10.5px; font-weight: 600; }
+.hints > span { white-space: nowrap; }
+.hints kbd { padding: 1px 5px; border: 1px solid var(--sx-line); border-radius: 5px; background: #fff; font: 700 10px var(--sx-font); }
+
+@media (max-width: 850px) { .grid { overflow: visible; padding-bottom: 8px; } .hints { display: none; } }

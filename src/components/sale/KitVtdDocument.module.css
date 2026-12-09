@@ -1,0 +1,14 @@
+.doc { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid #eef2f8; background: linear-gradient(90deg, transparent, #f2fbf6 30%); animation: in .38s var(--sx-ease); }
+.thumb { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--sx-green-line); border-radius: 10px; background: var(--sx-green-bg); color: var(--sx-green); }
+.thumb svg { width: 18px; height: 18px; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.top { display: flex; gap: 8px; }
+.top b { flex: 1; font-size: 13px; }
+.top strong { font-size: 13px; }
+.row { display: flex; align-items: center; gap: 6px; }
+.row small { flex: 1; min-width: 0; overflow: hidden; color: var(--sx-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 7px; background: var(--sx-green-bg); color: var(--sx-green); font-size: 11px; font-weight: 700; }
+.tag svg { width: 12px; height: 12px; }
+.remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--sx-red-line); border-radius: 8px; background: #fff; color: var(--sx-red); cursor: pointer; }
+.remove svg { width: 14px; height: 14px; }
+@keyframes in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

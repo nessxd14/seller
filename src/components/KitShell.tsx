@@ -44,8 +44,19 @@ export function KitShell({ active, onNavigate, isEnabled, user, onOpenShortcuts,
     {onSignOut && <Button size="sm" variant="ghost" icon={LogOut} iconOnly aria-label="Cerrar sesión" title="Cerrar sesión" onClick={onSignOut} />}
   </>
 
+  const initials = user?.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+  const account = <>
+    {user && <div className={s.accountUser}><strong>{user.name}</strong><small>{user.role}</small></div>}
+    {onRegistrarPago && <Button size="sm" variant="ghost" icon={HandCoins} className={s.accountItem} onClick={onRegistrarPago}>Registrar pago</Button>}
+    <Button size="sm" variant="ghost" icon={Keyboard} className={s.accountItem} kbd="F1" onClick={onOpenShortcuts}>Atajos de teclado</Button>
+    {onSignOut && <Button size="sm" variant="ghost" icon={LogOut} className={s.accountItem} onClick={onSignOut}>Cerrar sesión</Button>}
+  </>
+
   return <SellerShell
-    flush={!pantallaKit}
+    flush={!pantallaKit || esVenta}
+    hideTop={esVenta && pantallaKit}
+    initials={initials}
+    account={account}
     active={active as ModuleKey}
     onNavigate={onNavigate}
     isEnabled={isEnabled}

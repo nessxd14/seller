@@ -82,6 +82,9 @@
   .detail, .docsGrid { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Estado de cobro bajo el total de la fila */
+.payBadge { margin-top: 3px; white-space: nowrap; }
+
 @media (max-width: 620px) {
   .headTools { justify-items: start; }
   .sync { flex-wrap: wrap; }

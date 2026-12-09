@@ -186,7 +186,7 @@ export function CartPanel(props: { desktopLayout?: boolean; notify: (message: st
         </div>
       </div>
     )}
-    <div className="cart-actions">{mode === 'venta' && !cart.length && !vtdCobroSeleccionadas.length && hasSuspended && <button className="restore-button" onClick={restore}><RotateCcw /> Restaurar venta suspendida</button>}
+    <div className="cart-actions">{mode === 'venta' && !cart.length && !vtdCobroSeleccionadas.length && hasSuspended && <button className="restore-button" onClick={() => restore()}><RotateCcw /> Restaurar venta suspendida</button>}
     {mode === 'traslado' ? (
       <button data-pos-action="solicitar-traslado" className="pay-button" disabled={!cart.length || solicitando} onClick={() => void solicitarTraslado()}><Truck /> {solicitando ? 'Solicitando…' : 'Solicitar traslado'}</button>
     ) : mode === 'ventaDirecta' ? (<>

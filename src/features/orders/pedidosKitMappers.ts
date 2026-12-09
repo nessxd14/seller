@@ -1,12 +1,22 @@
 import type { OrderView } from '../../application/shared/models'
-import { cobroConMontos, etiquetasCobro, type CobroPedido } from '../../domain/orders/cobroPedido'
+import { cobroConMontos, etiquetasCobro, type CobroPedido, type EstadoCobroPedido } from '../../domain/orders/cobroPedido'
 import { admiteAdjuntos } from '../../domain/orders/pedidoAdjuntos'
 import type { ResumenPedido } from '../../domain/orders/pedidoEdicion.types'
+import type { Tone } from '../../ui/primitives/Display'
 import type { OrderChannel, OrderRecord } from '../../ui/pedidos/types'
 import { condicionPagoLabel, statusChipClass, statusLabel } from '../shared/FeatureShell'
 
 const canales: Record<string, OrderChannel> = { mayoreo: 'Mayoreo', institucional: 'Institucional', corporativo: 'Corporativo' }
 const tonos = { ok: 'green', pending: 'amber', problem: 'red' } as const
+
+/** Color del estado de cobro en la bandeja: semáforo pagado / parcial / por pagar. */
+export const tonoCobro: Record<EstadoCobroPedido, Tone> = {
+  pagado: 'green', sin_pendiente: 'green',
+  parcial: 'amber',
+  pendiente: 'red', revisar: 'red',
+  por_verificar: 'violet',
+  sin_partida: 'neutral', no_aplica: 'neutral', cancelado: 'neutral', no_disponible: 'neutral',
+}
 const surtido = { DESPACHADO: 'Despachado', PARCIAL: 'Despacho parcial', SIN_DESPACHAR: 'Por despachar' } as const
 
 export interface FilaPedidoKit {
@@ -51,7 +61,7 @@ export function toOrderRecord({ order, total, cobro, resumen, versiones, adjunto
     version: version > 1 ? version : undefined,
     total,
     paid: saldo?.aplicadoCents ?? 0,
-    payment: { label: cobroLabel, tone: 'neutral' },
+    payment: { label: cobroLabel, tone: cobro ? tonoCobro[cobro.estado] : 'neutral' },
     picked: [0, 0],
     issues: avisos,
     warning: porRevisar

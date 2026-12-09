@@ -60,6 +60,8 @@ export interface CartLineView {
   originLabel?: string
   /** Se puede mover entre Tienda y VTD. */
   canMove?: boolean
+  /** Miniatura del producto (44 px). */
+  imageUrl?: string
 }
 
 export interface SummaryView {
@@ -72,6 +74,19 @@ export interface SummaryView {
   hideBreakdown?: boolean
   /** Filas aparte del subtotal y el descuento («Pedido / VTD»). Montos en centavos. */
   extraRows?: Array<{ label: string; amount: number }>
+  /** Con los dos, el resumen separa Tienda y VTD · almacén en lugar de mostrar el subtotal. */
+  shopAmount?: number
+  vtdAmount?: number
+}
+
+/** Estado del botón VTD de una línea. */
+export interface LineVtdToggle {
+  active: boolean
+  /** Ya se pidió a almacén: no se puede cambiar. */
+  requested?: boolean
+  disabled?: boolean
+  title: string
+  onToggle: () => void
 }
 
 export type LineAction = 'edit' | 'move' | 'remove'

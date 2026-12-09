@@ -20,7 +20,8 @@ export function lineOrigin(item: CartItem, mode: PosMode): LineOrigin {
   return item.ubicacion === 'Almacén' ? 'warehouse' : 'shop'
 }
 
-export function toLineView(item: CartItem, mode: PosMode): CartLineView {
+/** `vtdPorLinea`: la línea lleva el botón VTD y se mueve entre Tienda y Almacén. */
+export function toLineView(item: CartItem, mode: PosMode, vtdPorLinea = false): CartLineView {
   const custom = Boolean(item.isCustomItem)
   return {
     key: String(item.id),
@@ -30,9 +31,10 @@ export function toLineView(item: CartItem, mode: PosMode): CartLineView {
     amount: isLineUnpriced(item) ? 0 : ventaLineTotalCents(item),
     origin: lineOrigin(item, mode),
     custom,
-    // En una venta de mostrador la línea que sale de Almacén se rotula por origen; no es una VTD.
-    originLabel: mode === 'venta' && !custom && item.ubicacion === 'Almacén' ? 'Almacén' : undefined,
-    canMove: mode === 'venta' && !custom,
+    // Con VTD por línea el botón verde ya dice de dónde sale; sin él, se rotula el origen.
+    originLabel: !vtdPorLinea && mode === 'venta' && !custom && item.ubicacion === 'Almacén' ? 'Almacén' : undefined,
+    canMove: vtdPorLinea && !custom,
+    imageUrl: item.imagenMiniaturaUrl ?? item.imagenUrl,
   }
 }
 
@@ -44,9 +46,13 @@ export interface CatalogContext {
   inCart?: number
   /** Sucursal de origen del traslado. */
   trasladoDesdeAlmacen?: boolean
+  /** Cantidad de la línea que sale de almacén (VTD). */
+  inVtd?: number
+  /** Venta retail con VTD por línea: se puede agregar como VTD. */
+  vtdPorLinea?: boolean
 }
 
-export function toCatalogProduct(product: Product, { mode, channel, stock, inCart, trasladoDesdeAlmacen }: CatalogContext): CatalogProduct {
+export function toCatalogProduct(product: Product, { mode, channel, stock, inCart, inVtd, trasladoDesdeAlmacen, vtdPorLinea }: CatalogContext): CatalogProduct {
   const price = getPrice(product, channel)
   const shop = Math.max(stock?.tienda ?? 0, 0)
   const warehouse = Math.max(stock?.almacen ?? 0, 0)
@@ -65,9 +71,11 @@ export function toCatalogProduct(product: Product, { mode, channel, stock, inCar
     warehouseStock: warehouse,
     stockPending: stock === null,
     inCart,
+    inVtd,
     // El stock solo informa: agregar nunca se bloquea desde el catálogo (igual que antes).
-    canAddShop: mode === 'venta',
-    canAddVtd: mode === 'ventaDirecta',
+    // Con VTD por línea, si solo almacén tiene el producto se agrega directamente como VTD.
+    canAddShop: mode === 'venta' && !(vtdPorLinea && stock !== null && shop <= 0 && warehouse > 0),
+    canAddVtd: mode === 'ventaDirecta' || (mode === 'venta' && !!vtdPorLinea && stock !== null && warehouse > 0),
     originStockLabel: mode === 'traslado'
       ? stock === null ? 'Consultando origen…' : `${trasladoDesdeAlmacen ? warehouse : shop} en origen`
       : undefined,

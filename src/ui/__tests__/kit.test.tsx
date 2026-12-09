@@ -33,11 +33,12 @@ describe('CartPanel', () => {
     expect(props.onQuantity).toHaveBeenCalledWith('shop:A', 3)
   })
 
-  it('el ícono alterna Carrito ↔ VTD y Ctrl + clic en la línea la quita', () => {
+  it('el selector de operación cambia de modo y Ctrl + clic en la línea la quita', () => {
     const props = cart()
-    render(<CartPanel {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: /Modo actual: Carrito/ }))
-    expect(props.onModeChange).toHaveBeenCalledWith('vtd')
+    render(<CartPanel {...props} modes={['sale', 'transfer']} />)
+    expect(screen.getByRole('button', { name: 'Venta' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Traslado' }))
+    expect(props.onModeChange).toHaveBeenCalledWith('transfer')
     fireEvent.click(screen.getByRole('button', { name: 'Editar Cuaderno' }), { ctrlKey: true })
     expect(props.onLineAction).toHaveBeenCalledWith('shop:A', 'remove')
   })

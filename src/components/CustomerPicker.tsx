@@ -1,4 +1,4 @@
-import { ChevronDown, CircleUserRound, Search, UserPlus } from 'lucide-react'
+import { Check, CircleUserRound, Search, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { customerService } from '../infrastructure/services'
 import { featureFlags } from '../config/featureFlags'
@@ -7,6 +7,9 @@ import { usePos } from '../context/PosContext'
 import { requiereConfirmacion } from '../domain/customers/duplicateWarning'
 import type { ClienteSimilar } from '../infrastructure/supabase/CustomerSimilarity.supabase'
 import { DuplicateCustomerPanel } from './DuplicateCustomerPanel'
+import { Modal } from './Modal'
+import d from './sale/KitDialogs.module.css'
+import k from './CustomerPicker.module.css'
 
 const emptyForm = { name: '', businessName: '', document: '', phone: '', email: '' }
 
@@ -41,12 +44,6 @@ export function CustomerPicker({ channel, notify }: { channel: 'retail' | 'mayor
 
   const closeAll = () => { setExpanded(false); setCreating(null); setEditingBase(null); setQuery(''); setError(''); setDuplicadoDoc(null); setCandidatosSimilares([]) }
 
-  useEffect(() => {
-    if (!expanded) return
-    const onClickOutside = (event: MouseEvent) => { if (rootRef.current && !rootRef.current.contains(event.target as Node)) closeAll() }
-    document.addEventListener('mousedown', onClickOutside)
-    return () => document.removeEventListener('mousedown', onClickOutside)
-  }, [expanded])
 
   useEffect(() => {
     if (!expanded || creating) return
@@ -154,48 +151,58 @@ export function CustomerPicker({ channel, notify }: { channel: 'retail' | 'mayor
   const sub = customer?.documento ? customer.documento : undefined
   const requiresCustomer = channel !== 'retail' && !customer
 
-  return <div className="customer-picker" ref={rootRef}>
-    <button type="button" className={`customer-select ${requiresCustomer ? 'required' : ''}`} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-      <CircleUserRound /><span><small>CLIENTE{requiresCustomer ? ' · OBLIGATORIO' : ''}</small><strong>{requiresCustomer ? 'Selecciona un cliente' : label}{sub ? ` · ${sub}` : ''}</strong></span><ChevronDown className={expanded ? 'chevron-open' : ''} />
+  const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+  const tab = creating ? 'new' : 'search'
+  return <div ref={rootRef}>
+    <button type="button" className={`${k.trigger} ${customer ? '' : k.empty} ${requiresCustomer ? k.required : ''}`} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}>
+      <span className={k.icon}>{customer ? <CircleUserRound aria-hidden /> : <UserPlus aria-hidden />}</span>
+      <span className={k.text}><small>Cliente{requiresCustomer ? ' · obligatorio' : ''}</small><b>{customer ? `${label}${sub ? ` · ${sub}` : ''}` : requiresCustomer ? 'Selecciona un cliente' : 'Agregar cliente'}</b></span>
     </button>
-    {expanded && <div className="customer-picker-panel">
-      {creating ? <div className="customer-new-form">
-        <div className="form-grid">
-          <label>Nombre<input value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} autoFocus /></label>
-          <label>Razón social<input value={creating.businessName} onChange={(e) => setCreating({ ...creating, businessName: e.target.value })} /></label>
-          <label>{requiereNit ? 'NIT *' : 'NIT / Documento'}<input required={requiereNit} aria-required={requiereNit} value={creating.document} onChange={(e) => setCreating({ ...creating, document: e.target.value })} /></label>
-          <label>Teléfono<input value={creating.phone} onChange={(e) => setCreating({ ...creating, phone: e.target.value })} /></label>
-          <label className="full">Email<input value={creating.email} onChange={(e) => setCreating({ ...creating, email: e.target.value })} /></label>
+    {expanded && <Modal title="Cliente de la venta" titleIcon={CircleUserRound} subtitle="Busca por nombre o NIT, o registra uno nuevo" onClose={closeAll} className={d.modal}>
+      <div style={{ padding: '0 24px 12px', borderBottom: '1px solid #eef2f8' }}>
+        <div role="tablist" aria-label="Cliente" className={d.seg} style={{ padding: 3, borderRadius: 11 }}>
+          <button type="button" role="tab" aria-selected={tab === 'search'} aria-pressed={tab === 'search'} style={{ flex: 1, height: 34, fontSize: 13 }} onClick={() => { setCreating(null); setEditingBase(null); setError('') }}>Buscar cliente</button>
+          <button type="button" role="tab" aria-selected={tab === 'new'} aria-pressed={tab === 'new'} style={{ flex: 1, height: 34, fontSize: 13 }} onClick={() => { if (!creating) startNew() }}>{creating?.id ? 'Editar cliente' : 'Nuevo cliente'}</button>
         </div>
-        {isNewCustomer && featureFlags.supabase && (
-          <DuplicateCustomerPanel nombre={creating.name} documento={creating.document} onCandidatesChange={setCandidatosSimilares} onUseCustomer={(candidate) => { selectCustomer({ id: String(candidate.id), name: candidate.nombre, documento: candidate.documento ?? undefined }); closeAll() }} />
-        )}
-        {error && <div className="mock-note payment-error" role="alert">
-          <p>{error}</p>
-          {duplicadoDoc && <button type="button" className="field-error-link" onClick={() => { selectCustomer({ id: duplicadoDoc.id, name: duplicadoDoc.name, documento: duplicadoDoc.document || undefined }); closeAll() }}>Usar a {duplicadoDoc.name}</button>}
-        </div>}
-        <div className="customer-picker-actions">
-          <button type="button" className="secondary-button" onClick={() => setCreating(null)}>Cancelar</button>
-          <button type="button" className="primary-button" disabled={saving} onClick={() => void confirmCreate()}>{saving ? 'Guardando…' : 'Guardar cliente'}</button>
-        </div>
-      </div> : <>
-        <div className="customer-search-box"><Search /><input placeholder="Buscar por nombre o NIT…" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus /></div>
-        <div className="customer-picker-quick">
-          <button type="button" onClick={pickCounter}>Cliente de mostrador</button>
-          <button type="button" onClick={startNew}><UserPlus /> Cliente nuevo</button>
-          {customer?.id && <button type="button" onClick={startEdit}>Editar cliente actual</button>}
-        </div>
-        <div className="customer-results">
+      </div>
+      <div className={d.body} style={{ minHeight: 360 }}>
+        {creating ? <>
+          <div className={d.two}>
+            <label className={d.field} style={{ gridColumn: '1 / -1' }}>Nombre<input value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} autoFocus /></label>
+            <label className={d.field} style={{ gridColumn: '1 / -1' }}>Razón social<input placeholder="Como sale en la factura" value={creating.businessName} onChange={(e) => setCreating({ ...creating, businessName: e.target.value })} /></label>
+            <label className={d.field}>{requiereNit ? 'NIT *' : 'NIT / Documento'}<input required={requiereNit} aria-required={requiereNit} value={creating.document} onChange={(e) => setCreating({ ...creating, document: e.target.value })} /></label>
+            <label className={d.field}>Teléfono<input placeholder="7xx xxxxx" value={creating.phone} onChange={(e) => setCreating({ ...creating, phone: e.target.value })} /></label>
+            <label className={d.field} style={{ gridColumn: '1 / -1' }}><span>Email <span className={d.opt}>opcional</span></span><input placeholder="correo@ejemplo.com" value={creating.email} onChange={(e) => setCreating({ ...creating, email: e.target.value })} /></label>
+          </div>
+          {requiereNit && <p className={`${d.note} ${d.noteBlue}`} style={{ margin: 0 }}>Cliente institucional: el NIT es obligatorio.</p>}
+          {isNewCustomer && featureFlags.supabase && (
+            <div className="app-shell pos-root seller-shell module-mode" data-seller-legacy=""><DuplicateCustomerPanel nombre={creating.name} documento={creating.document} onCandidatesChange={setCandidatosSimilares} onUseCustomer={(candidate) => { selectCustomer({ id: String(candidate.id), name: candidate.nombre, documento: candidate.documento ?? undefined }); closeAll() }} /></div>
+          )}
+          {error && <div className={`${d.note} ${d.noteRed}`} role="alert">
+            <span>{error}</span>
+            {duplicadoDoc && <button type="button" className={d.link} onClick={() => { selectCustomer({ id: duplicadoDoc.id, name: duplicadoDoc.name, documento: duplicadoDoc.document || undefined }); closeAll() }}>Usar a {duplicadoDoc.name}</button>}
+          </div>}
+        </> : <>
+          <label className={d.search}><Search aria-hidden /><input aria-label="Buscar cliente" placeholder="Buscar por nombre o NIT…" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus /></label>
           {searching
-            ? <p className="product-info-empty">Buscando…</p>
+            ? <p className={d.muted} style={{ fontSize: 12.5 }}>Buscando…</p>
             : results.length
-              ? results.map((record) => <button type="button" key={record.id} className="customer-result-row" onClick={() => pick(record)}>
-                  <strong>{record.name}</strong>
-                  <small>{[record.businessName, record.document].filter(Boolean).join(' · ') || 'Sin NIT registrado'}</small>
+              ? results.map((record) => <button type="button" key={record.id} className={d.result} aria-pressed={record.id === customer?.id} onClick={() => pick(record)}>
+                  <span className={`${d.avatar} ${record.id === customer?.id ? d.avatarOn : ''}`}>{initialsOf(record.name)}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b>{record.name}</b><small>{[record.businessName, record.document ? `NIT ${record.document}` : ''].filter(Boolean).join(' · ') || 'Sin NIT registrado'}</small></span>
+                  <span className={d.pill} style={{ background: '#edf4ff', color: '#194cae' }}>{channelNames[record.usualChannel]}</span>
                 </button>)
-              : <p className="product-info-empty">Sin resultados{query ? ` para "${query}"` : ''}.</p>}
-        </div>
-      </>}
-    </div>}
+              : <p className={d.muted} style={{ fontSize: 12.5 }}>Sin resultados{query ? ` para "${query}"` : ''}.</p>}
+          <button type="button" className={d.dashed} onClick={startNew}>+ {query ? `No está en la lista: registrar «${query}»` : 'Registrar un cliente nuevo'}</button>
+          {customer?.id && <button type="button" className={d.link} style={{ alignSelf: 'flex-start' }} onClick={startEdit}>Editar cliente actual</button>}
+        </>}
+      </div>
+      <footer className={d.foot}>
+        <button type="button" className={d.btn} onClick={pickCounter}>Cliente de mostrador</button>
+        {creating
+          ? <button type="button" className={d.primary} disabled={saving} onClick={() => void confirmCreate()}><Check aria-hidden />{saving ? 'Guardando…' : creating.id ? 'Guardar cliente' : 'Registrar y usar'}</button>
+          : <button type="button" className={d.primary} onClick={closeAll}><Check aria-hidden />Listo</button>}
+      </footer>
+    </Modal>}
   </div>
 }

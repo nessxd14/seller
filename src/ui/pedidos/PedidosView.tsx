@@ -21,6 +21,11 @@ export function ChannelBadge({ channel }: { channel: OrderChannel }) {
   return <Badge tone={CHANNEL_TONE[channel]} icon={CHANNEL_ICON[channel]}>{channel === 'Tienda' ? 'Tienda' : channel === 'Mayoreo' ? 'Mayoreo' : channel}</Badge>
 }
 
+/** Estado de cobro de la fila, con el color del semáforo (pagado / parcial / por pagar…). */
+export function PaymentBadge({ payment }: { payment: OrderRecord['payment'] }) {
+  return <Badge compact dot tone={payment.tone} className={s.payBadge}>{payment.label}</Badge>
+}
+
 export interface OrderFilters {
   search: string
   status: string
@@ -134,7 +139,7 @@ function OrdersSection(p: PedidosBaseProps) {
                 <Badge tone={o.statusTone ?? STATUS_TONE[o.status]} icon={o.issues.length ? TriangleAlert : undefined}>{o.status}</Badge>
                 {o.warning && <span title={o.warning.title}><Badge tone="amber" icon={TriangleAlert}>{o.warning.label}</Badge></span>}
               </StackCell>,
-              <EndCell value={o.total == null ? '—' : money(o.total)} note={o.payment.label} />,
+              <EndCell value={o.total == null ? '—' : money(o.total)} note={<PaymentBadge payment={o.payment} />} />,
               o.canAttach === false ? <span /> : <Button size="sm" className={s.attach} icon={Paperclip} aria-label={o.attachLabel ?? `Documentos de ${o.id}`} onClick={(e) => { e.stopPropagation(); p.onAttach(o.id) }}>{(o.documentCount ?? o.documents.length) || ''}</Button>,
             ]}
             empty={p.emptyState ?? <EmptyState icon={ClipboardList} title="Sin pedidos para estos filtros" />} />

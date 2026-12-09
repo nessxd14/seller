@@ -15,12 +15,12 @@ import { useCashSession } from '../../context/CashSessionContext'
 import { getStockBySucursalBatch } from '../../infrastructure/services'
 import { isLineUnpriced } from '../../domain/sales/priceCheck'
 import { isLineBlocking, type StockControlInfo } from '../../domain/sales/stockCheck'
-import { netUnitPriceCents } from '../../domain/sales/ventaPricing'
+import { netUnitPriceCents, ventaLineTotalCents } from '../../domain/sales/ventaPricing'
 import { esErrorSoloRetail } from '../../domain/sales/vtd'
 import { hoyLocal, sumarDiasIso } from '../../domain/common/fechas'
 import { vendedoresCaja } from '../../infrastructure/supabase/CajaCheckout.supabase'
 import { bloqueos, construirCobro, totalLineaCents } from '../../domain/sales/pedidoCaja'
-import { addSuspendedSale, readSuspendedSales, removeSuspendedSale } from '../../infrastructure/local/suspendedSales'
+import { addSuspendedSale, readSuspendedSales, removeSuspendedSale, type SuspendedSale } from '../../infrastructure/local/suspendedSales'
 
 // TAREA 12 (Tanda 3): ver el comentario en el useBorrador de más abajo.
 const stripStockFields = (key: string, value: unknown): unknown => (key === 'stockTienda' || key === 'stockAlmacen' ? undefined : value)
@@ -169,7 +169,10 @@ export function useCartOperation({ notify, onOpenDraftOrder, sellerName, onTrasl
   // Brief S9: "falta stock" (isLineUnderstocked) ya no es lo mismo que "esto bloquea la
   // venta" (isLineBlocking) — una sucursal en control LIBRE permite vender sin stock a
   // propósito (registrar_venta ya lo acepta; el navegador no tiene que frenar antes).
-  const blockingItems = mode === 'venta' ? cart.filter((item) => isLineBlocking(item, originStock[item.id])) : []
+  // Las líneas VTD no se bloquean por stock: almacén ajusta o rechaza al preparar (los conteos de almacén aún no son fiables).
+  const vtdPorLinea = featureFlags.ventaDirectaAlmacen && channel === 'retail' && mode === 'venta'
+  const esLineaVtd = (item: CartItemType) => vtdPorLinea && item.ubicacion === 'Almacén' && !item.isCustomItem
+  const blockingItems = mode === 'venta' ? cart.filter((item) => !esLineaVtd(item) && isLineBlocking(item, originStock[item.id])) : []
   const insufficientOrigin = blockingItems.length > 0
   // Brief J: disponible en la sucursal ORIGEN del traslado (no el split Tienda/Almacén de
   // venta) — es aviso, nunca bloqueo, el faltante se resuelve en el AJUSTE de recepción.
@@ -225,8 +228,9 @@ export function useCartOperation({ notify, onOpenDraftOrder, sellerName, onTrasl
   // Restaura la más reciente (la lista está ordenada por unshift, la primera es la
   // última suspendida) — SuspendedSalesPage sigue siendo el lugar para elegir una
   // específica; este botón es el atajo rápido "seguir con lo último".
-  const restore = () => {
-    const [latest] = readSuspendedSales()
+  const [suspendedOpen, setSuspendedOpen] = useState(false)
+  const restore = (chosen?: SuspendedSale) => {
+    const latest = chosen ?? readSuspendedSales()[0]
     if (!latest) { notify('No se pudo restaurar la venta'); return }
     loadSuspendedSale({
       channel: latest.channel as SalesChannel,
@@ -448,6 +452,49 @@ export function useCartOperation({ notify, onOpenDraftOrder, sellerName, onTrasl
       notify('Solicitud creada. Abre Ver QR para imprimir.')
     }
   }
+  /*
+   * VTD por línea (brief 1-dic, rediseño de Venta 9-dic): en una venta retail cada línea puede
+   * salir de Tienda o pedirse a Almacén. Las líneas de Almacén se piden juntas en una VTD de la
+   * misma operación; las de tienda siguen en el carrito y se cobra todo junto.
+   */
+  const vtdLineas = cart.filter(esLineaVtd)
+  const pedirVtdLineas = async ({ qr }: { qr: boolean }): Promise<boolean> => {
+    if (!vtdLineas.length || almacen.busy) return false
+    if (!almacen.managed) { notify('Pedir a almacén necesita la conexión con Almacén Central.'); return false }
+    const ubicacion = vtdUbicacionId ?? await ventaDirectaService.getUbicacionVentasDirectas().catch(() => null)
+    if (ubicacion == null) { notify('No se encontró la ubicación de Almacén Central.'); return false }
+    if (ubicacion !== vtdUbicacionId) setVtdUbicacionId(ubicacion)
+    const tienda = cart.filter((item) => !vtdLineas.includes(item))
+    // El descuento general se queda con la parte de tienda; lo que no entra ahí va a la VTD.
+    const tiendaBs = tienda.reduce((sum, item) => sum + ventaLineTotalCents(item), 0) / 100
+    const descTienda = Math.min(discount, tiendaBs)
+    const descVtd = Math.round((discount - descTienda) * 100) / 100
+    const nuevas = await almacen.createRequest({
+      lineas: vtdLineas.map(item => ({ producto_id: Number(item.id), ...(item.presentacionId ? { presentacion_id: item.presentacionId, cantidad_presentacion: item.cantidad } : { cantidad_base: item.cantidad }), precio_unitario: netUnitPriceCents(item) / 100, precio_lista: item.precioAplicado })),
+      ubicacion_id: ubicacion, cliente_id: customer?.id ? Number(customer.id) : null, descuento: descVtd,
+    }, { cart: tienda, discount: Math.round(descTienda * 100) / 100 })
+    if (!nuevas.length) return false
+    limpiarBorrador()
+    if (!qr) return true
+    try {
+      const venta = await ventaDirectaService.getById(String(nuevas[0]))
+      if (!venta) throw new Error('VTD no encontrada')
+      setVtdResult(venta)
+    } catch {
+      notify('Solicitud creada. Abre Ver QR para imprimir.')
+    }
+    return true
+  }
+  /** «Cobrar todo»: si hay líneas de almacén sin pedir, primero se piden; luego se abre el cobro. */
+  const cobrarTodo = async () => {
+    if (vtdLineas.length && !(await pedirVtdLineas({ qr: false }))) return
+    setPaymentOpen(true)
+  }
+  /** «VTD en espera»: pide lo pendiente y deja la operación aparcada; el carrito queda libre. */
+  const vtdEnEspera = async () => {
+    if (vtdLineas.length && !(await pedirVtdLineas({ qr: false }))) return
+    if (await almacen.park()) notify('Venta en espera · el carrito quedó libre')
+  }
   const [vtdCobroPickerOpen, setVtdCobroPickerOpen] = useState(false)
   const [vendedores, setVendedores] = useState<{id: string; nombre: string}[]>([])
   const [sellerError, setSellerError] = useState('')
@@ -483,7 +530,7 @@ export function useCartOperation({ notify, onOpenDraftOrder, sellerName, onTrasl
   }
   const sellerLabel = pedidoEnCarrito?.pedido.vendedor ?? vendedores.find(v => v.id === vendedorId)?.nombre ?? (vendedorId ? 'Asignado' : 'Sin asignar')
   const modeLabel = mode === 'traslado' ? 'Traslado' : mode === 'ventaDirecta' ? 'Venta directa' : 'Venta'
-  return { warehouseLocked, warehousePaid, pedidoEnCarrito, vtdCobroSeleccionadas, setVtdCobroSeleccionadas, vendedorId, setVendedorId, channel, cart, subtotal, total, discount, setDiscount, operationNumber, operationId, clearOperation, loadSuspendedSale, updateItem, addCustomItem, customer, mode, setMode, trasladoMotivo, trasladoOrigenId, trasladoDestinoId, setTrasladoDireccion, loadTrasladoDraft, vtdUbicacionId, setVtdUbicacionId, vtdPrecobrado, setVtdPrecobrado, loadVtdDraft, notifyVentaSuspendida, setSelectedLineId, lastRemoved, undoLastRemove, sessionId, pedidoAlmacen, customerBalance, creditorCustomer, cashClosed, customItemOpen, setCustomItemOpen, chromeCollapsed, setChromeCollapsed, showPedidoAction, breakdownCollapsed, dismissedUndoAt, setDismissedUndoAt, showUndoBar, usuarioId, setUsuarioId, isAdmin, setIsAdmin, borradorEstado, borradorPendiente, descartarBorrador, limpiarBorrador, prevOperationNumberRef, retomarBorrador, originStock, setOriginStock, invalidateOriginStock, blockingItems, insufficientOrigin, trasladoDisponibleFor, unpricedItems, unpricedLine, paymentOpen, setPaymentOpen, ticketOpen, setTicketOpen, reviewOpen, setReviewOpen, anticipoOpen, setAnticipoOpen, customerLabel, hasSuspended, setHasSuspended, suspend, restore, openDraft, solicitando, setSolicitando, solicitandoTraslado, trasladoCreado, setTrasladoCreado, solicitarTraslado, guardarBorradorOpen, setGuardarBorradorOpen, guardandoBorrador, setGuardandoBorrador, guardarBorradorError, setGuardarBorradorError, puedeGuardarBorrador, guardarBorrador, vtdSubmitting, setVtdSubmitting, vtdSubmittingRef, vtdError, setVtdError, vtdRetailError, setVtdRetailError, vtdPaymentOpen, setVtdPaymentOpen, vtdResult, setVtdResult, vtdCashClosed, cobrarPedidoAlmacen, abrirVentaDirecta, almacen, solicitarAlmacen, vtdCobroPickerOpen, setVtdCobroPickerOpen, vendedores, setVendedores, sellerError, setSellerError, sellerRetry, setSellerRetry, verified, pedidoBs, pedidoBloqueo, checkoutTotal, hasDocuments, hasCheckout, customerMismatch, agregarVtdCobro, quitarVtdCobro, blockingCounts, fixLineItems, goToFirstFixLine, sellerLabel, modeLabel, notify, onOpenPedidosVendedor, pedidosVendedorEnEspera }
+  return { suspendedOpen, setSuspendedOpen, vtdPorLinea, vtdLineas, pedirVtdLineas, cobrarTodo, vtdEnEspera, warehouseLocked, warehousePaid, pedidoEnCarrito, vtdCobroSeleccionadas, setVtdCobroSeleccionadas, vendedorId, setVendedorId, channel, cart, subtotal, total, discount, setDiscount, operationNumber, operationId, clearOperation, loadSuspendedSale, updateItem, addCustomItem, customer, mode, setMode, trasladoMotivo, trasladoOrigenId, trasladoDestinoId, setTrasladoDireccion, loadTrasladoDraft, vtdUbicacionId, setVtdUbicacionId, vtdPrecobrado, setVtdPrecobrado, loadVtdDraft, notifyVentaSuspendida, setSelectedLineId, lastRemoved, undoLastRemove, sessionId, pedidoAlmacen, customerBalance, creditorCustomer, cashClosed, customItemOpen, setCustomItemOpen, chromeCollapsed, setChromeCollapsed, showPedidoAction, breakdownCollapsed, dismissedUndoAt, setDismissedUndoAt, showUndoBar, usuarioId, setUsuarioId, isAdmin, setIsAdmin, borradorEstado, borradorPendiente, descartarBorrador, limpiarBorrador, prevOperationNumberRef, retomarBorrador, originStock, setOriginStock, invalidateOriginStock, blockingItems, insufficientOrigin, trasladoDisponibleFor, unpricedItems, unpricedLine, paymentOpen, setPaymentOpen, ticketOpen, setTicketOpen, reviewOpen, setReviewOpen, anticipoOpen, setAnticipoOpen, customerLabel, hasSuspended, setHasSuspended, suspend, restore, openDraft, solicitando, setSolicitando, solicitandoTraslado, trasladoCreado, setTrasladoCreado, solicitarTraslado, guardarBorradorOpen, setGuardarBorradorOpen, guardandoBorrador, setGuardandoBorrador, guardarBorradorError, setGuardarBorradorError, puedeGuardarBorrador, guardarBorrador, vtdSubmitting, setVtdSubmitting, vtdSubmittingRef, vtdError, setVtdError, vtdRetailError, setVtdRetailError, vtdPaymentOpen, setVtdPaymentOpen, vtdResult, setVtdResult, vtdCashClosed, cobrarPedidoAlmacen, abrirVentaDirecta, almacen, solicitarAlmacen, vtdCobroPickerOpen, setVtdCobroPickerOpen, vendedores, setVendedores, sellerError, setSellerError, sellerRetry, setSellerRetry, verified, pedidoBs, pedidoBloqueo, checkoutTotal, hasDocuments, hasCheckout, customerMismatch, agregarVtdCobro, quitarVtdCobro, blockingCounts, fixLineItems, goToFirstFixLine, sellerLabel, modeLabel, notify, onOpenPedidosVendedor, pedidosVendedorEnEspera }
 }
 
 export type CartOperation = ReturnType<typeof useCartOperation>

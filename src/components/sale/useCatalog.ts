@@ -41,14 +41,16 @@ export const DELAY_ENTRADA_PASO_MS = 50
 
 /** Reglas del catálogo de Venta: búsqueda, frecuentes, marca, stock y agregado. Las comparten el catálogo anterior y el del kit. */
 export function useCatalog(search: string, category: string) {
-  const { channel, cart, addProduct, updateQuantity, removeItem, mode } = usePos()
+  const { channel, cart, addProduct, updateQuantity, removeItem, mode, updateItem } = usePos()
   // Solo se agrega si el producto tiene alguna presentación habilitada para vender en tienda.
   const [avisoAgregar, setAvisoAgregar] = useState('')
-  const agregar = async (product: Product) => {
+  /** `almacen`: la línea queda marcada como VTD (se pide a almacén al cobrar). */
+  const agregar = async (product: Product, origen: 'tienda' | 'almacen' = 'tienda') => {
     const permiso = mode === 'traslado' ? { ok: true as const } : await presentacionAlAgregar(product.id, 'tienda')
     if (!permiso.ok) { setAvisoAgregar(permiso.mensaje); return }
     setAvisoAgregar('')
     addProduct(product)
+    if (origen === 'almacen' && mode === 'venta') updateItem(product.id, { ubicacion: 'Almacén', origenManual: true })
   }
   const query = search.trim().toLowerCase()
   const [brand, setBrand] = useState('')

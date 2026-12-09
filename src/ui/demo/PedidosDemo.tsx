@@ -14,8 +14,8 @@ const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`
 const doc = (type: string, name: string, bytes: number, reference?: string): OrderDocument => ({ key: name, type, name, size: kb(bytes), reference, isImage: !name.endsWith('.pdf') })
 const payment = (total: number | null, paid: number, status: string, online = false) =>
   status === 'Cancelado' ? { label: 'Cancelado', tone: 'neutral' as const } : total == null ? { label: 'No aplica', tone: 'neutral' as const }
-    : paid >= total ? { label: 'Pagado', tone: 'green' as const } : paid > 0 ? { label: 'Pago parcial', tone: 'blue' as const }
-      : { label: online ? 'Por verificar' : 'Pendiente', tone: 'amber' as const }
+    : paid >= total ? { label: 'Pagado', tone: 'green' as const } : paid > 0 ? { label: 'Pago parcial', tone: 'amber' as const }
+      : online ? { label: 'Por verificar', tone: 'violet' as const } : { label: 'Pendiente', tone: 'red' as const }
 const order = (o: Omit<OrderRecord, 'payment' | 'payments'> & { payments?: OrderRecord['payments'] }): OrderRecord =>
   ({ payments: o.paid ? [{ key: 'p1', method: 'Anticipo · QR', amount: o.paid, at: o.date }] : [], ...o, payment: payment(o.total, o.paid, o.status, o.channel === 'Online') })
 

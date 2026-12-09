@@ -1,9 +1,9 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronRight, LayoutGrid } from 'lucide-react'
 import sellerMark from '../../assets/seller-marca.png'
 import { Dialog } from '../primitives/Dialog'
 import { cx } from '../format'
-import { ALL_MODULES, MOBILE_PRIMARY, NAV_GROUPS, type ModuleKey } from './navigation'
+import { ALL_MODULES, MOBILE_PRIMARY, NAV_GROUPS, SHORT_LABEL, type ModuleKey } from './navigation'
 import s from './SellerShell.module.css'
 
 export interface SellerShellProps {
@@ -19,6 +19,12 @@ export interface SellerShellProps {
   topEnd?: ReactNode
   /** Contenido a todo el ancho y sin relleno (pantallas que traen su propio diseño). */
   flush?: boolean
+  /** Sin barra superior: la pantalla trae su propia cabecera (Venta). */
+  hideTop?: boolean
+  /** Iniciales del usuario en el pie de la barra; su menú muestra sucursal, turno y `account`. */
+  initials?: string
+  /** Contenido del menú del usuario (atajos, cerrar sesión…). */
+  account?: ReactNode
   children: ReactNode
 }
 
@@ -27,8 +33,21 @@ export interface SellerShellProps {
  * Reemplaza a `.app-shell.pos-root` de PosPage. Lleva `data-seller-ui`, que es lo que
  * activa los tokens y aísla el kit de las hojas viejas.
  */
-export function SellerShell({ active, onNavigate, isEnabled = () => true, counts = {}, companyLine = 'Cation · Trinidad', branch, topEnd, flush, children }: SellerShellProps) {
+export function SellerShell({ active, onNavigate, isEnabled = () => true, counts = {}, companyLine = 'Cation · Trinidad', branch, topEnd, flush, hideTop, initials, account, children }: SellerShellProps) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const accountId = useId()
+  const accountRef = useRef<HTMLDivElement>(null)
+  const accountButton = useRef<HTMLButtonElement>(null)
+  const toggleAccount = () => {
+    const menu = accountRef.current
+    const anchor = accountButton.current
+    if (!menu || !anchor) return
+    if (menu.matches(':popover-open')) { menu.hidePopover(); return }
+    menu.showPopover()
+    const box = anchor.getBoundingClientRect()
+    menu.style.left = `${box.right + 10}px`
+    menu.style.top = `${Math.max(8, box.bottom - menu.offsetHeight)}px`
+  }
   const groups = NAV_GROUPS.map((group) => ({ ...group, modules: group.modules.filter((m) => isEnabled(m.key)) })).filter((g) => g.modules.length)
   const visible = ALL_MODULES.filter((m) => isEnabled(m.key))
   const primary = visible.filter((m) => MOBILE_PRIMARY.includes(m.key))
@@ -38,17 +57,14 @@ export function SellerShell({ active, onNavigate, isEnabled = () => true, counts
   return (
     <div className={s.frame} data-seller-ui="">
       <aside className={s.rail} aria-label="Navegación de Seller">
-        <div className={s.brand}>
-          <span className={s.brandMark}><img src={sellerMark} alt="Cation" /></span>
-          <div><strong>Seller</strong><small>{companyLine}</small></div>
-        </div>
+        <span className={s.brandMark} title={`Seller · ${companyLine}`}><img src={sellerMark} alt={`Seller · ${companyLine}`} /></span>
         <nav aria-label="Módulos de Seller">
           {groups.map((group) => (
             <ul key={group.label} className={s.group} aria-label={group.label}>
               {group.modules.map(({ key, icon: Icon }) => (
                 <li key={key}>
-                  <button type="button" className={s.link} aria-current={key === active ? 'page' : undefined} title={key} onClick={() => go(key)}>
-                    <Icon aria-hidden /><span>{key}</span>
+                  <button type="button" className={s.link} aria-current={key === active ? 'page' : undefined} aria-label={key} title={key} onClick={() => go(key)}>
+                    <Icon aria-hidden /><span aria-hidden>{SHORT_LABEL[key]}</span>
                     {counts[key] ? <b className={s.badgeCount}>{counts[key]}</b> : null}
                   </button>
                 </li>
@@ -56,17 +72,24 @@ export function SellerShell({ active, onNavigate, isEnabled = () => true, counts
             </ul>
           ))}
         </nav>
-        <div className={s.branch}>
-          <span className={cx(s.statusDot, branch.online && s.online)} aria-hidden />
-          <div><strong>{branch.name}</strong><small>{branch.detail}</small></div>
+        <button ref={accountButton} type="button" className={cx(s.avatar, branch.online && s.online)} aria-label={`${branch.name} · ${branch.detail}`}
+          title={`${branch.name} · ${branch.detail}`} aria-controls={accountId} onClick={toggleAccount}>
+          {initials ?? '·'}
+        </button>
+        <div ref={accountRef} id={accountId} className={s.accountMenu} popover="auto" aria-label="Sucursal y usuario">
+          <div className={s.branch}>
+            <span className={cx(s.statusDot, branch.online && s.dotOnline)} aria-hidden />
+            <div><strong>{branch.name}</strong><small>{branch.detail}</small></div>
+          </div>
+          {account && <div className={s.accountBody}>{account}</div>}
         </div>
       </aside>
 
       <div className={s.workspace}>
-        <header className={s.top}>
+        {!hideTop && <header className={s.top}>
           <div className={s.crumb}>Seller<ChevronRight aria-hidden /><strong>{active}</strong></div>
           {topEnd && <div className={s.topEnd}>{topEnd}</div>}
-        </header>
+        </header>}
         {/* Con `flush` el contenido trae su propio <main>. */}
         {flush ? children : <main className={s.main}>{children}</main>}
       </div>

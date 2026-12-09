@@ -11,6 +11,7 @@ vi.mock('../../infrastructure/services', () => ({ authSessionProvider: { getSess
 vi.mock('../../infrastructure/supabase/CajaAlmacen.supabase', () => ({ listarCajaAlmacenEnEspera: async () => ({ operaciones: qa.parked ? [qa.parked] : [] }), operarCajaAlmacen: async (action: string, id: string | null, _session: string, data: Record<string, unknown>) => {
   if (qa.fail) throw new Error('Sin conexión')
   if (action === 'vincular') qa.state = { operacion: { id: id!, cajero_id: 'cajero', sesion_id: 1, revision: 1, estado: 'ACTIVA', comprobante: null, cerrado_en: null, borrador: data.borrador as never }, vtds: [{ venta_id: 12, numero: 'VTD-QA', total: 120, estado: 'SOLICITADO', version: 0, cliente: null, cliente_id: null }] }
+  if (action === 'crear_vtd') qa.state = { operacion: { id: id!, cajero_id: 'cajero', sesion_id: 1, revision: 1, estado: 'ACTIVA', comprobante: null, cerrado_en: null, borrador: data.borrador as never }, vtds: [{ venta_id: 30, numero: 'VTD-NUEVA', total: 50, estado: 'SOLICITADO', version: 0, cliente: null, cliente_id: null }] }
   if (action === 'guardar' && qa.state.operacion) { qa.state.operacion.borrador = data.borrador as never; qa.state.operacion.revision++ }
   if (action === 'aparcar') { qa.parked = structuredClone({ ...qa.state, operacion: { ...qa.state.operacion!, borrador: data.borrador as never } }); qa.state = { operacion: null, vtds: [] }; return structuredClone(qa.parked) }
   if (action === 'retomar') { qa.state = structuredClone(qa.parked!); qa.parked = null }
@@ -27,6 +28,8 @@ function Probe() {
     <button onClick={p.newOperation}>Nueva operación</button><button onClick={p.clearOperation}>Limpiar</button>
     <button onClick={() => void w.refresh().catch(() => {})}>Actualizar</button><button onClick={() => void w.resolve('completar')}>Completar</button>
     <button onClick={() => void w.park()}>Dejar en espera</button><button onClick={() => void w.resume(qa.parked!.operacion!.id)}>Retomar</button>
+    <button onClick={() => void w.createRequest({ lineas: [] }, { cart: p.cart, discount: 0 })}>Pedir VTD y seguir</button>
+    <output data-testid="lineas">{p.cart.length}</output>
     <output data-testid="espera">{w.enEspera}</output><output data-testid="vtds">{p.vtdsEnCarrito.length}</output>
     <span>{w.error}</span>
   </>
@@ -36,6 +39,14 @@ beforeEach(() => { sessionStorage.clear(); localStorage.clear(); qa.state = { op
 afterEach(cleanup)
 
 describe('operación Caja–Almacén', () => {
+  it('al pedir la VTD por línea, las líneas de tienda se quedan en el carrito y se cobra todo junto', async () => {
+    mount(); fireEvent.click(screen.getByText('Agregar VTA'))
+    await act(async () => { fireEvent.click(screen.getByText('Pedir VTD y seguir')) })
+    await waitFor(() => expect(screen.getByTestId('vtds').textContent).toBe('1'))
+    expect(screen.getByTestId('lineas').textContent).toBe('1')
+    expect(screen.getByTestId('total').textContent).toBe('130')
+    expect(screen.getByTestId('locked').textContent).toBe('true')
+  })
   it('permite agregar y cobrar la VTA vinculada y bloquea pasar a otra operación', async () => {
     mount();fireEvent.click(screen.getByText('Agregar VTA'))
     const id=screen.getByTestId('id').textContent

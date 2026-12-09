@@ -12,6 +12,13 @@ export type ModuleKey =
   | 'Clientes' | 'Pagos' | 'Productos' | 'Inventario' | 'Traslados' | 'Caja' | 'Reportes' | 'Comisiones' | 'Configuración'
 
 export interface NavModule { key: ModuleKey; icon: LucideIcon }
+
+/** Rótulo corto bajo el ícono de la barra angosta. */
+export const SHORT_LABEL: Record<ModuleKey, string> = {
+  Venta: 'Venta', Suspendidas: 'Suspend.', Borradores: 'Borrad.', Cotizaciones: 'Cotizac.', Pedidos: 'Pedidos', 'Venta Directa': 'V. directa',
+  Clientes: 'Clientes', Pagos: 'Pagos', Productos: 'Productos', Inventario: 'Inventario', Traslados: 'Traslados', Caja: 'Caja',
+  Reportes: 'Reportes', Comisiones: 'Comisiones', 'Configuración': 'Ajustes',
+}
 export interface NavGroup { label: string; modules: NavModule[] }
 
 export const NAV_GROUPS: NavGroup[] = [
