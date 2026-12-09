@@ -34,6 +34,15 @@ describe('toOrderRecord', () => {
     expect(record.amounts?.detail).toContainEqual({ label: 'Pagado', value: 40000 })
   })
 
+  it('pinta el cobro con el semáforo: pagado verde, parcial ámbar, por pagar rojo', () => {
+    expect(toOrderRecord(fila()).payment.tone).toBe('neutral')
+    expect(toOrderRecord(fila({ cobro: { ...parcial, estado: 'pagado' } })).payment).toEqual({ label: 'Pagado', tone: 'green' })
+    expect(toOrderRecord(fila({ cobro: parcial })).payment).toEqual({ label: 'Abono parcial', tone: 'amber' })
+    expect(toOrderRecord(fila({ cobro: { ...parcial, estado: 'pendiente' } })).payment).toEqual({ label: 'Pendiente', tone: 'red' })
+    expect(toOrderRecord(fila({ cobro: { ...parcial, estado: 'por_verificar' } })).payment.tone).toBe('violet')
+    expect(toOrderRecord(fila({ cobro: { ...parcial, estado: 'no_aplica' } })).payment.tone).toBe('neutral')
+  })
+
   it('marca la atención de Almacén sobre los avisos, salvo en un pedido cancelado', () => {
     const resumen = { pedido_id: 501, version: 3, estado_surtido: 'PARCIAL' as const, avisos: ['SUSTITUCION' as never] }
     expect(toOrderRecord(fila({ resumen })).warning).toEqual({ label: '1 aviso' })
