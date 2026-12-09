@@ -70,7 +70,7 @@ export function DesktopSaleKit(props: DesktopSaleKitProps) {
     operationNumber, updateItem, customer, mode, setMode, trasladoOrigenId, trasladoDestinoId, setTrasladoDireccion, vtdUbicacionId, setVtdUbicacionId,
     vtdPrecobrado, setVtdPrecobrado, lastRemoved, undoLastRemove, sessionId, pedidoAlmacen, customerBalance, creditorCustomer, cashClosed, setCustomItemOpen,
     showPedidoAction, showUndoBar, isAdmin, borradorPendiente, descartarBorrador, retomarBorrador, originStock, insufficientOrigin, trasladoDisponibleFor,
-    unpricedLine, setPaymentOpen, setTicketOpen, setReviewOpen, setAnticipoOpen, hasSuspended, suspend, restore, openDraft, solicitando, solicitarTraslado,
+    unpricedLine, setPaymentOpen, setTicketOpen, setReviewOpen, setAnticipoOpen, hasSuspended, suspend, openDraft, solicitando, solicitarTraslado,
     setGuardarBorradorOpen, puedeGuardarBorrador, vtdSubmitting, vtdError, vtdRetailError, setVtdPaymentOpen, vtdCashClosed, abrirVentaDirecta, almacen,
     solicitarAlmacen, setVtdCobroPickerOpen, vendedores, sellerError, setSellerRetry, verified, pedidoBs, pedidoBloqueo, checkoutTotal, hasDocuments,
     hasCheckout, customerMismatch, quitarVtdCobro, fixLineItems, goToFirstFixLine, onOpenPedidosVendedor, pedidosVendedorEnEspera,
@@ -215,7 +215,7 @@ export function DesktopSaleKit(props: DesktopSaleKitProps) {
         <SplitButton className={f.suspend} main={suspendMain} menuLabel="Más acciones de la venta" triggerDisabled={!puedeGuardarBorrador && !cart.length && !hasSuspended} note={puedeGuardarBorrador && cart.length ? 'Atajo · Mayús + clic en Suspender' : undefined} items={[
           ...(puedeGuardarBorrador ? [{ key: 'draft', label: 'Guardar borrador', icon: FileText, disabled: warehousePaid || !cart.length, onSelect: () => setGuardarBorradorOpen(true) }] : []),
           { key: 'review', label: 'Revisar venta', disabled: warehouseLocked || !cart.length || hasDocuments, onSelect: () => setReviewOpen(true) },
-          { key: 'restore', label: 'Restaurar venta suspendida', icon: RotateCcw, disabled: !hasSuspended || cart.length > 0 || vtdCobroSeleccionadas.length > 0, onSelect: restore },
+          { key: 'restore', label: 'Restaurar venta suspendida', icon: RotateCcw, disabled: !hasSuspended || cart.length > 0 || vtdCobroSeleccionadas.length > 0, onSelect: () => op.setSuspendedOpen(true) },
         ]} />
         <Button className={f.secondary} icon={Printer} disabled={warehouseLocked || !cart.length || hasDocuments} onClick={() => setTicketOpen(true)}>Ticket previo</Button>
       </div>
@@ -248,7 +248,7 @@ export function DesktopSaleKit(props: DesktopSaleKitProps) {
     beforeHead,
     settings,
     afterSettings,
-    customerControl: <LegacyBlock bare><CustomerPicker channel={channel} notify={notify} /></LegacyBlock>,
+    customerControl: <CustomerPicker channel={channel} notify={notify} />,
     sellers: pedidoEnCarrito
       ? [{ value: '', label: pedidoEnCarrito.pedido.vendedor }]
       : [{ value: '', label: 'Sin asignar' }, ...vendedores.map((v) => ({ value: v.id, label: v.nombre }))],

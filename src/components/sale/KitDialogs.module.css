@@ -1,0 +1,198 @@
+/*
+ * Ventanas de Venta con el aspecto del rediseño (dic 2026). Los modales viejos se montan en un
+ * portal fuera de [data-seller-ui], así que aquí los colores van escritos (mismos valores que
+ * los tokens --sx-* del kit).
+ */
+.modal { width: min(560px, calc(100vw - 32px)) !important; max-width: none !important; padding: 0 !important; overflow: hidden; border: 0 !important; border-radius: 20px !important; background: #fff !important; box-shadow: 0 22px 70px #101f4352 !important; font-family: "Manrope Variable", Manrope, system-ui, sans-serif; color: #142033; animation: rise .24s cubic-bezier(.2, .7, .25, 1); }
+.wide { width: min(720px, calc(100vw - 32px)) !important; }
+.narrow { width: min(480px, calc(100vw - 32px)) !important; }
+.ticketSize { width: min(460px, calc(100vw - 32px)) !important; }
+.modal > header { display: flex; align-items: center; gap: 12px; margin: 0 !important; padding: 20px 24px 16px !important; border-bottom: 1px solid #eef2f8; background: #fff; }
+.modal > header h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+.modal > header p { margin: 1px 0 0; color: #526279; font-size: 12px; }
+.modal > header > button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid #dce5f1; border-radius: 10px; background: #fff; color: #526279; }
+.modal > header > button svg { width: 16px; height: 16px; }
+.modal :global(.modal-heading-with-icon) { display: flex; align-items: center; gap: 12px; }
+.modal :global(.section-icon) { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #edf4ff; color: #2563eb; }
+.modal :global(.section-icon) svg { width: 19px; height: 19px; }
+
+.body { display: flex; flex-direction: column; gap: 16px; max-height: min(64vh, 640px); overflow: auto; padding: 16px 24px; }
+.label { margin-bottom: 7px; color: #526279; font-size: 12px; font-weight: 700; }
+.muted { color: #526279; }
+.row { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; color: #526279; font-size: 11.5px; font-weight: 700; }
+.field input, .field textarea, .field select, .input {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+  background: #f8faff;
+  color: #142033;
+  font: 600 13.5px "Manrope Variable", Manrope, system-ui, sans-serif;
+}
+.field textarea { padding: 10px 12px; resize: none; }
+.field input:focus, .field textarea:focus, .field select:focus, .input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px #edf4ff; outline: none; }
+.field input:disabled { border-style: dashed; background: #f3f6fa; }
+.opt { color: #8a97ab; font-weight: 600; }
+
+.tiles { display: grid; gap: 8px; }
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 1px solid #dce5f1;
+  border-radius: 12px;
+  background: #fff;
+  color: #334459;
+  font: 700 12.5px "Manrope Variable", Manrope, system-ui, sans-serif;
+  cursor: pointer;
+  transition: background .18s, border-color .18s, color .18s, transform .12s cubic-bezier(.2, .7, .25, 1);
+}
+.tile:active { transform: scale(.97); }
+.tile svg { width: 20px; height: 20px; }
+.tile small { font-size: 11px; font-weight: 600; opacity: .85; }
+.tile kbd { font: 700 10px inherit; opacity: .7; }
+.tile[aria-pressed='true'], .tile[aria-checked='true'], .tile[aria-selected='true'] { border: 2px solid #2563eb; background: #edf4ff; color: #194cae; }
+.tileGreen[aria-pressed='true'], .tileGreen[aria-checked='true'] { border-color: #187855; background: #e7f6ee; color: #176343; }
+.tileLeft { align-items: flex-start; text-align: left; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { height: 32px; padding: 0 13px; border: 1px solid #dce5f1; border-radius: 999px; background: #fff; color: #334459; font: 700 12.5px "Manrope Variable", Manrope, system-ui, sans-serif; cursor: pointer; }
+.chip[aria-pressed='true'] { border-color: #2563eb; background: #2563eb; color: #fff; }
+.chipAmber[aria-pressed='true'] { border-color: #835311; background: #fff4dd; color: #835311; }
+
+.big { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 14px; border: 1.5px solid #2563eb; border-radius: 12px; background: #fff; box-shadow: 0 0 0 4px #edf4ff; }
+.big > span { color: #526279; font-size: 15px; }
+.big input, .big :global(input) { flex: 1; min-width: 0; height: auto; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; outline: none; color: #142033; font: 800 22px "Manrope Variable", Manrope, system-ui, sans-serif; }
+.change { display: flex; align-items: center; height: 52px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; background: #e7f6ee; color: #176343; font-size: 22px; font-weight: 800; }
+.changeShort { background: #fcece9; color: #9f342c; }
+
+.navy { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #14243c; color: #fff; }
+.navy > span { color: #b9c7dc; font-size: 12.5px; font-weight: 700; }
+.navy strong { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.step { display: flex; gap: 10px; padding: 11px 12px; border: 1px solid #d4e3ff; border-radius: 12px; background: #f5f9ff; font-size: 12px; color: #334459; }
+.step b { display: block; color: #194cae; font-size: 13px; }
+.step strong { color: #194cae; }
+.stepGreen { border-color: #b7dfcb; background: #f2faf5; }
+.stepGreen b, .stepGreen strong { color: #176343; }
+.stepNum { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; font-size: 12px; font-weight: 800; }
+.stepGreen .stepNum { background: #187855; }
+
+.note { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45; }
+.noteAmber { border: 1px solid #f1d9a6; background: #fffaf0; color: #6b4a14; }
+.noteBlue { border: 1px solid #d4e3ff; background: #f5f9ff; color: #194cae; }
+.noteRed { border: 1px solid #efc3bd; background: #fcece9; color: #9f342c; }
+.note svg { flex: none; width: 17px; height: 17px; }
+
+.foot { display: flex; align-items: center; gap: 8px; padding: 14px 24px 20px; border-top: 1px solid #eef2f8; background: #f7faff; }
+.foot > small { flex: 1; color: #526279; font-size: 11.5px; }
+.btn, .primary, .danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 12px; font: 700 14px "Manrope Variable", Manrope, system-ui, sans-serif; cursor: pointer; transition: transform .12s cubic-bezier(.2, .7, .25, 1), background .18s; }
+.btn { padding: 0 18px; border: 1px solid #dce5f1; background: #fff; color: #142033; }
+.primary { flex: 1; padding: 0 18px; border: 0; background: #2563eb; color: #fff; font-weight: 800; box-shadow: 0 8px 20px #2563eb44; }
+.primary:hover:not(:disabled) { background: #1d4ed8; }
+.primary:disabled { background: #e6edf7; color: #8a97ab; box-shadow: none; cursor: not-allowed; }
+.primaryGreen { background: #187855; box-shadow: 0 8px 20px #18785544; }
+.primaryGreen:hover:not(:disabled) { background: #136447; }
+.danger { width: 48px; padding: 0; border: 1px solid #efc3bd; background: #fff; color: #9f342c; }
+.btn:active, .primary:active:not(:disabled), .danger:active { transform: scale(.97); }
+.btn svg, .primary svg, .danger svg { width: 17px; height: 17px; }
+.primary kbd { padding: 2px 6px; border: 1px solid #ffffff66; border-radius: 6px; font: 700 11px inherit; }
+
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #e6edf7; }
+.seg button { height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: #526279; font: 700 12px "Manrope Variable", Manrope, system-ui, sans-serif; cursor: pointer; }
+.seg button[aria-pressed='true'] { background: #fff; color: #194cae; box-shadow: 0 1px 3px #14243c22; }
+.paper { display: flex; justify-content: center; padding: 18px 0; background: #eef2f7; }
+.paper > :global(.ticket) { margin: 0 !important; box-shadow: 0 6px 20px rgba(20, 36, 60, .12); animation: print .6s cubic-bezier(.2, .7, .25, 1); }
+
+.thumb { display: grid; place-items: center; flex: none; width: 48px; height: 48px; overflow: hidden; border: 1px solid #e6edf6; border-radius: 12px; background: #f5f8fc; color: #9fb0c6; }
+.thumb img { max-width: 38px; max-height: 38px; object-fit: contain; }
+.eyebrow { color: #526279; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.stepper { display: flex; align-items: center; height: 42px; border: 1px solid #dce5f1; border-radius: 10px; background: #f8faff; }
+.stepper button { width: 36px; height: 40px; border: 0; background: none; color: #142033; font-size: 17px; font-weight: 700; cursor: pointer; }
+.stepper :global(input) { flex: 1; min-width: 0; height: 38px; border: 0 !important; background: none !important; text-align: center; font: 800 15px inherit; }
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: #fff4dd; color: #835311; font-size: 11px; font-weight: 700; }
+.link { height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: #194cae; font: 700 12px inherit; cursor: pointer; }
+
+.list { display: flex; flex-direction: column; gap: 10px; }
+.card { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid #e3eaf4; border-radius: 14px; background: #fff; animation: rise .4s cubic-bezier(.2, .7, .25, 1) backwards; transition: border-color .18s, box-shadow .18s; }
+.card:hover { border-color: #b4c8e9; box-shadow: 0 8px 22px rgba(39, 72, 121, .08); }
+.avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e6edf7; color: #334459; font-size: 12px; font-weight: 800; }
+.avatarOn { background: #2563eb; color: #fff; }
+.mini { display: grid; place-items: center; flex: none; width: 30px; height: 30px; overflow: hidden; border: 1px solid #e6edf6; border-radius: 8px; background: #f5f8fc; color: #9fb0c6; }
+.mini img { max-width: 22px; max-height: 22px; }
+.mini svg { width: 14px; height: 14px; }
+.small { height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; }
+.result { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 12px; border: 1px solid #e3eaf4; border-radius: 12px; background: #fff; color: #142033; text-align: left; font: inherit; cursor: pointer; }
+.result:hover { background: #f5f9ff; }
+.result[aria-pressed='true'] { border: 1.5px solid #2563eb; background: #f5f9ff; }
+.result b { display: block; font-size: 13.5px; }
+.result small { display: block; color: #526279; font-size: 11.5px; }
+.search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 1.5px solid #b4c8e9; border-radius: 12px; background: #f8faff; }
+.search svg { width: 17px; height: 17px; color: #526279; }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: #142033; font: 600 14px inherit; }
+.dashed { height: 40px; border: 1px dashed #b4c8e9; border-radius: 11px; background: none; color: #194cae; font: 700 12.5px inherit; cursor: pointer; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes print { from { opacity: 0; transform: translateY(-18px); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) { .modal, .card, .paper > :global(.ticket) { animation: none; } }
+
+.green :global(.section-icon) { background: #e7f6ee; color: #187855; }
+.pay { width: min(640px, calc(100vw - 32px)) !important; }
+.pay :global(.payment-entry-fields) { margin: 0; padding: 0; border: 0; }
+.pay :global(.payment-entry-fields) > :global(legend) { margin-bottom: 7px; color: #526279; font-size: 12px; font-weight: 700; }
+.pay :global(.mock-note) { margin: 0; padding: 9px 12px; border-radius: 10px; background: #fffaf0; color: #6b4a14; font-size: 12px; }
+
+/* Registrar pago: las piezas de PagoModal con el aspecto del rediseño. */
+.pago :global(.pago-scroll) { max-height: min(64vh, 660px); overflow: auto; padding: 16px 24px; }
+.pago :global(.pago-body) { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; border: 0; }
+.pago :global(.pago-section) { display: flex; flex-direction: column; gap: 10px; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+.pago :global(.pago-label), .pago :global(.pago-heading) { margin: 0; color: #526279; font-size: 12px; font-weight: 700; }
+.pago :global(.customer-search) input, .pago :global(.pago-campo) input, .pago :global(.pago-campo) textarea { box-sizing: border-box; min-height: 44px; border: 1px solid #dce5f1; border-radius: 12px; background: #f8faff; font: 600 13.5px "Manrope Variable", Manrope, system-ui, sans-serif; }
+.pago :global(.pago-tiles) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pago :global(.pago-tile) { padding: 10px 12px; border: 1px solid #e3eaf4; border-radius: 12px; background: #f7faff; }
+.pago :global(.pago-tile) strong { display: block; color: #835311; font-size: 16px; }
+.pago :global(.pago-tile-favor) strong { color: #176343; }
+.pago :global(.pago-tabs) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; background: none; }
+.pago :global(.pago-tab-item) { position: relative; display: flex; }
+.pago :global(.pago-tab-item) > button { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 64px; padding: 0 13px; border: 1px solid #dce5f1; border-radius: 12px; background: #fff; color: #334459; text-align: left; box-shadow: none; }
+.pago :global(.pago-tab-item) > button b { font-size: 13px; }
+.pago :global(.pago-tab-item) > button small { font-size: 11px; line-height: 1.3; opacity: .85; }
+.pago :global(.pago-tab-item) > button[aria-selected='true'] { border: 2px solid #2563eb; background: #edf4ff; color: #194cae; }
+.pago :global(.pago-tab-item) > :last-child:not(button) { position: absolute; top: 6px; right: 6px; }
+.pago :global(.pago-monto) { display: flex; flex-direction: column; gap: 4px; }
+.pago :global(.pago-monto-input) { height: 52px; border: 1.5px solid #2563eb !important; border-radius: 12px !important; box-shadow: 0 0 0 4px #edf4ff; font: 800 22px "Manrope Variable", Manrope, system-ui, sans-serif !important; }
+.pago :global(.pago-tabla) { overflow: hidden; border: 1px solid #e3eaf4; border-radius: 12px; }
+.pago :global(.pago-tabla-head) { background: #f7faff; color: #526279; font-size: 11px; font-weight: 700; }
+.pago :global(.pago-fila.marcada) { background: #f5f9ff; }
+.pago :global(.pago-tabla-pie) { background: #f7faff; font-size: 12.5px; }
+.pago :global(.pago-motivos) { display: flex; flex-direction: column; gap: 6px; }
+.pago :global(.pago-motivos) button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border: 1px solid #e3eaf4; border-radius: 10px; background: #fff; color: #334459; text-align: left; font: 600 12.5px "Manrope Variable", Manrope, system-ui, sans-serif; cursor: pointer; }
+.pago :global(.pago-motivos) button > span { box-sizing: border-box; flex: none; width: 16px; height: 16px; border: 1.5px solid #b4c8e9; border-radius: 50%; }
+.pago :global(.pago-motivos) button[aria-checked='true'] { border: 1.5px solid #2563eb; background: #f5f9ff; color: #142033; }
+.pago :global(.pago-motivos) button[aria-checked='true'] > span { border: 5px solid #2563eb; }
+.pago :global(.pago-obligatorio) { color: #9f342c; }
+.pago :global(.pago-medios) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.pago :global(.pago-medios) > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 62px; padding: 0; border: 1px solid #dce5f1; border-radius: 11px; background: #fff; color: #334459; font: 700 11.5px "Manrope Variable", Manrope, system-ui, sans-serif; }
+.pago :global(.pago-medios) > button[aria-pressed='true'] { border: 2px solid #2563eb; background: #edf4ff; color: #194cae; }
+.pago :global(.pago-medios) svg { width: 19px; height: 19px; }
+.pago :global(.pago-msg) { border-radius: 12px; font-size: 12px; }
+
+/* Gana a los estilos viejos de foco (anillo naranja) y de los botones de la cabecera. */
+.modal :global(input:focus), .modal :global(textarea:focus), .modal :global(select:focus) { outline: none !important; }
+.big :global(input:focus), .stepper :global(input:focus) { border: 0 !important; box-shadow: none !important; }
+.modal > header > button { border: 1px solid #dce5f1 !important; background: #fff !important; }
+.modal :global(input[type='number']) { appearance: textfield; -moz-appearance: textfield; }
+.modal :global(input::-webkit-outer-spin-button), .modal :global(input::-webkit-inner-spin-button) { margin: 0; -webkit-appearance: none; }
+.modal .field input:focus, .modal .field textarea:focus, .modal .field select:focus { border-color: #2563eb !important; box-shadow: 0 0 0 3px #edf4ff !important; }
+.search input:focus { border: 0 !important; box-shadow: none !important; }
+.small svg { width: 15px; height: 15px; }

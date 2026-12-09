@@ -127,7 +127,7 @@ describe('CartPanel — QR tras solicitar a Almacén', () => {
     vi.mocked(ventaDirectaService.getById).mockResolvedValue(venta as never)
     await solicitar()
     expect(ventaDirectaService.getById).toHaveBeenCalledWith('13')
-    expect(await screen.findByRole('dialog', { name: 'Ticket de venta directa' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Solicitud a almacén' })).toBeTruthy()
   })
 
   it('si no se puede leer la VTD no muestra error: avisa que abra Ver QR y la operación sigue', async () => {
@@ -135,7 +135,7 @@ describe('CartPanel — QR tras solicitar a Almacén', () => {
     vi.mocked(ventaDirectaService.getById).mockRejectedValue(new Error('sin red'))
     await solicitar()
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Solicitud creada. Abre Ver QR para imprimir.'))
-    expect(screen.queryByRole('dialog', { name: 'Ticket de venta directa' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Solicitud a almacén' })).toBeNull()
     expect(screen.queryAllByRole('alert').filter((el) => /VTD|QR|solicitud/i.test(el.textContent ?? ''))).toEqual([])
     expect(pos().mode).toBe('venta')
   })
@@ -144,7 +144,7 @@ describe('CartPanel — QR tras solicitar a Almacén', () => {
     almacenMock.createRequest.mockResolvedValue([])
     await solicitar()
     expect(ventaDirectaService.getById).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog', { name: 'Ticket de venta directa' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Solicitud a almacén' })).toBeNull()
   })
 })
 

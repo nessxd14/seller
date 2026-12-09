@@ -1,6 +1,7 @@
-import { Printer } from 'lucide-react'
+import { Printer, QrCode } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Modal } from './Modal'
+import d from './sale/KitDialogs.module.css'
 import { DocQr } from './DocQr'
 import { qrContentForVtd, tryDocumentQr } from '../domain/documents/qrContent'
 import { featureFlags } from '../config/featureFlags'
@@ -26,13 +27,8 @@ export function VtdTicketPreviewModal({ venta, onClose }: { venta: VentaDirectaR
   const ready = useCallback(() => { setQrListo(content); setQrError(false) }, [content])
   const failed = useCallback(() => setQrError(true), [])
   return (
-    <Modal title="Ticket de venta directa" subtitle="Documento no fiscal" onClose={onClose}>
-      <div className="print-options">
-        <select value={format} onChange={(e) => setFormat(e.target.value as PrintFormat)}>
-          <option value="ticket-58">Térmico 58 mm</option>
-          <option value="ticket-80">Térmico 80 mm</option>
-        </select>
-      </div>
+    <Modal title="Solicitud a almacén" titleIcon={QrCode} subtitle={`${venta.numero} · ticket de venta directa · documento no fiscal`} onClose={onClose} className={`${d.modal} ${d.ticketSize} ${d.green}`}>
+      <div className={d.paper}>
       <div className={`ticket ${format} ticket-vtd`}>
         <div className="vtd-badge">VENTA DIRECTA</div>
         <div className="ticket-brand">
@@ -64,10 +60,17 @@ export function VtdTicketPreviewModal({ venta, onClose }: { venta: VentaDirectaR
         </div>
         {content && <p>Entregar contra este ticket en Almacén Central</p>}
       </div>
-      <footer className="modal-actions">
-        {qrError && <span role="alert">No se pudo generar el QR. Cierra y vuelve a abrir el ticket.</span>}
-        <button className="secondary-button" onClick={onClose}>Cerrar</button>
-        <button className="primary-button" disabled={preparandoQr || qrError || (!content && featureFlags.supabase)} onClick={() => window.print()}><Printer /> {preparandoQr ? 'Preparando QR…' : 'Imprimir'}</button>
+      </div>
+      <div className={d.row} style={{ padding: '12px 24px 0' }}>
+        <span className={d.label} style={{ margin: 0 }}>Papel</span>
+        <div role="group" aria-label="Ancho del papel" className={d.seg}>{(['ticket-58', 'ticket-80'] as const).map((f) => <button key={f} type="button" aria-pressed={format === f} onClick={() => setFormat(f)}>{f === 'ticket-58' ? '58 mm' : '80 mm'}</button>)}</div>
+        <span className={d.grow} />
+        <span className={d.pill} style={venta.modo === 'PRECOBRADO' ? { background: '#14243c', color: '#fff' } : undefined}>{venta.modo === 'PRECOBRADO' ? 'Pagado' : 'Por cobrar en caja'}</span>
+      </div>
+      <footer className={d.foot} style={{ background: '#fff', borderTop: 0 }}>
+        {qrError && <small role="alert" style={{ color: '#9f342c' }}>No se pudo generar el QR. Cierra y vuelve a abrir el ticket.</small>}
+        <button type="button" className={d.btn} onClick={onClose}>Seguir vendiendo</button>
+        <button type="button" aria-label={preparandoQr ? 'Preparando QR…' : 'Imprimir'} className={`${d.primary} ${d.primaryGreen}`} disabled={preparandoQr || qrError || (!content && featureFlags.supabase)} onClick={() => window.print()}><Printer /> {preparandoQr ? 'Preparando QR…' : 'Imprimir ticket'}</button>
       </footer>
     </Modal>
   )

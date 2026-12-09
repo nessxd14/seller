@@ -98,7 +98,7 @@ describe('Registrar pago: anticipo con motivo', () => {
     tab('Anticipo')
     expect(screen.getByRole('alert').textContent).toMatch(/4 pedidos pendientes por Bs 13\.220,00/)
     expect(registrar().disabled).toBe(true)
-    fireEvent.change(screen.getByRole('combobox', { name: /Motivo del anticipo/ }), { target: { value: 'GARANTIA_RESERVA' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Garantía o reserva acordada con gerencia/ }))
     await waitFor(() => expect(registrar().disabled).toBe(false))
     expect(registrar().textContent).toMatch(/^Registrar anticipo Bs 9\.530,00/)
     fireEvent.click(registrar())
@@ -106,7 +106,7 @@ describe('Registrar pago: anticipo con motivo', () => {
   })
   it('el motivo OTRO exige un detalle de al menos 10 caracteres', async () => {
     render(<PagoModal onClose={() => {}} />); await choose(); await listo(); method(); setMonto(100); tab('Anticipo')
-    fireEvent.change(screen.getByRole('combobox', { name: /Motivo del anticipo/ }), { target: { value: 'OTRO' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Otro \(explicar\)/ }))
     expect(registrar().disabled).toBe(true)
     fireEvent.change(screen.getByRole('textbox', { name: /Detalle/ }), { target: { value: 'Pago de una obra futura' } })
     await waitFor(() => expect(registrar().disabled).toBe(false))

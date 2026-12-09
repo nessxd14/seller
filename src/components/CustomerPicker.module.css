@@ -1,0 +1,26 @@
+/* Botón «Cliente» del carrito (rediseño de Venta): punteado cuando falta elegir. */
+.trigger {
+  width: 100%;
+  height: 42px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border: 1px solid var(--sx-line, #dce5f1);
+  border-radius: 10px;
+  background: var(--sx-field, #f8faff);
+  color: var(--sx-ink, #142033);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .18s, background .18s;
+}
+.trigger:hover { border-color: var(--sx-line-strong, #b4c8e9); }
+.empty { border-style: dashed; border-color: var(--sx-line-strong, #b4c8e9); color: var(--sx-blue-text, #194cae); }
+.required { border-color: #f1d9a6; background: #fffaf0; color: #835311; }
+.icon { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: #d4e3ff; color: #194cae; }
+.icon svg { width: 14px; height: 14px; }
+.text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.text small { color: var(--sx-muted, #526279); font-size: 10px; font-weight: 600; }
+.text b { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }

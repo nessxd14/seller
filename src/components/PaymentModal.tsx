@@ -1,8 +1,9 @@
-import { Banknote, CreditCard, Printer, QrCode, Shuffle, Smartphone, Wallet } from 'lucide-react'
+import { Banknote, Check, CreditCard, HandCoins, Printer, QrCode, Shuffle, Smartphone, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePos } from '../context/PosContext'
 import { useCajaAlmacen } from '../context/CajaAlmacenContext'
 import { Modal } from './Modal'
+import d from './sale/KitDialogs.module.css'
 import { featureFlags } from '../config/featureFlags'
 import { useCashSession } from '../context/CashSessionContext'
 import { saleService } from '../infrastructure/services'
@@ -68,6 +69,16 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
   // Crédito has no metodo_pago equivalent in the real backend; only shown in mock mode.
   const methods = allMethods.filter((m) => m.id !== 'credito' || (featureFlags.credit && !featureFlags.supabase))
   const [method, setMethod] = useState('efectivo')
+  // 1–5 eligen el método (como en el rediseño), salvo mientras se escribe un monto.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      const index = Number(event.key) - 1
+      if (Number.isInteger(index) && methods[index]) { event.preventDefault(); setMethod(methods[index].id) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [methods])
   const { saldo, loading: saldoLoading, error: saldoError, refresh: refreshSaldo } = useSaldoCliente(customer?.id)
   const [useBalance, setUseBalance] = useState(true)
   const [balanceInput, setBalanceInput] = useState<number | null>(null)
@@ -269,10 +280,19 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
       : 'Esta es una simulación. No se registró ningún pago real.'
   }</p>{result && result.balanceAppliedCents > 0 && <div className="credit-payment-summary"><strong>Saldo a favor aplicado: Bs {money(result.balanceAppliedCents / 100)}</strong><span>Dinero nuevo: Bs {money((result.totalCents - result.balanceAppliedCents) / 100)}</span>{result.balanceRemainingCents != null && <span>Saldo a favor restante: Bs {money(result.balanceRemainingCents / 100)}</span>}</div>}</div><footer className="modal-actions">{featureFlags.supabase && result && <button className="secondary-button" onClick={() => setTicketOpen(true)}><Printer /> Imprimir ticket</button>}<button className="primary-button full-button" onClick={() => { newOperation(); onClose() }}>{warehouseLocked ? 'Volver a la operación pendiente' : 'Finalizar y nueva operación'}</button></footer>{ticketOpen && result && (receipt ? <CajaTicket receipt={receipt} onClose={() => setTicketOpen(false)} /> : <VentaTicket id={result.saleId} onClose={() => setTicketOpen(false)} />)}</Modal>
 
-  return <Modal title="Registrar cobro" subtitle={customer?.name ?? 'Cliente de mostrador'} onClose={() => { if (!submittingRef.current) onClose() }} escapeToClose={!submitting} className="payment-account-modal" wide>
-    <div className="payment-total"><span>Total del cobro{unified ? " · un comprobante" : ""}</span><strong>Bs {money(total)}</strong></div>
-    <div className="modal-body">
-      {unified && <div className="checkout-breakdown"><span>Mostrador <b>Bs {money(normalTotal)}</b></span>{pedidoEnCarrito && <span>{pedidoEnCarrito.pedido.codigo} <b>Bs {money(pedidoCents/100)}</b></span>}{vtdsEnCarrito.map(v => <span key={v.ventaId}>{v.numero} <b>Bs {money(v.totalBs)}</b></span>)}</div>}
+  const unidades = cart.reduce((n, item) => n + item.cantidad, 0)
+  const vtdBs = vtdsEnCarrito.reduce((sum, v) => sum + v.totalBs, 0)
+  const exacto = Math.round(amountDue * 100) / 100
+  const billetes = [...new Set([10, 20, 50, 100, 200].map((b) => Math.ceil(exacto / b) * b).filter((v) => v > exacto))].slice(0, 3)
+  const recibido = Math.round(received * 100) / 100
+  return <Modal title={unified ? 'Cobrar todo' : 'Cobrar'} titleIcon={HandCoins} subtitle={`${customer?.name ?? 'Mostrador'} · ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'}${unified ? ' · un solo ticket' : ''}`} onClose={() => { if (!submittingRef.current) onClose() }} escapeToClose={!submitting} className={`${d.modal} ${d.pay}`}>
+    <div className={d.body}>
+      {vtdsEnCarrito.length > 0 && <div className={d.steps}>
+        <div className={`${d.step} ${d.stepGreen}`}><span className={d.stepNum}>1</span><div style={{ minWidth: 0 }}><b>Pedido a almacén</b>{vtdsEnCarrito.map(v => <div key={v.ventaId}>{v.numero} · <strong className="sx-num">Bs {money(v.totalBs)}</strong></div>)}</div></div>
+        <div className={d.step}><span className={d.stepNum}>2</span><div style={{ minWidth: 0 }}><b>Se cobra todo junto</b><div>Tienda Bs {money(normalTotal)} + VTD Bs {money(vtdBs)}</div>{pedidoEnCarrito && <div>{pedidoEnCarrito.pedido.codigo} Bs {money(pedidoCents/100)}</div>}<strong>Un solo ticket</strong></div></div>
+      </div>}
+      {!vtdsEnCarrito.length && pedidoEnCarrito && <div className={`${d.note} ${d.noteBlue}`}>Mostrador Bs {money(normalTotal)} · {pedidoEnCarrito.pedido.codigo} Bs {money(pedidoCents/100)} · un solo ticket</div>}
+      <div className={d.navy}><span>Total a cobrar</span><strong className="sx-num">Bs {money(total)}</strong></div>
       {!pendingBalance && saldoLoading && <p role="status">Consultando saldo del cliente…</p>}
       {!pendingBalance && saldoError && <p className="mock-note" role="status">No se pudo verificar el saldo a favor. Puedes cobrar la venta completa o volver a consultar. <button type="button" disabled={submitting} onClick={() => void refreshSaldo()}>Consultar saldo</button></p>}
       {pendingBalance && <section className="credit-payment-summary"><strong>Cobro pendiente de comprobar</strong><span>Saldo aplicado en el intento: Bs {money(pendingBalance.balanceCents / 100)}</span><p>El reintento conserva el importe y los métodos originales, aunque el saldo disponible haya cambiado.</p>{pendingBalance.payments.map((p, i) => <span key={i}>{p.method === 'cash' ? 'Efectivo' : p.method === 'qr' ? 'QR' : 'Transferencia'}: Bs {money(p.amountCents / 100)}</span>)}</section>}
@@ -282,16 +302,25 @@ export function PaymentModal({ onClose, onCheckoutSuccess }: { onClose: () => vo
         {useBalance && <label>Saldo que se aplicará (Bs)<NumberField min={0} max={maximumBalanceCents / 100} step={0.01} value={balanceCents / 100} disabled={submitting} onCommit={setBalanceInput} /></label>}
         <p>Este importe ya pertenece al cliente. No es un nuevo ingreso de caja.</p>
       </section>}
-      <div className="credit-amount-due"><span>Dinero nuevo por cobrar</span><strong>Bs {money(amountDue)}</strong></div>
+      {amountDue !== total && <div className={d.row} style={{ justifyContent: 'space-between', fontSize: 13 }}><span className={d.muted}>Dinero nuevo por cobrar</span><b className="sx-num">Bs {money(amountDue)}</b></div>}
       {amountDue > 0 && !pendingBalance ? <fieldset className="payment-entry-fields" disabled={submitting}>
         <legend>Método de pago de la diferencia</legend>
-        <div className="payment-methods">{methods.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={method === id ? 'active' : ''} onClick={() => setMethod(id)}><Icon /><span>{label}</span></button>)}</div>
-        {method === 'mixto' ? <PagoMixtoFields pago={pagoMixto} /> : <div className="payment-fields"><label>Monto recibido (Bs)<NumberField min={0} step={0.01} value={received} onCommit={setReceived} /></label><div><span>{method === 'efectivo' ? 'Cambio' : 'Diferencia'}</span><strong>Bs {money(method === 'efectivo' ? Math.max(0, received - amountDue) : Math.max(0, amountDue - received))}</strong></div></div>}
+        <div role="radiogroup" aria-label="Método de pago" className={d.tiles} style={{ gridTemplateColumns: `repeat(${methods.length}, minmax(0, 1fr))` }}>{methods.map(({ id, label, icon: Icon }, i) => <button type="button" role="radio" key={id} aria-checked={method === id} className={d.tile} style={{ minHeight: 78 }} onClick={() => setMethod(id)}><Icon aria-hidden /><span>{label}</span><kbd>{i + 1}</kbd></button>)}</div>
+        {method === 'mixto' ? <PagoMixtoFields pago={pagoMixto} /> : <>
+          <div className={d.two} style={{ marginTop: 12 }}>
+            <label className={d.field}>Recibido<span className={d.big}><span>Bs</span><NumberField min={0} step={0.01} value={received} ariaLabel="Monto recibido (Bs)" onCommit={setReceived} /></span></label>
+            <div className={d.field}>{method === 'efectivo' ? (recibido < exacto ? 'Falta' : 'Cambio') : 'Diferencia'}
+              <span className={`${d.change} ${method === 'efectivo' && recibido < exacto ? d.changeShort : ''} sx-num`}>Bs {money(method === 'efectivo' ? Math.abs(received - amountDue) : Math.max(0, amountDue - received))}</span></div>
+          </div>
+          {method === 'efectivo' && <div className={d.chips} style={{ marginTop: 10 }}>
+            {[['Exacto', exacto] as const, ...billetes.map((b) => [`Bs ${b}`, b] as const)].map(([l, v]) => <button key={l} type="button" aria-pressed={recibido === v} className={d.chip} onClick={() => setReceived(v)}>{l}</button>)}
+          </div>}
+        </>}
       </fieldset> : amountDue === 0 ? <p className="saldo-cubierto-msg" role="status">La compra se cubre por completo con saldo a favor. No recibas dinero adicional.</p> : null}
       {!featureFlags.supabase && <p className="mock-note">Modo demostración: el pago no tendrá efecto contable ni movimiento de caja.</p>}
       {featureFlags.supabase && !sessionId && <p className="mock-note">Caja cerrada — abrí la caja para poder registrar la venta.</p>}
       {error && <p className="mock-note payment-error" role="alert">{error}</p>}
     </div>
-    <footer className="modal-actions"><button className="secondary-button" disabled={submitting} onClick={onClose}>Cancelar</button><button data-pos-action="confirm-payment" className="primary-button" disabled={!paymentValid || submitting || (!pendingBalance && saldoLoading) || !!(pedidoEnCarrito && bloqueos(pedidoEnCarrito.lineas).length) || (featureFlags.supabase && !checkoutSessionId)} onClick={confirm}>{submitting ? 'Procesando…' : pendingBalance ? 'Comprobar cobro anterior' : amountDue === 0 ? 'Confirmar con saldo a favor' : 'Confirmar cobro'}</button></footer>
+    <footer className={d.foot}><button type="button" className={d.btn} disabled={submitting} onClick={onClose}>Volver</button><button type="button" data-pos-action="confirm-payment" className={d.primary} aria-label={submitting ? 'Procesando…' : pendingBalance ? 'Comprobar cobro anterior' : amountDue === 0 ? 'Confirmar con saldo a favor' : 'Confirmar cobro'} disabled={!paymentValid || submitting || (!pendingBalance && saldoLoading) || !!(pedidoEnCarrito && bloqueos(pedidoEnCarrito.lineas).length) || (featureFlags.supabase && !checkoutSessionId)} onClick={confirm}><Check aria-hidden />{submitting ? 'Procesando…' : pendingBalance ? 'Comprobar cobro anterior' : amountDue === 0 ? 'Confirmar con saldo a favor' : `Confirmar cobro · Bs ${money(total)}`}<kbd>Enter</kbd></button></footer>
   </Modal>
 }

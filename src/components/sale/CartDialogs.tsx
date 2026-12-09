@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { type CartCustomer } from '../../context/PosContext'
 import { Modal } from '../Modal'
 import { SellerCustomItemDialog } from '../SellerCustomItemDialog'
+import { SuspendedSalesModal } from '../SuspendedSalesModal'
 import { PaymentModal } from '../PaymentModal'
 import { TicketPreviewModal } from '../TicketPreviewModal'
 import { VtdTicketPreviewModal } from '../VtdTicketPreviewModal'
@@ -33,6 +34,7 @@ function AnticipoPago({ cliente, onClose, notify }: { cliente: CartCustomer | nu
 export function CartDialogs({ op }: { op: CartOperation }) {
   const { vtdCobroSeleccionadas, channel, cart, subtotal, total, discount, addCustomItem, customer, mode, pedidoAlmacen, customItemOpen, setCustomItemOpen, originStock, invalidateOriginStock, paymentOpen, setPaymentOpen, ticketOpen, setTicketOpen, reviewOpen, setReviewOpen, anticipoOpen, setAnticipoOpen, trasladoCreado, setTrasladoCreado, guardarBorradorOpen, setGuardarBorradorOpen, guardandoBorrador, guardarBorradorError, guardarBorrador, vtdSubmitting, vtdError, vtdPaymentOpen, setVtdPaymentOpen, vtdResult, setVtdResult, abrirVentaDirecta, vtdCobroPickerOpen, setVtdCobroPickerOpen, pedidoBs, agregarVtdCobro, notify } = op
   return <>
+    {op.suspendedOpen && <SuspendedSalesModal onRestore={(sale) => op.restore(sale)} onClose={() => op.setSuspendedOpen(false)} />}
     {customItemOpen && <SellerCustomItemDialog title="Agregar ítem personalizado" subtitle="Venta de mostrador · Sin movimiento de inventario"
       action="Agregar al carrito" onClose={() => setCustomItemOpen(false)} onConfirm={addCustomItem} withSin={mode === 'venta'} />}
     {paymentOpen && <PaymentModal onClose={() => setPaymentOpen(false)} onCheckoutSuccess={() => invalidateOriginStock()} />}{ticketOpen && <TicketPreviewModal onClose={() => setTicketOpen(false)} />}

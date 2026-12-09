@@ -105,7 +105,8 @@ export function SaleKitLine({ item, originStock, onSetOrigin, onRequestTransfer,
         else { select(); onSetOrigin?.(item.ubicacion === 'Tienda' ? 'Almacén' : 'Tienda') }
       }} />
     {/* El diálogo se monta fuera de la lista (es un portal). */}
-    {editDialog && <EditCartItemModal item={item} presentations={sale ? presentationOptions : undefined}
+    {editDialog && <EditCartItemModal item={item} presentations={sale ? presentationOptions : undefined} vtd={vtdPorLinea}
+      stock={originStock ? { tienda: Math.max(0, originStock.tiendaVendible), almacen: Math.max(0, originStock.almacenVendible) } : undefined}
       currentPresentationId={presentacionLinea?.id} withSin={sale} canRemove={sale && !warehousePaid} onClose={closeEdit} />}
   </>
 }

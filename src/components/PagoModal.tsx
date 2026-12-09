@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Banknote, QrCode, Landmark, ArrowLeftRight, Building2, ReceiptText } from 'lucide-react'
+import { Banknote, Check, HandCoins, QrCode, Landmark, ArrowLeftRight, Building2, ReceiptText } from 'lucide-react'
 import { Modal } from './Modal'
+import d from './sale/KitDialogs.module.css'
 import { NumberField } from './NumberField'
 import { authSessionProvider, customerService, cashService, sensitiveOperations, turnoService } from '../infrastructure/services'
 import { useCashSession } from '../context/CashSessionContext'
@@ -27,6 +28,7 @@ const tipoLabels: Record<string, string> = { retail: 'Minorista', wholesale: 'Ma
 
 export type PagoTab = 'pedidos' | 'antiguedad' | 'anticipo'
 const tabLabels: Record<PagoTab, string> = { pedidos: 'Pedidos', antiguedad: 'Pago a cuenta', anticipo: 'Anticipo' }
+const tabCorto: Record<PagoTab, string> = { pedidos: 'Elige qué pedido paga', antiguedad: 'Del más antiguo al más nuevo', anticipo: 'Queda a favor del cliente' }
 const tabAyuda: Record<PagoTab, string> = { pedidos: tipoPagoAyuda.PEDIDO, antiguedad: tipoPagoAyuda.CUENTA, anticipo: tipoPagoAyuda.ANTICIPO }
 // Pestaña → `modo_imputacion` que guarda Hermes. El modo simple (retail) no envía modo.
 const modoPorTab: Record<PagoTab, ModoPago> = { pedidos: 'PEDIDOS', antiguedad: 'CUENTA', anticipo: 'ANTICIPO' }
@@ -318,7 +320,7 @@ export function PagoModal({ onClose, notify = () => undefined, initialCustomer, 
   const botonLabel = submitting ? 'Registrando…' : pending ? 'Comprobar el mismo pago' : efectivaTab === 'anticipo' && !modoSimple ? `Registrar anticipo ${bs(amount)}` : `Registrar ${bs(amount)}`
   const resumenEsError = !!error || (!!bloqueo && amount > 0 && /^Sobran|^Explica|^Elige el motivo|No se pudo/.test(bloqueo))
 
-  return <Modal title="Registrar pago" subtitle={subtitle} className="payment-account-modal" onClose={close} escapeToClose={!submitting} wide>
+  return <Modal title="Registrar pago" titleIcon={HandCoins} subtitle={subtitle} className={`payment-account-modal ${d.modal} ${d.wide} ${d.pago}`} onClose={close} escapeToClose={!submitting} wide>
     {pending && <div role="status" className="payment-account-pending"><strong>Pago pendiente de comprobar</strong><p>{pending.customer.name} · {formatMoney(money(pending.amountCents))} · {metodoLabels[pending.method]}</p><small>Reutiliza este intento para evitar cobrar dos veces.</small></div>}
     <div className="modal-body pago-scroll">
     <fieldset disabled={submitting || !!pending || identityLoading} className="pago-body">
@@ -371,7 +373,7 @@ export function PagoModal({ onClose, notify = () => undefined, initialCustomer, 
         <h3 className="pago-heading">¿Qué paga?</h3>
         {!modoSimple && <div className="pago-tabs" role="tablist" aria-label="¿Qué paga?">
           {(Object.keys(tabLabels) as PagoTab[]).map(t => <span key={t} className="pago-tab-item">
-            <button type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{tabLabels[t]}</button>
+            <button type="button" role="tab" aria-label={tabLabels[t]} aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}><b>{tabLabels[t]}</b><small>{tabCorto[t]}</small></button>
             <InfoHint title={tabLabels[t]} text={tabAyuda[t]} />
           </span>)}
         </div>}
@@ -428,11 +430,9 @@ export function PagoModal({ onClose, notify = () => undefined, initialCustomer, 
             <button type="button" className="secondary-button" onClick={() => unicoPedido ? marcarUnico(`p-${unicoPedido.pedidoId}`) : setTab('pedidos')}>{unicoPedido ? `Pagar ${unicoPedido.numero} en su lugar` : 'Ir a Pedidos'}</button>
           </div>}
           {tienePendientes && <>
-            <label className="pago-campo"><span className="pago-label">Motivo del anticipo (obligatorio)</span>
-              <select value={motivo} onChange={(e) => setMotivo(e.target.value)}>
-                <option value="" disabled>Elige un motivo…</option>
-                {MOTIVOS_ANTICIPO.map(m => <option key={m.code} value={m.code}>{m.label}</option>)}
-              </select></label>
+            <div className="pago-campo" role="radiogroup" aria-label="Motivo del anticipo"><span className="pago-label">Motivo del anticipo <span className="pago-obligatorio">· obligatorio</span></span>
+              <div className="pago-motivos">{MOTIVOS_ANTICIPO.map(m => <button key={m.code} type="button" role="radio" aria-checked={motivo === m.code} className={motivo === m.code ? 'active' : ''} onClick={() => setMotivo(m.code)}><span aria-hidden="true" />{m.label}</button>)}</div>
+            </div>
             <label className="pago-campo"><span className="pago-label">Detalle{motivo === 'OTRO' ? ' (obligatorio)' : ' (opcional)'}</span>
               <textarea rows={3} maxLength={DETALLE_MAX} value={detalle} onChange={(e) => setDetalle(e.target.value)} /></label>
             <p className="pago-nota">El motivo queda guardado con el pago y lo ve el gerente al confirmarlo en el Conciliador.</p>
@@ -450,12 +450,10 @@ export function PagoModal({ onClose, notify = () => undefined, initialCustomer, 
       </section>
     </fieldset>
     </div>
-    <footer className="modal-actions pago-footer">
-      <p className={`pago-resumen ${resumenEsError ? 'pago-msg-error-text' : ''}`} role={error ? 'alert' : 'status'}>{error || resumen}</p>
-      <div className="pago-footer-botones">
-        <button className="secondary-button" disabled={submitting} onClick={close}>{pending ? 'Cerrar y conservar intento' : 'Cancelar'}</button>
-        <button className="primary-button" disabled={identityLoading || (!pending && !valid) || submitting} onClick={() => void confirm()}>{botonLabel}</button>
-      </div>
+    <footer className={d.foot}>
+      <small className={resumenEsError ? 'pago-msg-error-text' : ''} role={error ? 'alert' : 'status'}>{error || resumen}</small>
+      <button type="button" className={d.btn} disabled={submitting} onClick={close}>{pending ? 'Cerrar y conservar intento' : 'Cancelar'}</button>
+      <button type="button" className={d.primary} style={{ flex: 'none', minWidth: 240 }} disabled={identityLoading || (!pending && !valid) || submitting} onClick={() => void confirm()}><Check aria-hidden="true" />{botonLabel}</button>
     </footer>
   </Modal>
 }
