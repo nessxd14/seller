@@ -62,6 +62,9 @@
   overflow: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  /* Cada fila mide lo que su tarjeta: sin esto, con muchas filas el alto
+     disponible se reparte entre ellas y las tarjetas (overflow: hidden) se aplastan. */
+  grid-auto-rows: max-content;
   gap: 12px;
   align-content: start;
   padding: 2px 2px 60px;
