@@ -31,15 +31,20 @@ export function useSaleKitCatalog(search: string, setSearch: (value: string) => 
   const buscando = featureFlags.supabase && category !== 'Frecuentes'
   const cartMode = toCartMode(mode)
 
-  const card = (product: Product) => {
+  const vtdPorLinea = featureFlags.ventaDirectaAlmacen && channel === 'retail' && mode === 'venta'
+  const card = (product: Product, index: number) => {
     const imageUrl = product.imagenUrl ?? product.imagenMiniaturaUrl
-    return <ProductCard key={product.id} mode={cartMode}
+    const line = cart.find((item) => item.id === product.id && !item.isCustomItem)
+    const enAlmacen = vtdPorLinea && line?.ubicacion === 'Almacén'
+    return <ProductCard key={product.id} mode={cartMode} index={index}
       product={toCatalogProduct(product, {
         mode, channel, stock: stockVendible(product),
-        inCart: cart.find((item) => item.id === product.id && !item.isCustomItem)?.cantidad,
+        inCart: enAlmacen ? undefined : line?.cantidad,
+        inVtd: enAlmacen ? line?.cantidad : undefined,
         trasladoDesdeAlmacen: trasladoOrigenId === SUCURSAL_ALMACEN_ID,
+        vtdPorLinea,
       })}
-      onAdd={() => void catalog.agregar(product)}
+      onAdd={(_id, origin) => void catalog.agregar(product, origin === 'warehouse' && mode === 'venta' ? 'almacen' : 'tienda')}
       corner={<>
         <ProductInfoPopover product={product} trigger={(abrir) => <Button size="sm" iconOnly icon={Info} aria-label={`Más información sobre ${product.nombre}`} onClick={abrir} />} />
         {imageUrl && <Button size="sm" iconOnly icon={Maximize2} title="Agrandar imagen" aria-label={`Agrandar imagen de ${product.nombre}`} onClick={() => setImagen(product)} />}
@@ -61,7 +66,7 @@ export function useSaleKitCatalog(search: string, setSearch: (value: string) => 
               sinFamilia
                 ? <CatalogGroupHeading key={`h-${grupo.key}`}>Otros productos (sin familia asignada) · {grupo.productos.length}</CatalogGroupHeading>
                 : grupo.nombre ? <CatalogGroupHeading key={`h-${grupo.key}`}>{grupo.nombre}</CatalogGroupHeading> : null,
-              ...grupo.productos.map(card),
+              ...grupo.productos.map((product, i) => card(product, i)),
             ]
           })
         : <CatalogRow><EmptyState icon={PackageOpen} title="No encontramos productos" description="Prueba con otro nombre, código o disponibilidad."

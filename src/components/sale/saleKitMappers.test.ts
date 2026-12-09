@@ -17,7 +17,13 @@ describe('modo del carrito', () => {
 
 describe('línea del carrito', () => {
   it('pasa el importe a centavos y el origen Tienda', () => {
-    expect(toLineView(item(), 'venta')).toMatchObject({ key: String(product.id), quantity: 3, amount: 3750, origin: 'shop', canMove: true, originLabel: undefined })
+    expect(toLineView(item(), 'venta')).toMatchObject({ key: String(product.id), quantity: 3, amount: 3750, origin: 'shop', canMove: false, originLabel: undefined })
+  })
+
+  it('con VTD por línea la línea se mueve entre Tienda y Almacén y no lleva rótulo de origen', () => {
+    expect(toLineView(item(), 'venta', true)).toMatchObject({ origin: 'shop', canMove: true })
+    expect(toLineView(item({ ubicacion: 'Almacén' }), 'venta', true)).toMatchObject({ origin: 'warehouse', canMove: true, originLabel: undefined })
+    expect(toLineView(item({ isCustomItem: true }), 'venta', true).canMove).toBe(false)
   })
 
   it('rotula por origen la línea de Almacén en una venta de mostrador', () => {

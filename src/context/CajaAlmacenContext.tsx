@@ -15,7 +15,8 @@ interface WarehouseContext {
   busy: boolean
   link: (vtds: VtdPorCobrar[]) => Promise<boolean>
   // Devuelve los venta_id de las VTD que creó la llamada; vacío si falló.
-  createRequest: (solicitud: object) => Promise<number[]>
+  /** `mantener`: líneas de tienda y descuento que siguen en el carrito después de pedir la VTD. */
+  createRequest: (solicitud: object, mantener?: { cart: CajaAlmacenDraft['cart']; discount: number }) => Promise<number[]>
   refresh: (recover?: boolean) => Promise<void>
   flush: () => Promise<void>
   resolve: (action: 'completar' | 'rechazar' | 'cerrar_rechazo' | 'ajustar', data?: object) => Promise<boolean>
@@ -210,7 +211,7 @@ export function CajaAlmacenProvider({ children }: { children: ReactNode }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo retomar la operación.'); return false }
     finally { pending.current = false; setBusy(false) }
   }
-  const createRequest = async (solicitud: object): Promise<number[]> => {
+  const createRequest = async (solicitud: object, mantener?: { cart: CajaAlmacenDraft['cart']; discount: number }): Promise<number[]> => {
     if (pending.current) return []
     pending.current = true; setBusy(true); setError('')
     epoch.current++
@@ -219,7 +220,8 @@ export function CajaAlmacenProvider({ children }: { children: ReactNode }) {
     const previas = new Set((current.current?.vtds ?? []).map(v => v.venta_id))
     try {
       if (!sessionId) throw new Error('Abre tu turno antes de solicitar material.')
-      const emptyDraft = { ...draftRef.current, cart: [], discount: 0 }
+      // Lo que no va a almacén queda en el borrador de la operación: el carrito lo recupera al aplicar.
+      const emptyDraft = { ...draftRef.current, cart: mantener?.cart ?? [], discount: mantener?.discount ?? 0 }
       attempted = true
       const next = await operarCajaAlmacen('crear_vtd', posRef.current.operationId, sessionId, { solicitud, borrador: emptyDraft })
       apply(next, true)

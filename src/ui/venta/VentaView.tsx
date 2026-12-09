@@ -1,7 +1,5 @@
-import { useRef, type MouseEvent, type Ref } from 'react'
-import { HandCoins, Plus, Wallet } from 'lucide-react'
-import { PageHeader } from '../shell/PageHeader'
-import { Badge } from '../primitives/Display'
+import { useRef, type MouseEvent, type ReactNode, type Ref } from 'react'
+import { HandCoins, Plus, ScanBarcode, Search, Wallet } from 'lucide-react'
 import { Button } from '../primitives/Button'
 import { SplitButton } from '../primitives/SplitButton'
 import { money, plural } from '../format'
@@ -11,15 +9,17 @@ import s from './VentaView.module.css'
 
 export { CatalogPanel, CatalogGroupHeading, CatalogRow } from './CatalogPanel'
 export type { CatalogPanelProps } from './CatalogPanel'
-export { CartPanel, CartLine, CART_MODES } from './CartPanel'
+export { CartPanel, CartLine, CART_MODES, CheckoutButton, cartFooterClass } from './CartPanel'
 export type { CartPanelProps, CartLineProps } from './CartPanel'
 export { ProductCard } from './ProductCard'
 export type { ProductCardProps } from './ProductCard'
 export { CheckoutDialog } from './CheckoutDialog'
 export type { CheckoutDialogProps } from './CheckoutDialog'
+export { SideTab, SidePopover } from './SideTab'
+export type { SideTabProps, SidePopoverProps } from './SideTab'
 
 export interface VentaViewProps {
-  /** «Caja 01 abierta». Sin turno: pasar `cashOpen: false` y se muestra el botón para ir a Caja. */
+  /** «Caja 01 abierta · 08:02». Sin turno: pasar `cashOpen: false` y se muestra el botón para ir a Caja. */
   shiftLabel: string
   cashOpen: boolean
   onOpenCash: () => void
@@ -29,38 +29,51 @@ export interface VentaViewProps {
   catalog: CatalogPanelProps
   cart: CartPanelProps
   searchRef?: Ref<HTMLInputElement>
+  /** Va en la barra superior, antes del estado de caja (campana de arqueos). */
+  headerExtra?: ReactNode
 }
 
 /**
- * Pantalla Venta completa (sin el marco). Va dentro de <SellerShell active="Venta">.
+ * Pantalla Venta completa: barra superior (búsqueda, caja, nueva operación), catálogo y carrito.
+ * Ocupa todo el alto de la ventana; el catálogo y las líneas del carrito tienen su propio scroll.
+ * Va dentro de <SellerShell active="Venta" flush hideTop>.
  */
-export function VentaView({ shiftLabel, cashOpen, onOpenCash, onNewSale, onRegisterPayment, newSaleDisabled, catalog, cart, searchRef }: VentaViewProps) {
+export function VentaView({ shiftLabel, cashOpen, onOpenCash, onNewSale, onRegisterPayment, newSaleDisabled, catalog, cart, searchRef, headerExtra }: VentaViewProps) {
   const cartRef = useRef<HTMLElement>(null)
   const units = cart.lines.reduce((sum, line) => sum + line.quantity, 0)
   const mode = CART_MODES[cart.mode]
   const MobileIcon = mode.icon
   const showMobileBar = units > 0 || cart.mode !== 'sale'
+  const { search, onSearch, onScan, searchProps } = catalog
 
   return (
-    <>
-      <div className={s.head}>
-      <PageHeader title="Venta" description="Catálogo de tienda y cobro de mostrador." actions={<>
+    <main className={s.screen}>
+      <header className={s.top}>
+        <h1 className={s.title}>Venta</h1>
+        <label className={s.search}>
+          <Search aria-hidden />
+          <input ref={searchRef} type="search" value={search} onChange={(e) => onSearch(e.target.value)}
+            placeholder="Buscar producto, SKU o código…" aria-label="Buscar producto, SKU o código" {...searchProps} />
+          <kbd>F2</kbd>
+          <button type="button" className={s.scan} aria-label="Buscar por código de barras" title="Código de barras" onClick={onScan}><ScanBarcode aria-hidden /></button>
+        </label>
+        <span className={s.grow} />
+        {headerExtra}
         {cashOpen
-          ? <Badge tone="green" icon={Wallet}>{shiftLabel}</Badge>
+          ? <span className={s.cash}><span className={s.cashDot} aria-hidden />{shiftLabel}</span>
           : <Button variant="soft" icon={Wallet} onClick={onOpenCash}>Abrir caja</Button>}
         <SplitButton
-          main={{ icon: Plus, children: 'Nueva operación', size: 'lg', disabled: newSaleDisabled, title: 'Mayús + clic para registrar pago',
+          className={s.newOp}
+          main={{ icon: Plus, children: 'Nueva operación', disabled: newSaleDisabled, title: 'Mayús + clic para registrar pago',
             onClick: (e: MouseEvent) => (e.shiftKey ? onRegisterPayment() : onNewSale()) }}
-          wideTrigger
           menuLabel="Opciones de nueva operación"
-          note="Mayús + clic en Nueva operación"
+          note="Atajo · Mayús + clic en Nueva operación"
           items={[{ key: 'payment', label: 'Registrar pago', icon: HandCoins, onSelect: onRegisterPayment }]}
         />
-      </>} />
-      </div>
+      </header>
 
       <div className={s.layout}>
-        <CatalogPanel ref={searchRef} {...catalog} />
+        <CatalogPanel {...catalog} />
         <CartPanel ref={cartRef} {...cart} />
       </div>
 
@@ -72,6 +85,6 @@ export function VentaView({ shiftLabel, cashOpen, onOpenCash, onNewSale, onRegis
           {cart.mode === 'transfer' ? 'Ver traslado' : `${cart.mode === 'vtd' ? 'Ver VTD' : 'Ver carrito'} · ${units}`}
         </Button>
       )}
-    </>
+    </main>
   )
 }

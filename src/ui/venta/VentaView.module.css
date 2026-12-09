@@ -1,8 +1,97 @@
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 346px; align-items: start; gap: 16px; }
+/* Pantalla a todo el alto: barra superior + catálogo y carrito con scroll propio. */
+.screen { display: flex; flex-direction: column; height: 100dvh; min-height: 640px; background: var(--sx-page); }
+
+.top {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 68px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--sx-line);
+  background: #fff;
+}
+.title { width: 96px; margin: 0; color: var(--sx-ink); font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.grow { flex: 1; }
+
+.search {
+  flex: 1;
+  max-width: 620px;
+  height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 14px;
+  border: 1.5px solid var(--sx-line-strong);
+  border-radius: 12px;
+  background: var(--sx-field);
+  box-shadow: 0 0 0 4px var(--sx-sky);
+  transition: border-color .18s, box-shadow .18s;
+}
+.search:focus-within { border-color: var(--sx-blue); box-shadow: 0 0 0 4px #d4e3ff; }
+.search > svg { width: 18px; height: 18px; flex: none; color: var(--sx-muted); }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--sx-ink); font: inherit; font-size: 14px; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search kbd { padding: 2px 6px; border: 1px solid var(--sx-line); border-radius: 6px; background: #fff; color: var(--sx-muted); font: 700 11px var(--sx-font); }
+.scan {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--sx-blue);
+  color: #fff;
+  cursor: pointer;
+  transition: transform .12s var(--sx-ease), background .18s;
+}
+.scan:hover { background: var(--sx-blue-hover); }
+.scan:active { transform: scale(.96); }
+.scan svg { width: 17px; height: 17px; }
+
+.cash {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--sx-green-bg);
+  color: var(--sx-green);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cashDot { width: 7px; height: 7px; border-radius: 50%; background: var(--sx-green-solid); box-shadow: 0 0 0 3px var(--sx-green-line); }
+
+/* Nueva operación: botón dividido azul marino. */
+.newOp > button { height: 42px; border: 0; background: var(--sx-navy); color: #fff; font-size: 13px; font-weight: 700; }
+.newOp > button:hover:not(:disabled) { background: #1d3355; color: #fff; }
+.newOp > button:first-child { padding: 0 16px; border-radius: 11px 0 0 11px; }
+.newOp > button:nth-child(2) { width: 38px; border-left: 1px solid #ffffff26; border-radius: 0 11px 11px 0; }
+
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 18px;
+  padding: 18px 20px 16px 24px;
+}
 .mobileCart { display: none; }
 
-@media (max-width: 1260px) { .layout { grid-template-columns: minmax(0, 1fr) 308px; } }
-@media (max-width: 850px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1240px) { .layout { grid-template-columns: minmax(0, 1fr) 380px; } .title { width: auto; } }
+@media (max-width: 850px) {
+  .screen { height: auto; }
+  .top { flex-wrap: wrap; height: auto; padding: 12px 16px; }
+  .search { order: 3; flex-basis: 100%; max-width: none; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 620px) {
   .mobileCart {
     position: fixed;
@@ -13,12 +102,5 @@
   }
   .mobileCart[data-mode='vtd'] { background: var(--sx-green-solid); border-color: var(--sx-green-solid); }
   .mobileCart[data-mode='transfer'] { background: var(--sx-violet-solid); border-color: var(--sx-violet-solid); }
-}
-@media (max-width: 620px) { .layout { padding-bottom: 64px; } }
-
-/* En pantallas bajas (1366×768) el encabezado se compacta para que el carrito entre entero. */
-@media (min-width: 851px) and (max-height: 900px) {
-  .head header { margin-bottom: 10px; }
-  .head h1 { font-size: 22px; }
-  .head p { display: none; }
+  .layout { padding-bottom: 64px; }
 }

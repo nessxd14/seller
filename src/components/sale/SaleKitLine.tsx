@@ -16,10 +16,12 @@ export interface SaleKitLineProps {
   onRequestTransfer?: (shortfall: number) => void
   trasladoDisponible?: number
   almacenDisponible?: { vendible: number; reservado: number }
+  /** Venta retail con VTD por línea: la línea lleva el botón VTD. */
+  vtdPorLinea?: boolean
 }
 
 /** Una línea del carrito del kit con las mismas reglas que la línea anterior (ver useCartLine). */
-export function SaleKitLine({ item, originStock, onSetOrigin, onRequestTransfer, trasladoDisponible, almacenDisponible }: SaleKitLineProps) {
+export function SaleKitLine({ item, originStock, onSetOrigin, onRequestTransfer, trasladoDisponible, almacenDisponible, vtdPorLinea }: SaleKitLineProps) {
   const {
     mode, removeItem, selectedLineId, lastAddAt, warehousePaid, editDialog, openEdit, closeEdit, select, presentations, factor, cantidadBase,
     onQuantityChange, channelListPrice, baseNombre, presentacionLinea, precioResuelto, isUnpriced, showInheritedBadge, isOverridden, editing, startEdit,
@@ -44,7 +46,9 @@ export function SaleKitLine({ item, originStock, onSetOrigin, onRequestTransfer,
 
   const transfer = mode === 'traslado'
   const sale = mode === 'venta'
-  const view = toLineView(item, mode)
+  const view = toLineView(item, mode, vtdPorLinea)
+  const enAlmacen = item.ubicacion === 'Almacén'
+  const almacenVacio = !!originStock && originStock.almacenVendible <= 0 && !originStock.almacenLibre
   const equivalence = factor !== 1 ? textoEquivalencia(item.cantidad, item.presentacionNombre, factor, baseNombre) : null
 
   const meta = transfer
@@ -73,7 +77,9 @@ export function SaleKitLine({ item, originStock, onSetOrigin, onRequestTransfer,
         <LineNote tone={noAlcanza ? 'warn' : 'muted'}>{fmtQty(cantidadBase)} base · disponible {fmtQty(trasladoDisponible ?? 0)}</LineNote>
       </>
     : <>
-        {!isCustom && insufficient && (reservado > 0
+        {vtdPorLinea && enAlmacen && !isCustom && originStock && cantidadBase > originStock.almacenVendible
+          ? <LineNote tone="warn">Almacén registra {fmtQty(Math.max(0, originStock.almacenVendible))}. Lo confirma al preparar.</LineNote>
+          : !isCustom && insufficient && (reservado > 0
           ? <LineNote tone="error">Quedan {fmtQty(reservadoVendible)} disponibles. Otras {fmtQty(reservado)} reservadas{reservadoMotivo ? ` para "${reservadoMotivo}"` : ''}.</LineNote>
           : <LineNote tone="error">Stock insuficiente en {item.ubicacion}.{tiendaShortfall > 0 && onRequestTransfer && <> <button type="button" onClick={() => onRequestTransfer(tiendaShortfall)}>Solicitar a almacén</button></>}</LineNote>)}
         {!isCustom && almacenDisponible && (cantidadBase > almacenDisponible.vendible
@@ -85,7 +91,13 @@ export function SaleKitLine({ item, originStock, onSetOrigin, onRequestTransfer,
   return <>
     <CartLine line={view} transfer={transfer} selected={selected} onSelect={select} rowRef={rowRef}
       meta={meta} extras={extras} editableQuantity onKeyboardDone={focusPosSearch} onEdit={openEdit}
-      moveLabel={sale ? 'Cambiar origen' : undefined} amountLabel={isUnpriced ? '—' : undefined}
+      moveLabel={sale && !vtdPorLinea ? 'Cambiar origen' : undefined} amountLabel={isUnpriced ? '—' : undefined}
+      vtdToggle={vtdPorLinea && !isCustom ? {
+        active: enAlmacen,
+        disabled: !enAlmacen && almacenVacio,
+        title: enAlmacen ? 'Sale de almacén (VTD). Toca para venderlo de tienda' : almacenVacio ? 'Almacén no tiene este producto' : 'Pedir a almacén (VTD)',
+        onToggle: () => { select(); onSetOrigin?.(enAlmacen ? 'Tienda' : 'Almacén') },
+      } : undefined}
       onQuantity={(_key, next) => { if (next <= 0) removeItem(item.id); else onQuantityChange(next) }}
       onLineAction={(_key, action) => {
         if (action === 'remove') removeItem(item.id)

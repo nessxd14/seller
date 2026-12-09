@@ -1,25 +1,29 @@
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react'
-import { PackageOpen, RotateCcw, ScanBarcode } from 'lucide-react'
-import { Surface, EmptyState, Notice } from '../primitives/Display'
+import { ChevronDown, PackageOpen, RotateCcw } from 'lucide-react'
+import { EmptyState, Notice } from '../primitives/Display'
 import { Button } from '../primitives/Button'
-import { PrefixSelect, SearchField, Segmented, SelectField } from '../primitives/Inputs'
 import { plural } from '../format'
 import { ProductCard } from './ProductCard'
 import type { CartMode, CatalogProduct, CatalogTab, LineOrigin, PriceChannel, StockFilter } from './types'
 import s from './CatalogPanel.module.css'
 
-const CHANNELS = [
+const CHANNELS: Array<{ value: PriceChannel; label: string }> = [
   { value: 'retail', label: 'Retail' }, { value: 'mayoreo', label: 'Mayoreo' },
   { value: 'institucional', label: 'Institucional' }, { value: 'corporativo', label: 'Corporativo' },
 ]
 const STOCK_FILTERS = [
-  { value: '', label: 'Todo el stock' }, { value: 'shop', label: 'Disponible en tienda' },
-  { value: 'warehouse', label: 'Solo almacén' }, { value: 'none', label: 'Sin stock' },
+  { value: '', label: 'Todo el stock' }, { value: 'shop', label: 'En tienda' },
+  { value: 'warehouse', label: 'Solo almacén' }, { value: 'none', label: 'Sin existencias' },
+]
+const HINTS: Array<[string, string]> = [
+  ['F2', 'Buscar'], ['Mayús+clic', 'Agregar como VTD'], ['Alt+clic', 'Mover línea'], ['Ctrl+clic', 'Quitar línea'],
+  ['F10', 'Ítem personalizado'], ['F7', 'Descuento'], ['F8', 'Suspender'], ['F9', 'Cobrar'],
 ]
 
 export interface CatalogPanelProps {
   mode: CartMode
   products: CatalogProduct[]
+  /** La búsqueda se pinta en la barra superior de Venta. */
   search: string
   onSearch: (value: string) => void
   onScan: () => void
@@ -55,41 +59,46 @@ export function CatalogRow({ children }: { children: ReactNode }) {
   return <div className={s.wide}>{children}</div>
 }
 
-/** Panel izquierdo de Venta. El input de búsqueda expone su ref para el atajo F2. */
-export const CatalogPanel = forwardRef<HTMLInputElement, CatalogPanelProps>(function CatalogPanel(props, searchRef) {
-  const { mode, products, search, onSearch, onScan, tab, onTab, stockFilter, onStockFilter, priceChannel, onPriceChannel, notice, onAdd, onClearFilters } = props
+/** Panel izquierdo de Venta: lista de precios, filtros, grilla de tarjetas y atajos. */
+export const CatalogPanel = forwardRef<HTMLElement, CatalogPanelProps>(function CatalogPanel(props, ref) {
+  const { mode, products, tab, onTab, stockFilter, onStockFilter, priceChannel, onPriceChannel, notice, onAdd, onClearFilters } = props
+  const tabs: Array<{ key: CatalogTab; label: string }> = [{ key: 'all', label: 'Todos' }, ...(props.hideFrequent ? [] : [{ key: 'frequent' as const, label: 'Frecuentes' }])]
   return (
-    <Surface className={s.catalog} aria-labelledby="sx-catalog-title">
-      <header className={s.toolbar}>
-        <div className={s.title}>
-          <h2 id="sx-catalog-title">Catálogo</h2>
-          <div className={s.meta}>
-            <small role="status">{plural(props.count ?? products.length, 'producto')}</small>
-            {props.priceControl ?? <PrefixSelect prefix="Precios" aria-label="Lista de precios" options={CHANNELS} value={priceChannel}
-              className={mode === 'transfer' ? s.hiddenPrices : undefined}
-              onChange={(e) => onPriceChannel(e.target.value as PriceChannel)} />}
+    <section ref={ref} className={s.catalog} aria-label="Catálogo">
+      <div className={s.toolbar}>
+        {props.priceControl ?? (mode === 'transfer' ? null : (
+          <div role="group" aria-label="Lista de precios" className={s.segmented}>
+            {CHANNELS.map((c) => (
+              <button key={c.value} type="button" aria-pressed={c.value === priceChannel} onClick={() => onPriceChannel(c.value)}>{c.label}</button>
+            ))}
           </div>
-        </div>
-        <div className={s.searchRow}>
-          <SearchField ref={searchRef} kbd="F2" value={search} onChange={(e) => onSearch(e.target.value)}
-            placeholder="Buscar producto, SKU o código" aria-label="Buscar producto, SKU o código" {...props.searchProps} />
-          <Button icon={ScanBarcode} aria-label="Buscar por código de barras" onClick={onScan}><span className={s.scanLabel}>Código de barras</span></Button>
-        </div>
-        <div className={s.filters}>
-          <Segmented size="sm" label="Vista de catálogo" value={tab} onChange={onTab}
-            items={[{ key: 'all', label: 'Todos' }, ...(props.hideFrequent ? [] : [{ key: 'frequent' as const, label: 'Frecuentes' }])]} />
-          {props.filtersExtra}
-          <SelectField autoWidth aria-label="Filtrar por disponibilidad" options={STOCK_FILTERS} value={stockFilter} disabled={props.stockFilterDisabled}
-            onChange={(e) => onStockFilter(e.target.value as StockFilter)} />
-        </div>
-        {notice && <Notice>{notice}</Notice>}
-      </header>
+        ))}
+        <span className={s.grow} />
+        <small className={s.count} role="status">{plural(props.count ?? products.length, 'producto')}</small>
+        {props.filtersExtra && <span className={s.selectWrap}>{props.filtersExtra}</span>}
+        <label className={s.selectWrap}>
+          <span className={s.srOnly}>Filtrar por disponibilidad</span>
+          <select className={s.select} value={stockFilter} disabled={props.stockFilterDisabled} onChange={(e) => onStockFilter(e.target.value as StockFilter)}>
+            {STOCK_FILTERS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <ChevronDown aria-hidden />
+        </label>
+      </div>
+      <div className={s.chips} role="group" aria-label="Vista de catálogo">
+        {tabs.map((t) => <button key={t.key} type="button" className={s.chip} aria-pressed={t.key === tab} onClick={() => onTab(t.key)}>{t.label}</button>)}
+      </div>
+      {notice && <Notice>{notice}</Notice>}
       <div className={s.grid}>
         {props.body !== undefined ? props.body : products.length
-          ? products.map((product) => <ProductCard key={product.id} product={product} mode={mode} onAdd={onAdd} />)
+          ? products.map((product, i) => <ProductCard key={product.id} product={product} mode={mode} onAdd={onAdd} index={i} />)
           : <EmptyState icon={PackageOpen} title="No encontramos productos" description="Prueba con otro nombre, SKU o disponibilidad."
               action={<Button icon={RotateCcw} onClick={onClearFilters}>Limpiar filtros</Button>} />}
       </div>
-    </Surface>
+      <div className={s.hints} aria-label="Atajos de teclado">
+        {HINTS.map(([k, label]) => <span key={k}><kbd>{k}</kbd> {label}</span>)}
+      </div>
+    </section>
   )
 })
+
+
