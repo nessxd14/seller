@@ -77,3 +77,11 @@
 .hints kbd { padding: 1px 5px; border: 1px solid var(--sx-line); border-radius: 5px; background: #fff; font: 700 10px var(--sx-font); }
 
 @media (max-width: 850px) { .grid { overflow: visible; padding-bottom: 8px; } .hints { display: none; } }
+.groupHead { grid-column: 1 / -1; margin: 8px 2px 0; color: var(--sx-muted); font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.wide { grid-column: 1 / -1; }
+
+.hints { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--sx-muted); font-size: 10.5px; font-weight: 600; }
+.hints > span { white-space: nowrap; }
+.hints kbd { padding: 1px 5px; border: 1px solid var(--sx-line); border-radius: 5px; background: #fff; font: 700 10px var(--sx-font); }
+
+@media (max-width: 850px) { .grid { overflow: visible; padding-bottom: 8px; } .hints { display: none; } }
