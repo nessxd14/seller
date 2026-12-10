@@ -1,8 +1,14 @@
 import { supabase } from './supabaseClient'
 import { leerTodo } from './paginacion'
 import { PRODUCT_COLUMNS } from './productoColumnas'
+import { featureFlags } from '../../config/featureFlags'
 import { construirIndice, type FilaIdentificador, type FilaPresentacionCatalogo, type IndiceCatalogo } from '../../domain/catalog/catalogoLocal'
 import type { ProductoRow } from '../../domain/catalog/mapeoProducto'
+import { crearAlmacenIndexedDb, crearAlmacenMemoria, hayIndexedDb } from '../../lib/catalogoLocal/almacen'
+import { datosParaIndice } from '../../lib/catalogoLocal/datosIndice'
+import { ErrorEsquemaCatalogo } from '../../lib/catalogoLocal/estado'
+import { crearCanalBroadcast, SincronizadorCatalogo, type ServidorCatalogo } from '../../lib/catalogoLocal/sincronizador'
+import type { EstadoCatalogo } from '../../lib/catalogoLocal/tipos'
 
 // Catálogo activo en memoria (≈1.660 productos, 2.740 presentaciones, 2.300 identificadores).
 // Se carga una vez por sesión y responde búsqueda, presentaciones, identificadores y códigos
@@ -28,7 +34,23 @@ const hayUsuarioAutenticado = async (): Promise<boolean> => {
   return Boolean(data.session)
 }
 
-class CatalogoLocal {
+/** What the repository and the screens use, whichever loader is behind it. */
+export interface CatalogoEnMemoria {
+  listo(): boolean
+  indice(): IndiceCatalogo | null
+  /** Local rows from snapshot/delta (branches, locations, brands…); `null` on the old network path. */
+  estado(): EstadoCatalogo | null
+  asegurarCarga(): Promise<void>
+  refrescarSiCambio(): Promise<void>
+  invalidar(): void
+  suscribir(oyente: () => void): () => void
+  /** true when the last successful sync is older than 30 min ("catálogo desactualizado"). */
+  desactualizado(): boolean
+}
+
+// Cargador anterior: se conserva una versión detrás de VITE_CATALOGO_LOCAL=0 y como respaldo
+// automático si el servidor no responde con el esquema esperado.
+class CatalogoLocal implements CatalogoEnMemoria {
   private indiceActual: IndiceCatalogo | null = null
   private enCurso: Promise<void> | null = null
   private versionCargada: number | null = null
@@ -44,6 +66,18 @@ class CatalogoLocal {
 
   indice(): IndiceCatalogo | null {
     return this.indiceActual
+  }
+
+  estado(): EstadoCatalogo | null {
+    return null
+  }
+
+  suscribir(): () => void {
+    return () => {}
+  }
+
+  desactualizado(): boolean {
+    return false
   }
 
   /** Carga una vez; los llamadores concurrentes comparten la misma promesa. Nunca rechaza. */
@@ -119,4 +153,164 @@ class CatalogoLocal {
   }
 }
 
-export const catalogoLocal = new CatalogoLocal()
+export const catalogoLegado = new CatalogoLocal()
+
+// ---------------------------------------------------------------------------------------------
+// Catálogo local versionado (Fase 2): IndexedDB + catalogo_snapshot / catalogo_delta.
+
+export const CATALOGO_DESACTUALIZADO_MS = 30 * 60_000
+/** Sync while the tab is visible. Focus/visibility triggers go through createRefreshGate (15 s). */
+export const INTERVALO_SYNC_CATALOGO_MS = 5 * 60_000
+
+/** PostgREST error → Error. A missing function means the server is not on this contract. */
+const aError = (error: { code?: string; message?: string }, funcion: string): Error =>
+  error.code === CODIGO_FUNCION_INEXISTENTE ? new ErrorEsquemaCatalogo(`sin ${funcion}`) : new Error(`${funcion}: ${error.message ?? 'error'}`)
+
+const llamarRpc = async (funcion: string, args?: Record<string, unknown>): Promise<unknown> => {
+  const { data, error } = await supabase.rpc(funcion, args)
+  if (error) throw aError(error, funcion)
+  return data
+}
+
+const servidorSupabase: ServidorCatalogo = {
+  version: async () => {
+    const data = await llamarRpc('catalogo_version')
+    if (data == null) throw new Error('catalogo_version vacío')
+    return Number(data)
+  },
+  snapshot: () => llamarRpc('catalogo_snapshot'),
+  delta: (desde) => llamarRpc('catalogo_delta', { p_desde: desde }),
+}
+
+/** One database per Supabase project: moving to another server starts from zero. */
+export const nombreBaseCatalogo = (url: string | undefined): string => {
+  try {
+    const { hostname, port } = new URL(url ?? '')
+    const ref = hostname.endsWith('.supabase.co') ? hostname.split('.')[0] : `${hostname}${port ? `:${port}` : ''}`
+    return `catalogo:${ref}`
+  } catch {
+    return 'catalogo:sin-proyecto'
+  }
+}
+
+const crearSincronizador = (alEsquemaIncompatible: (error: ErrorEsquemaCatalogo) => void): SincronizadorCatalogo => {
+  const nombre = nombreBaseCatalogo(import.meta.env.VITE_SUPABASE_URL as string | undefined)
+  return new SincronizadorCatalogo({
+    servidor: servidorSupabase,
+    almacen: hayIndexedDb() ? crearAlmacenIndexedDb(nombre) : crearAlmacenMemoria(),
+    canal: crearCanalBroadcast('catalogo') ?? undefined,
+    alEsquemaIncompatible,
+  })
+}
+
+export class CatalogoPersistente implements CatalogoEnMemoria {
+  private sincronizador: SincronizadorCatalogo | null = null
+  private soltarSincronizador: (() => void) | null = null
+  private arranque: Promise<void> | null = null
+  private usarLegado = false
+  private ultimoFallo = Number.NEGATIVE_INFINITY
+  private cache: { estado: EstadoCatalogo; indice: IndiceCatalogo } | null = null
+  private readonly oyentes = new Set<() => void>()
+  /** Changes on every invalidar(): a start that finishes after logout installs nothing. */
+  private generacion = 0
+
+  constructor(
+    private readonly legado: CatalogoLocal,
+    private readonly fabrica: (alEsquemaIncompatible: (error: ErrorEsquemaCatalogo) => void) => SincronizadorCatalogo = crearSincronizador,
+  ) {}
+
+  listo(): boolean {
+    return this.indice() !== null
+  }
+
+  /** Built once per state, not per keystroke. */
+  indice(): IndiceCatalogo | null {
+    if (this.usarLegado) return this.legado.indice()
+    const estado = this.sincronizador?.estado() ?? null
+    if (!estado) return null
+    if (this.cache?.estado !== estado) this.cache = { estado, indice: construirIndice(datosParaIndice(estado)) }
+    return this.cache.indice
+  }
+
+  estado(): EstadoCatalogo | null {
+    return this.usarLegado ? null : this.sincronizador?.estado() ?? null
+  }
+
+  asegurarCarga(): Promise<void> {
+    if (this.usarLegado) return this.legado.asegurarCarga()
+    if (this.sincronizador?.estado()) return Promise.resolve()
+    if (this.arranque) return this.arranque
+    if (Date.now() - this.ultimoFallo < REINTENTO_CARGA_MS) return Promise.resolve()
+    const promesa = this.arrancar(this.generacion).finally(() => { if (this.arranque === promesa) this.arranque = null })
+    this.arranque = promesa
+    return promesa
+  }
+
+  /** Version check + delta. Callers rate-limit it (focus gate, 5-min interval). Never rejects. */
+  async refrescarSiCambio(): Promise<void> {
+    if (this.usarLegado) return this.legado.refrescarSiCambio()
+    if (!this.sincronizador?.estado()) return this.asegurarCarga()
+    await this.sincronizador.sync()
+  }
+
+  invalidar(): void {
+    this.generacion += 1
+    this.soltarSincronizador?.()
+    this.sincronizador?.cerrar()
+    this.sincronizador = null
+    this.soltarSincronizador = null
+    this.arranque = null
+    this.cache = null
+    this.usarLegado = false
+    this.ultimoFallo = Number.NEGATIVE_INFINITY
+    this.legado.invalidar()
+    this.avisar()
+  }
+
+  suscribir(oyente: () => void): () => void {
+    this.oyentes.add(oyente)
+    return () => { this.oyentes.delete(oyente) }
+  }
+
+  desactualizado(): boolean {
+    if (this.usarLegado || !this.sincronizador?.estado()) return false
+    return Date.now() - this.sincronizador.ultimoSyncExitoso() > CATALOGO_DESACTUALIZADO_MS
+  }
+
+  private async arrancar(generacion: number): Promise<void> {
+    // RLS: without a session the RPCs would answer empty. Not a failure.
+    if (!(await hayUsuarioAutenticado().catch(() => false))) return
+    if (generacion !== this.generacion) return
+    if (!this.sincronizador) {
+      const sincronizador = this.fabrica(() => { if (generacion === this.generacion) this.pasarALegado() })
+      this.sincronizador = sincronizador
+      this.soltarSincronizador = sincronizador.suscribir(() => this.avisar())
+    }
+    await this.sincronizador.iniciar()
+    if (generacion !== this.generacion || this.usarLegado) return
+    if (!this.sincronizador?.estado()) this.ultimoFallo = Date.now()
+  }
+
+  private pasarALegado(): void {
+    this.usarLegado = true
+    this.soltarSincronizador?.()
+    this.sincronizador?.cerrar()
+    this.sincronizador = null
+    this.soltarSincronizador = null
+    this.cache = null
+    void this.legado.asegurarCarga().then(() => this.avisar())
+    this.avisar()
+  }
+
+  private avisar(): void {
+    this.oyentes.forEach((oyente) => oyente())
+  }
+}
+
+export const catalogoLocal: CatalogoEnMemoria = featureFlags.catalogoLocal ? new CatalogoPersistente(catalogoLegado) : catalogoLegado
+
+/**
+ * Something changed the catalog (a write from this app, or a Realtime notice in Phase 3): sync now.
+ * Never rejects.
+ */
+export const notifyCatalogChanged = (): Promise<void> => catalogoLocal.refrescarSiCambio()

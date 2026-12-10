@@ -34,7 +34,7 @@ function chain(table: string) {
 }
 
 vi.mock('../supabaseClient', () => ({ supabase: { from: (t: string) => chain(t) } }))
-vi.mock('../CatalogoLocal.supabase', () => ({ catalogoLocal: { indice: () => null } }))
+vi.mock('../CatalogoLocal.supabase', () => ({ catalogoLocal: { indice: () => null, estado: () => null } }))
 
 const store = new Map<string, string>()
 const fakeStorage = {

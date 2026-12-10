@@ -30,6 +30,8 @@ const constructor = (filas: unknown[]) => {
 }
 
 const cargar = async () => {
+  // Network loader (kill switch); the snapshot path is covered in ProductRepository.catalogoPersistente.test.ts.
+  vi.stubEnv('VITE_CATALOGO_LOCAL', '0')
   vi.resetModules()
   fromMock.mockReset().mockImplementation((tabla: string) => constructor(datos[tabla] ?? []))
   rpcMock.mockReset().mockResolvedValue({ data: 1, error: null })
@@ -41,7 +43,7 @@ const cargar = async () => {
 
 const sinLlamadas = () => { fromMock.mockClear(); rpcMock.mockClear() }
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
 
 describe('ProductRepository con el catálogo cargado', () => {
   it('responde datos conocidos sin tocar Supabase', async () => {

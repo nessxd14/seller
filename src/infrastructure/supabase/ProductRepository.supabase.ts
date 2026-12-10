@@ -9,6 +9,7 @@ import {
 } from '../../domain/catalog/mapeoProducto'
 import { PRODUCT_COLUMNS } from './productoColumnas'
 import { catalogoLocal } from './CatalogoLocal.supabase'
+import { marcasLocales } from '../../lib/catalogoLocal/datosIndice'
 import { leerTodo, porLotes } from './paginacion'
 import { claveFrecuentes, guardarRankingFrecuentes, leerRankingFrecuentes } from './frecuentesDispositivo'
 
@@ -217,6 +218,8 @@ export const productRepository = new SupabaseProductRepository()
 // así que el caché vive por sesión de página, no por request.
 let sucursalControlDefaultsCache: Promise<Map<number, string>> | null = null
 const getSucursalControlDefaults = (): Promise<Map<number, string>> => {
+  const local = catalogoLocal.estado()
+  if (local) return Promise.resolve(new Map([...local.tablas.sucursales.values()].map((fila) => [fila.id, fila.control_stock_default ?? 'ESTRICTO'])))
   if (!sucursalControlDefaultsCache) {
     sucursalControlDefaultsCache = (async () => {
       const { data, error } = await supabase.from('sucursal').select('id,control_stock_default')
@@ -451,6 +454,8 @@ const fetchAllMarcas = async (): Promise<string[]> => {
 }
 
 export const listBrands = async (): Promise<BrandList> => {
+  const local = catalogoLocal.estado()
+  if (local) return marcasLocales(local)
   const [marcaRows, { count: sinMarcaCount, error: sinMarcaError }] = await Promise.all([
     fetchAllMarcas(),
     supabase.from('producto').select('id', { count: 'exact', head: true }).eq('activo', true).or('marca.is.null,marca.eq.'),
@@ -505,6 +510,9 @@ const calcularRankingFrecuentes = async (limit: number): Promise<number[]> => {
 /** Productos del ranking, leídos frescos (precio, nombre, activo) y en el orden del ranking. */
 const productosFrecuentes = async (topIds: number[]): Promise<Product[]> => {
   if (!topIds.length) return []
+  // The local index holds only active products, kept current by catalogo_delta.
+  const indice = catalogoLocal.estado() ? catalogoLocal.indice() : null
+  if (indice) return topIds.flatMap((id) => { const p = indice.productos.get(id); return p ? [{ ...p }] : [] })
   const { data: rows, error } = await supabase.from('producto').select(PRODUCT_COLUMNS).in('id', topIds).eq('activo', true)
   if (error) throw error
   const codes = await fetchBarcodeCodes(topIds)

@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { catalogoLocal } from './CatalogoLocal.supabase'
 import type { CajaSummary, ConfigRepository, EmpresaConfig, SucursalSummary, UserSummary } from '../../application/ports/configRepository'
 
 interface ConfigEmpresaRow {
@@ -69,6 +70,14 @@ export class SupabaseConfigRepository implements ConfigRepository {
   // tipo='virtual' (the Shopify sucursal) is excluded — confirmed live via
   // information_schema/spot-check before writing this filter.
   async listSucursales(): Promise<SucursalSummary[]> {
+    const local = catalogoLocal.estado()
+    if (local) {
+      // Same as `.neq('tipo', 'virtual')`: SQL also drops rows whose tipo is null.
+      return [...local.tablas.sucursales.values()]
+        .filter((fila) => fila.tipo != null && fila.tipo !== 'virtual')
+        .sort((a, b) => a.id - b.id)
+        .map((fila) => ({ id: fila.id, nombre: fila.nombre ?? '', tipo: fila.tipo ?? '' }))
+    }
     const { data, error } = await supabase.from('sucursal').select('id,nombre,tipo').neq('tipo', 'virtual').order('id')
     if (error) throw error
     return (data ?? []).map((row) => ({ id: row.id, nombre: row.nombre ?? '', tipo: row.tipo ?? '' }))

@@ -4,6 +4,7 @@ import { CajaAlmacenProvider } from '../context/CajaAlmacenContext'
 import { CashSessionProvider, useCashSession } from '../context/CashSessionContext'
 import { useTrabajoEnCurso } from '../context/trabajoEnCurso'
 import { AvisoVersionNueva } from '../components/AvisoVersionNueva'
+import { AvisoCatalogoDesactualizado } from '../components/AvisoCatalogoDesactualizado'
 import { CartPanel } from '../components/CartPanel'
 import { PosHeader } from '../components/PosHeader'
 import { PagoModal } from '../components/PagoModal'
@@ -54,7 +55,8 @@ import { IntegrationState } from '../features/integration/IntegrationState'
 import { hasPermission, type AuthSession } from '../application/auth/AuthSessionProvider'
 import { authSessionProvider, pedidoVendedorService } from '../infrastructure/services'
 import { supabaseAuthSessionProvider } from '../infrastructure/supabase/SupabaseAuthSessionProvider'
-import { catalogoLocal } from '../infrastructure/supabase/CatalogoLocal.supabase'
+import { catalogoLocal, INTERVALO_SYNC_CATALOGO_MS } from '../infrastructure/supabase/CatalogoLocal.supabase'
+import { createRefreshGate } from '../hooks/refreshGate'
 import type { QuoteDraft } from '../application/shared/models'
 import { pantallaClientePath, parseRoute, pisoPath } from '../router/appRoute'
 import { navigate as navigateTo } from '../router/history'
@@ -358,22 +360,28 @@ function PosContent() {
     const unsubscribe = authSessionProvider.subscribe((value) => setSession(value))
     return () => { cancelled = true; unsubscribe() }
   }, [])
-  // Catálogo en memoria (solo Supabase): se carga al haber sesión y se suelta al salir. Se revisa si
-  // cambió al volver a la ventana y al empezar una operación nueva; sin setInterval a propósito.
-  // La tablet del cliente no necesita el catálogo: no se descarga.
+  // Catálogo (solo Supabase): se carga al haber sesión y se suelta al salir. La tablet del cliente
+  // no lo necesita: no se descarga.
+  // Catálogo local (Fase 2): sync al arrancar, al volver a la ventana (máx. una vez cada 15 s) y cada
+  // 5 min con la pestaña visible. Con VITE_CATALOGO_LOCAL=0 se conserva el disparo anterior
+  // (volver a la ventana y cada operación nueva).
   const haySesion = session !== null && !esPantalla
   useEffect(() => {
     if (!featureFlags.supabase) return
     if (!haySesion) { catalogoLocal.invalidar(); return }
     void catalogoLocal.asegurarCarga()
-    const refrescar = () => { void catalogoLocal.refrescarSiCambio() }
+    const gate = featureFlags.catalogoLocal ? createRefreshGate() : (fn: () => void) => fn()
+    const refrescar = () => gate(() => { void catalogoLocal.refrescarSiCambio() })
     const alVolver = () => { if (document.visibilityState === 'visible') refrescar() }
+    const intervalo = featureFlags.catalogoLocal
+      ? window.setInterval(() => { if (document.visibilityState === 'visible') void catalogoLocal.refrescarSiCambio() }, INTERVALO_SYNC_CATALOGO_MS)
+      : undefined
     window.addEventListener('focus', refrescar)
     document.addEventListener('visibilitychange', alVolver)
-    return () => { window.removeEventListener('focus', refrescar); document.removeEventListener('visibilitychange', alVolver) }
+    return () => { window.clearInterval(intervalo); window.removeEventListener('focus', refrescar); document.removeEventListener('visibilitychange', alVolver) }
   }, [haySesion])
   useEffect(() => {
-    if (featureFlags.supabase && haySesion) void catalogoLocal.refrescarSiCambio()
+    if (featureFlags.supabase && !featureFlags.catalogoLocal && haySesion) void catalogoLocal.refrescarSiCambio()
   }, [operationId, haySesion])
   // Módulo encendido en esta fase (mismo criterio de siempre; extraído para que el celular arme su menú).
   const moduloHabilitado = (name: string) => name === 'Venta' || name === 'Suspendidas' || name === 'Borradores' || (name === 'Cotizaciones' && featureFlags.quotations) || (name === 'Pedidos' && featureFlags.orders) || (name === 'Venta Directa' && featureFlags.ventaDirectaAlmacen) || name === 'Clientes' || name === 'Pagos' || (name === 'Caja' && featureFlags.cash) || name === 'Productos' || name === 'Inventario' || name === 'Traslados' || name === 'Reportes' || (name === 'Comisiones' && featureFlags.comisiones) || name === 'Configuración'
@@ -503,4 +511,4 @@ export function PosPage() {
   if (maquetaHabilitada && /^\/maqueta(\/|$)/.test(window.location.pathname)) return <Suspense fallback={null}><MaquetaApp /></Suspense>
   // La tablet del cliente no muestra el aviso de versión: nadie la opera.
   const conAvisoVersion = !window.location.pathname.startsWith(pantallaClientePath)
-  return <><PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider>{conAvisoVersion && <AvisoVersionNueva />}</> }
+  return <><PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider>{conAvisoVersion && <AvisoVersionNueva />}{conAvisoVersion && featureFlags.supabase && featureFlags.catalogoLocal && <AvisoCatalogoDesactualizado />}</> }
