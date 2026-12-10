@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { catalogoLocal } from './CatalogoLocal.supabase'
 import { toError } from './postgrestError'
 import type { MutationContext, VentaDirectaAbrirLine, VentaDirectaRepository } from '../../application/ports/repositories'
 import type { CobrarVtdResultado, VentaDirectaRecord, VtdEstado, VtdLine, VtdPorCobrar } from '../../application/shared/models'
@@ -339,6 +340,11 @@ export const ventaDirectaRepository = new SupabaseVentaDirectaRepository()
 // id no se hardcodea — lo asigna la base y no es estable entre entornos — se resuelve
 // consultando por sucursal_id + codigo_zona en cada carga.
 export const getUbicacionVentasDirectas = async (): Promise<number> => {
+  const local = catalogoLocal.estado()
+  const locales = local ? [...local.tablas.ubicaciones.values()].filter((u) => u.sucursal_id === SUCURSAL_ALMACEN_ID && u.codigo_zona === 'VENTAS DIRECTAS') : []
+  // More than one match would be an error in maybeSingle(): let the network path report it.
+  if (locales.length === 1) return locales[0].id
+  if (local && locales.length === 0) throw new NotFoundError('No se encontró la ubicación fija de Venta Directa (VENTAS DIRECTAS) para Almacén Central')
   const { data, error } = await supabase.from('ubicacion').select('id').eq('sucursal_id', SUCURSAL_ALMACEN_ID).eq('codigo_zona', 'VENTAS DIRECTAS').maybeSingle()
   if (error) throw toError(error)
   if (!data) throw new NotFoundError('No se encontró la ubicación fija de Venta Directa (VENTAS DIRECTAS) para Almacén Central')

@@ -1,0 +1,18 @@
+/* Catálogo local: marca discreta cuando el último sync exitoso tiene más de 30 min (.ds-status). */
+.aviso-catalogo-desactualizado {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 40;
+  display: inline-block;
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: #fff1d6;
+  color: #85511a;
+  font: 650 11px sans-serif;
+  pointer-events: none;
+}
+
+@media print {
+  .aviso-catalogo-desactualizado { display: none; }
+}

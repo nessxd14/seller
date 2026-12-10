@@ -34,7 +34,7 @@ const cargarModulo = async (datos: Datos, version: number | { code: string } = 1
   fromMock.mockReset().mockImplementation((tabla: string) => constructor(datos[tabla] ?? []))
   rpcMock.mockReset().mockImplementation(async () => (typeof version === 'number' ? { data: version, error: null } : { data: null, error: version }))
   getSessionMock.mockReset().mockResolvedValue({ data: { session: { access_token: 't' } } })
-  return (await import('../CatalogoLocal.supabase')).catalogoLocal
+  return (await import('../CatalogoLocal.supabase')).catalogoLegado
 }
 
 const cargasDeProducto = () => fromMock.mock.calls.filter(([tabla]) => tabla === 'producto').length

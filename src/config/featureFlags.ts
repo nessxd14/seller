@@ -31,5 +31,9 @@ export const featureFlags = {
   // Rediseño dic 2026: marco y pantallas del kit de src/ui. En false se muestra la interfaz
   // anterior (es el camino de vuelta atrás).
   uiKit: true,
+  // Catálogo local versionado (Fase 2): IndexedDB + catalogo_snapshot/catalogo_delta.
+  // VITE_CATALOGO_LOCAL=0 vuelve al cargador anterior (lecturas paginadas de producto,
+  // v_presentacion_precio e identificador). Se conserva una versión.
+  catalogoLocal: import.meta.env.VITE_CATALOGO_LOCAL !== '0',
 } as const
 
