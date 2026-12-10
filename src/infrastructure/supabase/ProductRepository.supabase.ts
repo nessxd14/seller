@@ -10,6 +10,7 @@ import {
 import { PRODUCT_COLUMNS } from './productoColumnas'
 import { catalogoLocal } from './CatalogoLocal.supabase'
 import { leerTodo, porLotes } from './paginacion'
+import { claveFrecuentes, guardarRankingFrecuentes, leerRankingFrecuentes } from './frecuentesDispositivo'
 
 export { PRODUCT_COLUMNS, rowToProduct }
 export type { LineIdentifiers, Presentation, ScannedPresentation }
@@ -466,7 +467,7 @@ export const listBrands = async (): Promise<BrandList> => {
  * Paginado en lotes de 1.000 igual que fetchAllMarcas, para no perder ventas silenciosamente
  * si el rango de 30 días supera el tope de PostgREST.
  */
-const cargarFrecuentes = async (limit: number): Promise<Product[]> => {
+const calcularRankingFrecuentes = async (limit: number): Promise<number[]> => {
   const desde = sumarDiasIso(hoyLocal(), -30)
   // Frecuencia = en cuántas ventas distintas apareció el producto (una fila de
   // v_reporte_productos_vendidos por línea de venta), NO cuántas unidades se movieron.
@@ -498,6 +499,11 @@ const cargarFrecuentes = async (limit: number): Promise<Product[]> => {
     .sort((a, b) => b[1].veces - a[1].veces || b[1].unidades - a[1].unidades)
     .slice(0, limit)
     .map(([id]) => id)
+  return topIds
+}
+
+/** Productos del ranking, leídos frescos (precio, nombre, activo) y en el orden del ranking. */
+const productosFrecuentes = async (topIds: number[]): Promise<Product[]> => {
   if (!topIds.length) return []
   const { data: rows, error } = await supabase.from('producto').select(PRODUCT_COLUMNS).in('id', topIds).eq('activo', true)
   if (error) throw error
@@ -558,16 +564,25 @@ export const listIdentifiersForProducts = async (productIds: string[]): Promise<
   return result
 }
 
-const FRECUENTES_TTL_MS = 30 * 60_000
-const frecuentesCache = new Map<number, { cargadoEn: number; promesa: Promise<Product[]> }>()
+const frecuentesEnCurso = new Map<number, Promise<Product[]>>()
 
-/** Los más vendidos de 30 días cambian despacio: se guardan 30 min por `limit`; una falla no se guarda. */
+/**
+ * Los más vendidos de 30 días. El ranking (ids) se guarda en el dispositivo 6 h / hasta que
+ * cambia el día en Bolivia (ver frecuentesDispositivo.ts); los productos se leen siempre
+ * frescos. Dos aperturas a la vez comparten la misma carga. Una falla no se guarda.
+ */
 export const listFrecuentes = (limit = 12): Promise<Product[]> => {
-  const guardado = frecuentesCache.get(limit)
-  if (guardado && Date.now() - guardado.cargadoEn < FRECUENTES_TTL_MS) return guardado.promesa.then((items) => [...items])
-  const promesa = cargarFrecuentes(limit)
-  const entrada = { cargadoEn: Date.now(), promesa }
-  frecuentesCache.set(limit, entrada)
-  promesa.catch(() => { if (frecuentesCache.get(limit) === entrada) frecuentesCache.delete(limit) })
+  const enCurso = frecuentesEnCurso.get(limit)
+  if (enCurso) return enCurso.then((items) => [...items])
+  const clave = claveFrecuentes(limit)
+  const promesa = (async () => {
+    let ids = leerRankingFrecuentes(clave)
+    if (!ids) {
+      ids = await calcularRankingFrecuentes(limit)
+      guardarRankingFrecuentes(clave, ids)
+    }
+    return productosFrecuentes(ids)
+  })().finally(() => { if (frecuentesEnCurso.get(limit) === promesa) frecuentesEnCurso.delete(limit) })
+  frecuentesEnCurso.set(limit, promesa)
   return promesa.then((items) => [...items])
 }

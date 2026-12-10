@@ -16,6 +16,9 @@ const SESSION_TTL_MS = 8 * 3600000
 // Supabase y nunca debe vencer por este TTL.
 const PANTALLA_TTL_MS = 10 * 365 * 24 * 3600000
 
+const ttlFor = (user: AuthUser) => (user.role === 'pantalla' ? PANTALLA_TTL_MS : SESSION_TTL_MS)
+const conVencimiento = (session: AuthSession): AuthSession => ({ ...session, expiresAt: new Date(Date.now() + ttlFor(session.user)).toISOString() })
+
 const resolveSession = async (userId: string): Promise<AuthSession> => {
   const { data, error } = await supabase.from('perfil').select('id,nombre,rol,email,activo,sucursal_id').eq('id', userId).maybeSingle()
   if (error) throw error
@@ -24,29 +27,58 @@ const resolveSession = async (userId: string): Promise<AuthSession> => {
     ? { id: perfil.id, name: perfil.nombre, role: perfil.rol, active: perfil.activo, email: perfil.email ?? undefined, sucursalId: perfil.sucursal_id ?? undefined }
     // No perfil row for this auth user: keep existing PosPage handling (hasProfile===false -> 'unauthorized' block screen).
     : { id: userId, name: '', role: 'operario', active: true, hasProfile: false }
-  return { user, expiresAt: new Date(Date.now() + (user.role === 'pantalla' ? PANTALLA_TTL_MS : SESSION_TTL_MS)).toISOString() }
+  return conVencimiento({ user, expiresAt: '' })
 }
 
-// Caché del perfil: getSession() lo llaman muchos componentes (incl. CashSessionContext en
-// cada tick) y cada llamada era un GET /perfil. El token se lee local; el perfil se reusa 5 min.
-const PROFILE_TTL_MS = 5 * 60000
+// Caché del perfil, por userId: el perfil se lee una vez por login. getSession() lo llaman muchos
+// componentes (incl. CashSessionContext en cada tick) y los eventos de auth se repiten (SIGNED_IN al
+// recuperar el foco, TOKEN_REFRESHED cada hora por pestaña, INITIAL_SESSION). Antes el TTL era de
+// 5 min y el 9-dic hubo 431 GET /perfil para 9 usuarios. Ahora:
+// - los eventos de auth del mismo usuario reusan el perfil en caché y solo extienden `expiresAt`;
+// - getSession() vuelve a leer perfil solo si la copia tiene más de 60 min (refresco de seguridad);
+// - refreshProfile() fuerza la lectura (p. ej. tras editar roles).
+// Si una relectura falla y hay copia del mismo usuario, se sigue usando la copia (Brief I: un error
+// de red no expulsa a nadie); se reintenta en la próxima llamada.
+export const PROFILE_TTL_MS = 60 * 60000
 let cache: { userId: string; session: AuthSession; fetchedAt: number } | null = null
 let inflight: { userId: string; promise: Promise<AuthSession> } | null = null
 let generation = 0
 
 export const invalidarSesionCache = () => { cache = null; inflight = null; generation++ }
 
-const resolveSessionCached = (userId: string): Promise<AuthSession> => {
-  if (cache && cache.userId === userId && Date.now() - cache.fetchedAt < PROFILE_TTL_MS) return Promise.resolve(cache.session)
+const fetchProfile = (userId: string): Promise<AuthSession> => {
   if (inflight && inflight.userId === userId) return inflight.promise
   const gen = generation
-  const promise: Promise<AuthSession> = resolveSession(userId).then((session) => {
-    // No se cachean errores (rechazan arriba) ni resultados de antes de una invalidación.
-    if (gen === generation) cache = { userId, session, fetchedAt: Date.now() }
-    return session
-  }).finally(() => { if (inflight?.promise === promise) inflight = null })
+  const previa = cache && cache.userId === userId ? cache.session : null
+  const promise: Promise<AuthSession> = resolveSession(userId).then(
+    (session) => {
+      // No se cachean resultados de antes de una invalidación.
+      if (gen === generation) cache = { userId, session, fetchedAt: Date.now() }
+      return session
+    },
+    (error: unknown) => {
+      // Sin copia previa del mismo usuario el error sube como antes (no se cachean errores).
+      if (previa && gen === generation) return previa
+      throw error
+    },
+  ).finally(() => { if (inflight?.promise === promise) inflight = null })
   inflight = { userId, promise }
   return promise
+}
+
+const resolveSessionCached = (userId: string): Promise<AuthSession> => {
+  if (cache && cache.userId === userId && Date.now() - cache.fetchedAt < PROFILE_TTL_MS) return Promise.resolve(cache.session)
+  return fetchProfile(userId)
+}
+
+/** Para eventos de auth: con perfil en caché del mismo usuario (de cualquier edad) no consulta;
+ * solo extiende `expiresAt`. */
+const sessionForAuthEvent = (userId: string): Promise<AuthSession> => {
+  if (cache && cache.userId === userId) {
+    cache = { ...cache, session: conVencimiento(cache.session) }
+    return Promise.resolve(cache.session)
+  }
+  return fetchProfile(userId)
 }
 
 export class SupabaseAuthSessionProvider implements AuthSessionProvider {
@@ -64,7 +96,8 @@ export class SupabaseAuthSessionProvider implements AuthSessionProvider {
     // legítimo y sigue mostrando el login, pero ya no se trata como una expulsión.
     supabase.auth.onAuthStateChange((event: string, authSession: { user: { id: string } } | null) => {
       // Supabase re-emite SIGNED_IN al recuperar el foco: solo invalida si cambió el usuario.
-      if (event === 'SIGNED_OUT' || event === 'USER_UPDATED' || (event === 'SIGNED_IN' && authSession?.user.id !== cache?.userId)) invalidarSesionCache()
+      // USER_UPDATED (cambio de email/contraseña en auth) no toca rol ni nombre de perfil.
+      if (event === 'SIGNED_OUT' || (authSession && cache && authSession.user.id !== cache.userId)) invalidarSesionCache()
       if (event === 'SIGNED_OUT') {
         this.listeners.forEach((listener) => listener(null))
         return
@@ -73,8 +106,11 @@ export class SupabaseAuthSessionProvider implements AuthSessionProvider {
         if (event === 'INITIAL_SESSION') this.listeners.forEach((listener) => listener(null))
         return
       }
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
-        void resolveSessionCached(authSession.user.id).then((session) => this.listeners.forEach((listener) => listener(session)))
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
+        void sessionForAuthEvent(authSession.user.id)
+          .then((session) => this.listeners.forEach((listener) => listener(session)))
+          // Un fallo al leer perfil no expulsa: la sesión vigente sigue y se reintenta luego.
+          .catch(() => undefined)
       }
     })
   }
@@ -85,6 +121,19 @@ export class SupabaseAuthSessionProvider implements AuthSessionProvider {
     const authSession = data.session
     if (!authSession) return null
     return resolveSessionCached(authSession.user.id)
+  }
+
+  /** Vuelve a leer el perfil del usuario actual (p. ej. después de que un admin edita roles)
+   * y avisa a los suscriptores. */
+  async refreshProfile(): Promise<AuthSession | null> {
+    const { data, error } = await supabase.auth.getSession()
+    if (error) throw error
+    const authSession = data.session
+    if (!authSession) return null
+    if (cache && cache.userId === authSession.user.id) cache = { ...cache, fetchedAt: Number.NEGATIVE_INFINITY }
+    const session = await fetchProfile(authSession.user.id)
+    this.listeners.forEach((listener) => listener(session))
+    return session
   }
 
   async setMockUser(): Promise<void> {

@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowRight, Barcode, Briefcase, Building2, Check, FileText, LoaderCircle, Minus, Package, Pencil, Plus, Save, UserRound, Warehouse, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useTrabajoEnCurso } from '../../context/trabajoEnCurso'
 import type { QuoteDraft, WorkflowLine } from '../../application/shared/models'
 import type { CustomerRecord } from '../../application/shared/models'
 import { customerService, productRepository, getStockByProductsBatch, getDisponibilidadPedido, listPresentations, listLineIdentifiers, authSessionProvider } from '../../infrastructure/services'
@@ -95,6 +96,7 @@ export function DraftOrderEditor({ quote, isExistingQuote = false, onClose, onSa
   const [actorId, setActorId] = useState('pos')
   const [saving, setSaving] = useState(false)
   const submittingRef = useRef(false)
+  useTrabajoEnCurso(!readOnly, 'cotización o pedido sin enviar')
   const [saveError, setSaveError] = useState('')
   // Brief S-G: aviso ámbar, no bloqueo — evaluar_tope ya arma el texto (motivo_advertencia),
   // se muestra tal cual. null = dentro del tope o nada que evaluar (sin solicitante todavía).

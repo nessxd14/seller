@@ -19,6 +19,7 @@ export * from './primitives/useToast'
 export * from './shell/navigation'
 export * from './shell/SellerShell'
 export * from './shell/PageHeader'
+export * from './shell/AvisoVersion'
 
 export * from './venta/types'
 export * from './venta/VentaView'

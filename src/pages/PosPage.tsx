@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { PosProvider, usePos } from '../context/PosContext'
 import { CajaAlmacenProvider } from '../context/CajaAlmacenContext'
 import { CashSessionProvider, useCashSession } from '../context/CashSessionContext'
+import { useTrabajoEnCurso } from '../context/trabajoEnCurso'
+import { AvisoVersionNueva } from '../components/AvisoVersionNueva'
 import { CartPanel } from '../components/CartPanel'
 import { PosHeader } from '../components/PosHeader'
 import { PagoModal } from '../components/PagoModal'
@@ -141,6 +143,9 @@ function PosContent() {
   // Pedidos de vendedor (caja): el flujo vive acá; el carrito solo recibe el contador y un callback.
   const puedeCobrarPedidos = featureFlags.supabase && (hasPermission(session, 'cash_own') || hasPermission(session, 'cash_supervise'))
   const [pedidosVendedor, setPedidosVendedor] = useState<{ pedidoId?: string } | null>(null)
+  // Aviso de versión nueva: no se ofrece recargar con carrito, pago o cobro de pedido abiertos.
+  useTrabajoEnCurso(Boolean(cart?.length || vtdsEnCarrito?.length || pedidoEnCarrito), 'carrito')
+  useTrabajoEnCurso(pagoModalOpen || pedidosVendedor !== null, 'cobro')
   const [enEspera, setEnEspera] = useState(0)
   const [refrescoCola, setRefrescoCola] = useState(0)
   useEffect(() => {
@@ -496,4 +501,6 @@ const maquetaHabilitada = import.meta.env.DEV || import.meta.env.VITE_POS_MODE =
 
 export function PosPage() {
   if (maquetaHabilitada && /^\/maqueta(\/|$)/.test(window.location.pathname)) return <Suspense fallback={null}><MaquetaApp /></Suspense>
-  return <PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider> }
+  // La tablet del cliente no muestra el aviso de versión: nadie la opera.
+  const conAvisoVersion = !window.location.pathname.startsWith(pantallaClientePath)
+  return <><PosProvider><CashSessionProvider><PantallaClienteProvider><CajaAlmacenProvider><PosContent /></CajaAlmacenProvider></PantallaClienteProvider></CashSessionProvider></PosProvider>{conAvisoVersion && <AvisoVersionNueva />}</> }

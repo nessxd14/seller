@@ -1,5 +1,6 @@
 import { ArrowLeft, ScanLine } from 'lucide-react'
 import { useCallback, useState } from 'react'
+import { useTrabajoEnCurso } from '../../context/trabajoEnCurso'
 import type { TransferRecord } from '../../application/shared/models'
 import { AmbiguousScanPicker } from '../../components/AmbiguousScanPicker'
 import { cuandoTexto, despachadaEnPresentacion, factorLinea, nombrePresentacion, nombreSucursalPiso, numeroCorto, recepcionDesdeConteo } from '../../domain/sales/trasladoPiso'
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export function RecibirTrasladoPiso({ traslado, onVolver, onRecibido, aviso }: Props) {
+  useTrabajoEnCurso(true, 'traslado de piso')
   const lineas = traslado.lines.filter(recibibleTraslado)
   const [llegaron, setLlegaron] = useState<Record<string, number>>(() => Object.fromEntries(lineas.map((l) => [l.id, despachadaEnPresentacion(l)])))
   const [contando, setContando] = useState(false)

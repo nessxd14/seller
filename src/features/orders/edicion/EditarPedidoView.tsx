@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { registrarTrabajo } from '../../../context/trabajoEnCurso'
 import { ClipboardCheck, Ellipsis, FileText, Lock, PackagePlus, TriangleAlert, X } from 'lucide-react'
 import { NumberField } from '../../../components/NumberField'
 import { PrecioBajoAviso } from '../../../components/PrecioBajoAviso'
@@ -129,9 +130,10 @@ export function EditarPedidoView({ pedidoId, notify, onGuardado }: {
 
   useEffect(() => {
     if (!cambios.length) return
+    const soltarTrabajo = registrarTrabajo('edición de pedido')
     const avisar = (evento: BeforeUnloadEvent) => { evento.preventDefault() }
     window.addEventListener('beforeunload', avisar)
-    return () => window.removeEventListener('beforeunload', avisar)
+    return () => { window.removeEventListener('beforeunload', avisar); soltarTrabajo() }
   }, [cambios.length])
 
   const nuevosProductoIds = useMemo(() => Array.from(new Set(cambios.flatMap((cambio) => (cambio.op === 'agregar' && cambio.producto_id != null ? [cambio.producto_id] : [])))).sort((a, b) => a - b), [cambios])

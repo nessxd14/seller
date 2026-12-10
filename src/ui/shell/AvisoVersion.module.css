@@ -1,0 +1,42 @@
+/* Barra flotante fuera del marco: usa [data-seller-ui-flotante] (solo tokens), no
+   [data-seller-ui], para no activar los arreglos de html/body de base.css sobre el POS viejo. */
+.bar {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 2147483000;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--sx-sky-line);
+  border-radius: 999px;
+  background: var(--sx-paper);
+  box-shadow: 0 8px 28px #0f22404d;
+  color: var(--sx-ink);
+  font: 600 13px/1.3 var(--sx-font);
+}
+.bar * { box-sizing: border-box; }
+.text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.text svg { flex: none; width: 16px; height: 16px; color: var(--sx-blue); }
+.actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.hint {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* Celular: arriba y a lo ancho; nunca abajo, donde está la barra de navegación. */
+@media (max-width: 620px) {
+  .bar {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    border-radius: 14px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}

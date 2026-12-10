@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTrabajoEnCurso } from '../../context/trabajoEnCurso'
 import type { VentaPorReclamar } from '../../application/ports/pisoRepository'
 import { pisoRepository } from '../../infrastructure/services'
 
@@ -18,6 +19,7 @@ export function VentasCajaPiso({ onVolver }: { onVolver: () => void }) {
   const [ventas, setVentas] = useState<VentaPorReclamar[] | null>(null)
   const [propias, setPropias] = useState<Propia[]>([])
   const [reclamando, setReclamando] = useState<ReadonlySet<number>>(new Set())
+  useTrabajoEnCurso(reclamando.size > 0, '«Es mía»')
   const [errores, setErrores] = useState<Record<number, string>>({})
   const [errorLista, setErrorLista] = useState('')
   // Error al reclamar: va arriba, porque al refrescar la lista la venta ya puede no estar.

@@ -1,5 +1,6 @@
 import { ArrowLeft, ScanLine, Search, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { useTrabajoEnCurso } from '../../context/trabajoEnCurso'
 import type { TransferRecord } from '../../application/shared/models'
 import { AmbiguousScanPicker } from '../../components/AmbiguousScanPicker'
 import { ALMACEN_CENTRAL_ID, nombreSucursalPiso } from '../../domain/sales/trasladoPiso'
@@ -25,6 +26,7 @@ interface Props {
 }
 
 export function PedirTrasladoPiso({ sucursalId, onVolver, onCreado, aviso }: Props) {
+  useTrabajoEnCurso(true, 'traslado de piso')
   const [lineas, setLineas] = useState<LineaPedido[]>([])
   const [presentaciones, setPresentaciones] = useState<Record<string, Presentacion[]>>({})
   const [stock, setStock] = useState<Record<string, StockLinea>>({})

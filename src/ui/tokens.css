@@ -5,7 +5,7 @@
  * (--orange, --line, --muted…), así que las ~60 hojas globales de src/ no lo afectan y él
  * tampoco las afecta a ellas. Los componentes solo leen variables --sx-*.
  */
-[data-seller-ui] {
+[data-seller-ui], [data-seller-ui-flotante] {
   color-scheme: light;
 
   /* Tinta y superficies */
