@@ -1,5 +1,6 @@
 import { ListOrdered, PackageX, Plus, ScanLine, Search, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTrabajoEnCurso } from '../../context/trabajoEnCurso'
 import type { AuthSession } from '../../application/auth/AuthSessionProvider'
 import type { PedidoCanal, PedidoVendedorEstado } from '../../application/shared/models'
 import { AmbiguousScanPicker } from '../../components/AmbiguousScanPicker'
@@ -111,6 +112,7 @@ export function PedidoPisoApp({ session, modoTienda = false }: { session: AuthSe
   }, [agregarSiSeVende, avisar])
 
   const editable = activo.estado === 'ARMANDO'
+  useTrabajoEnCurso((editable && activo.lineas.length > 0) || enviando, 'pedido de piso')
   const lineaDe = (localId: string) => activo.lineas.find((l) => l.localId === localId)
   const { total, sinPrecio } = totalPedido(activo.lineas)
   const esAlmacen = activo.canal === 'ALMACEN'

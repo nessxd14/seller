@@ -9,3 +9,6 @@ declare const BarcodeDetector: {
 } | undefined
 interface MediaTrackCapabilities { torch?: boolean }
 interface MediaTrackConstraintSet { torch?: boolean }
+
+/** Versión de este build (SHA corto de git o marca de tiempo). La define vite.config.ts. */
+declare const __APP_VERSION__: string

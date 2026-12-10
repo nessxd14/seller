@@ -134,18 +134,8 @@ describe('listFrecuentes', () => {
     return repo
   }
 
-  it('la segunda llamada dentro de 30 minutos no hace pedidos', async () => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-09T12:00:00Z'))
-    const repo = await montarFrecuentes()
-    const primera = await repo.listFrecuentes(12)
-    expect(primera.map((p) => p.id)).toEqual([1])
-    fromMock.mockClear()
-    expect((await repo.listFrecuentes(12)).map((p) => p.id)).toEqual([1])
-    expect(fromMock).not.toHaveBeenCalled()
-    vi.setSystemTime(Date.now() + 31 * 60_000)
-    await repo.listFrecuentes(12)
-    expect(fromMock).toHaveBeenCalled()
-  })
+  // El ranking guardado en el dispositivo (TTL, cambio de día, JSON roto, carga compartida) se
+  // prueba en ProductRepository.frecuentes.test.ts.
 
   it('una llamada fallida no se guarda', async () => {
     const repo = await montarFrecuentes()
